@@ -1,0 +1,595 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
+  public: {
+    Tables: {
+      ai_suggestions: {
+        Row: {
+          category: Database["public"]["Enums"]["activity_category"]
+          created_at: string
+          date: string
+          description: string | null
+          end_time: string | null
+          id: string
+          reason: string
+          rule_key: string | null
+          start_time: string | null
+          status: Database["public"]["Enums"]["suggestion_status"]
+          title: string
+          user_id: string
+        }
+        Insert: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          date: string
+          description?: string | null
+          end_time?: string | null
+          id?: string
+          reason: string
+          rule_key?: string | null
+          start_time?: string | null
+          status?: Database["public"]["Enums"]["suggestion_status"]
+          title: string
+          user_id: string
+        }
+        Update: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          date?: string
+          description?: string | null
+          end_time?: string | null
+          id?: string
+          reason?: string
+          rule_key?: string | null
+          start_time?: string | null
+          status?: Database["public"]["Enums"]["suggestion_status"]
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      exams_deadlines: {
+        Row: {
+          created_at: string
+          date: string
+          id: string
+          priority: number
+          title: string
+          type: Database["public"]["Enums"]["deadline_type"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          date: string
+          id?: string
+          priority?: number
+          title: string
+          type?: Database["public"]["Enums"]["deadline_type"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          id?: string
+          priority?: number
+          title?: string
+          type?: Database["public"]["Enums"]["deadline_type"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      focus_sessions: {
+        Row: {
+          created_at: string
+          duration_seconds: number
+          ended_at: string | null
+          id: string
+          label: string | null
+          started_at: string
+          task_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          duration_seconds?: number
+          ended_at?: string | null
+          id?: string
+          label?: string | null
+          started_at?: string
+          task_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          duration_seconds?: number
+          ended_at?: string | null
+          id?: string
+          label?: string | null
+          started_at?: string
+          task_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "focus_sessions_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goals: {
+        Row: {
+          category: Database["public"]["Enums"]["activity_category"]
+          created_at: string
+          id: string
+          target_unit: string
+          target_value: number
+          user_id: string
+          week_start: string
+        }
+        Insert: {
+          category: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          id?: string
+          target_unit?: string
+          target_value: number
+          user_id: string
+          week_start: string
+        }
+        Update: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          id?: string
+          target_unit?: string
+          target_value?: number
+          user_id?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
+      habit_logs: {
+        Row: {
+          created_at: string
+          date: string
+          id: string
+          type: Database["public"]["Enums"]["habit_type"]
+          user_id: string
+          value: number
+        }
+        Insert: {
+          created_at?: string
+          date: string
+          id?: string
+          type: Database["public"]["Enums"]["habit_type"]
+          user_id: string
+          value: number
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          id?: string
+          type?: Database["public"]["Enums"]["habit_type"]
+          user_id?: string
+          value?: number
+        }
+        Relationships: []
+      }
+      mood_entries: {
+        Row: {
+          created_at: string
+          date: string
+          id: string
+          note: string | null
+          score: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          date: string
+          id?: string
+          note?: string | null
+          score: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          id?: string
+          note?: string | null
+          score?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          created_at: string
+          id: string
+          message: string | null
+          scheduled_for: string
+          status: Database["public"]["Enums"]["notification_status"]
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          message?: string | null
+          scheduled_for: string
+          status?: Database["public"]["Enums"]["notification_status"]
+          title: string
+          type: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          message?: string | null
+          scheduled_for?: string
+          status?: Database["public"]["Enums"]["notification_status"]
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          onboarded: boolean
+          priorities: string[]
+          role: Database["public"]["Enums"]["user_role"]
+          sleep_time: string
+          updated_at: string
+          wake_time: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          name?: string
+          onboarded?: boolean
+          priorities?: string[]
+          role?: Database["public"]["Enums"]["user_role"]
+          sleep_time?: string
+          updated_at?: string
+          wake_time?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          onboarded?: boolean
+          priorities?: string[]
+          role?: Database["public"]["Enums"]["user_role"]
+          sleep_time?: string
+          updated_at?: string
+          wake_time?: string
+        }
+        Relationships: []
+      }
+      tasks: {
+        Row: {
+          category: Database["public"]["Enums"]["activity_category"]
+          created_at: string
+          date: string
+          description: string | null
+          end_time: string | null
+          id: string
+          priority: number
+          source: Database["public"]["Enums"]["task_source"]
+          start_time: string | null
+          status: Database["public"]["Enums"]["task_status"]
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          date: string
+          description?: string | null
+          end_time?: string | null
+          id?: string
+          priority?: number
+          source?: Database["public"]["Enums"]["task_source"]
+          start_time?: string | null
+          status?: Database["public"]["Enums"]["task_status"]
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          date?: string
+          description?: string | null
+          end_time?: string | null
+          id?: string
+          priority?: number
+          source?: Database["public"]["Enums"]["task_source"]
+          start_time?: string | null
+          status?: Database["public"]["Enums"]["task_status"]
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      timetable_blocks: {
+        Row: {
+          created_at: string
+          end_time: string
+          id: string
+          location: string | null
+          locked: boolean
+          start_time: string
+          title: string
+          type: Database["public"]["Enums"]["block_type"]
+          updated_at: string
+          user_id: string
+          weekday: number
+        }
+        Insert: {
+          created_at?: string
+          end_time: string
+          id?: string
+          location?: string | null
+          locked?: boolean
+          start_time: string
+          title: string
+          type?: Database["public"]["Enums"]["block_type"]
+          updated_at?: string
+          user_id: string
+          weekday: number
+        }
+        Update: {
+          created_at?: string
+          end_time?: string
+          id?: string
+          location?: string | null
+          locked?: boolean
+          start_time?: string
+          title?: string
+          type?: Database["public"]["Enums"]["block_type"]
+          updated_at?: string
+          user_id?: string
+          weekday?: number
+        }
+        Relationships: []
+      }
+      user_preferences: {
+        Row: {
+          created_at: string
+          id: string
+          quiet_hours_end: string
+          quiet_hours_start: string
+          reminder_settings: Json
+          suggestion_preferences: Json
+          theme: string
+          updated_at: string
+          user_id: string
+          wellness_preferences: Json
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          quiet_hours_end?: string
+          quiet_hours_start?: string
+          reminder_settings?: Json
+          suggestion_preferences?: Json
+          theme?: string
+          updated_at?: string
+          user_id: string
+          wellness_preferences?: Json
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          quiet_hours_end?: string
+          quiet_hours_start?: string
+          reminder_settings?: Json
+          suggestion_preferences?: Json
+          theme?: string
+          updated_at?: string
+          user_id?: string
+          wellness_preferences?: Json
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      activity_category:
+        | "study"
+        | "coding"
+        | "career"
+        | "fitness"
+        | "family"
+        | "friends"
+        | "hobbies"
+        | "rest"
+        | "personal"
+        | "meal"
+        | "commute"
+        | "other"
+      block_type: "class" | "lecture" | "meeting" | "office_hours" | "other"
+      deadline_type: "exam" | "assignment" | "deadline" | "event"
+      habit_type: "sleep" | "water" | "exercise"
+      notification_status: "scheduled" | "sent" | "cancelled"
+      suggestion_status: "pending" | "accepted" | "snoozed" | "dismissed"
+      task_source: "manual" | "suggestion" | "exam_plan"
+      task_status: "planned" | "done" | "skipped"
+      user_role: "student" | "professional"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      activity_category: [
+        "study",
+        "coding",
+        "career",
+        "fitness",
+        "family",
+        "friends",
+        "hobbies",
+        "rest",
+        "personal",
+        "meal",
+        "commute",
+        "other",
+      ],
+      block_type: ["class", "lecture", "meeting", "office_hours", "other"],
+      deadline_type: ["exam", "assignment", "deadline", "event"],
+      habit_type: ["sleep", "water", "exercise"],
+      notification_status: ["scheduled", "sent", "cancelled"],
+      suggestion_status: ["pending", "accepted", "snoozed", "dismissed"],
+      task_source: ["manual", "suggestion", "exam_plan"],
+      task_status: ["planned", "done", "skipped"],
+      user_role: ["student", "professional"],
+    },
+  },
+} as const
