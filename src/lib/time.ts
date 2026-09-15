@@ -1,0 +1,103 @@
+export const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const WEEKDAY_FULL = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+/** "09:30:00" | "09:30" -> 570 */
+export function toMinutes(time: string | null | undefined): number {
+  if (!time) return 0;
+  const [h, m] = time.split(":");
+  return Number(h) * 60 + Number(m ?? 0);
+}
+
+export function fromMinutes(mins: number): string {
+  const clamped = Math.max(0, Math.min(24 * 60 - 1, Math.round(mins)));
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/** Display a stored time as 09:30 */
+export function fmtTime(time: string | null | undefined): string {
+  if (!time) return "";
+  return time.slice(0, 5);
+}
+
+export function fmtRange(start?: string | null, end?: string | null): string {
+  if (!start) return "Anytime";
+  return end ? `${fmtTime(start)} – ${fmtTime(end)}` : fmtTime(start);
+}
+
+export function fmtDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+export function isoDate(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate(),
+  ).padStart(2, "0")}`;
+}
+
+export function parseISODate(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y!, (m ?? 1) - 1, d ?? 1);
+}
+
+export function addDays(iso: string, days: number): string {
+  const d = parseISODate(iso);
+  d.setDate(d.getDate() + days);
+  return isoDate(d);
+}
+
+/** Monday-based week start for an ISO date */
+export function weekStart(iso: string): string {
+  const d = parseISODate(iso);
+  const shift = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - shift);
+  return isoDate(d);
+}
+
+export function weekDates(startIso: string): string[] {
+  return Array.from({ length: 7 }, (_, i) => addDays(startIso, i));
+}
+
+export function weekdayOf(iso: string): number {
+  return parseISODate(iso).getDay();
+}
+
+export function longDate(iso: string): string {
+  const d = parseISODate(iso);
+  return d.toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+}
+
+export function daysUntil(iso: string, from: string = isoDate()): number {
+  return Math.round((parseISODate(iso).getTime() - parseISODate(from).getTime()) / 86400000);
+}
+
+export function nowMinutes(): number {
+  const n = new Date();
+  return n.getHours() * 60 + n.getMinutes();
+}
+
+export function greeting(mins: number = nowMinutes()): string {
+  if (mins < 12 * 60) return "Good morning";
+  if (mins < 17 * 60) return "Good afternoon";
+  return "Good evening";
+}
+
+export function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
