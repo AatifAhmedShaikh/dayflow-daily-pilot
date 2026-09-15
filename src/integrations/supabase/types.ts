@@ -14,7 +14,404 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      ai_suggestions: {
+        Row: {
+          category: Database["public"]["Enums"]["activity_category"]
+          created_at: string
+          date: string
+          description: string | null
+          end_time: string | null
+          id: string
+          reason: string
+          rule_key: string | null
+          start_time: string | null
+          status: Database["public"]["Enums"]["suggestion_status"]
+          title: string
+          user_id: string
+        }
+        Insert: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          date: string
+          description?: string | null
+          end_time?: string | null
+          id?: string
+          reason: string
+          rule_key?: string | null
+          start_time?: string | null
+          status?: Database["public"]["Enums"]["suggestion_status"]
+          title: string
+          user_id: string
+        }
+        Update: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          date?: string
+          description?: string | null
+          end_time?: string | null
+          id?: string
+          reason?: string
+          rule_key?: string | null
+          start_time?: string | null
+          status?: Database["public"]["Enums"]["suggestion_status"]
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      exams_deadlines: {
+        Row: {
+          created_at: string
+          date: string
+          id: string
+          priority: number
+          title: string
+          type: Database["public"]["Enums"]["deadline_type"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          date: string
+          id?: string
+          priority?: number
+          title: string
+          type?: Database["public"]["Enums"]["deadline_type"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          id?: string
+          priority?: number
+          title?: string
+          type?: Database["public"]["Enums"]["deadline_type"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      focus_sessions: {
+        Row: {
+          created_at: string
+          duration_seconds: number
+          ended_at: string | null
+          id: string
+          label: string | null
+          started_at: string
+          task_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          duration_seconds?: number
+          ended_at?: string | null
+          id?: string
+          label?: string | null
+          started_at?: string
+          task_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          duration_seconds?: number
+          ended_at?: string | null
+          id?: string
+          label?: string | null
+          started_at?: string
+          task_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "focus_sessions_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goals: {
+        Row: {
+          category: Database["public"]["Enums"]["activity_category"]
+          created_at: string
+          id: string
+          target_unit: string
+          target_value: number
+          user_id: string
+          week_start: string
+        }
+        Insert: {
+          category: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          id?: string
+          target_unit?: string
+          target_value: number
+          user_id: string
+          week_start: string
+        }
+        Update: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          id?: string
+          target_unit?: string
+          target_value?: number
+          user_id?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
+      habit_logs: {
+        Row: {
+          created_at: string
+          date: string
+          id: string
+          type: Database["public"]["Enums"]["habit_type"]
+          user_id: string
+          value: number
+        }
+        Insert: {
+          created_at?: string
+          date: string
+          id?: string
+          type: Database["public"]["Enums"]["habit_type"]
+          user_id: string
+          value: number
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          id?: string
+          type?: Database["public"]["Enums"]["habit_type"]
+          user_id?: string
+          value?: number
+        }
+        Relationships: []
+      }
+      mood_entries: {
+        Row: {
+          created_at: string
+          date: string
+          id: string
+          note: string | null
+          score: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          date: string
+          id?: string
+          note?: string | null
+          score: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          id?: string
+          note?: string | null
+          score?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          created_at: string
+          id: string
+          message: string | null
+          scheduled_for: string
+          status: Database["public"]["Enums"]["notification_status"]
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          message?: string | null
+          scheduled_for: string
+          status?: Database["public"]["Enums"]["notification_status"]
+          title: string
+          type: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          message?: string | null
+          scheduled_for?: string
+          status?: Database["public"]["Enums"]["notification_status"]
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          onboarded: boolean
+          priorities: string[]
+          role: Database["public"]["Enums"]["user_role"]
+          sleep_time: string
+          updated_at: string
+          wake_time: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          name?: string
+          onboarded?: boolean
+          priorities?: string[]
+          role?: Database["public"]["Enums"]["user_role"]
+          sleep_time?: string
+          updated_at?: string
+          wake_time?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          onboarded?: boolean
+          priorities?: string[]
+          role?: Database["public"]["Enums"]["user_role"]
+          sleep_time?: string
+          updated_at?: string
+          wake_time?: string
+        }
+        Relationships: []
+      }
+      tasks: {
+        Row: {
+          category: Database["public"]["Enums"]["activity_category"]
+          created_at: string
+          date: string
+          description: string | null
+          end_time: string | null
+          id: string
+          priority: number
+          source: Database["public"]["Enums"]["task_source"]
+          start_time: string | null
+          status: Database["public"]["Enums"]["task_status"]
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          date: string
+          description?: string | null
+          end_time?: string | null
+          id?: string
+          priority?: number
+          source?: Database["public"]["Enums"]["task_source"]
+          start_time?: string | null
+          status?: Database["public"]["Enums"]["task_status"]
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          created_at?: string
+          date?: string
+          description?: string | null
+          end_time?: string | null
+          id?: string
+          priority?: number
+          source?: Database["public"]["Enums"]["task_source"]
+          start_time?: string | null
+          status?: Database["public"]["Enums"]["task_status"]
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      timetable_blocks: {
+        Row: {
+          created_at: string
+          end_time: string
+          id: string
+          location: string | null
+          locked: boolean
+          start_time: string
+          title: string
+          type: Database["public"]["Enums"]["block_type"]
+          updated_at: string
+          user_id: string
+          weekday: number
+        }
+        Insert: {
+          created_at?: string
+          end_time: string
+          id?: string
+          location?: string | null
+          locked?: boolean
+          start_time: string
+          title: string
+          type?: Database["public"]["Enums"]["block_type"]
+          updated_at?: string
+          user_id: string
+          weekday: number
+        }
+        Update: {
+          created_at?: string
+          end_time?: string
+          id?: string
+          location?: string | null
+          locked?: boolean
+          start_time?: string
+          title?: string
+          type?: Database["public"]["Enums"]["block_type"]
+          updated_at?: string
+          user_id?: string
+          weekday?: number
+        }
+        Relationships: []
+      }
+      user_preferences: {
+        Row: {
+          created_at: string
+          id: string
+          quiet_hours_end: string
+          quiet_hours_start: string
+          reminder_settings: Json
+          suggestion_preferences: Json
+          theme: string
+          updated_at: string
+          user_id: string
+          wellness_preferences: Json
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          quiet_hours_end?: string
+          quiet_hours_start?: string
+          reminder_settings?: Json
+          suggestion_preferences?: Json
+          theme?: string
+          updated_at?: string
+          user_id: string
+          wellness_preferences?: Json
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          quiet_hours_end?: string
+          quiet_hours_start?: string
+          reminder_settings?: Json
+          suggestion_preferences?: Json
+          theme?: string
+          updated_at?: string
+          user_id?: string
+          wellness_preferences?: Json
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -23,7 +420,27 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      [_ in never]: never
+      activity_category:
+        | "study"
+        | "coding"
+        | "career"
+        | "fitness"
+        | "family"
+        | "friends"
+        | "hobbies"
+        | "rest"
+        | "personal"
+        | "meal"
+        | "commute"
+        | "other"
+      block_type: "class" | "lecture" | "meeting" | "office_hours" | "other"
+      deadline_type: "exam" | "assignment" | "deadline" | "event"
+      habit_type: "sleep" | "water" | "exercise"
+      notification_status: "scheduled" | "sent" | "cancelled"
+      suggestion_status: "pending" | "accepted" | "snoozed" | "dismissed"
+      task_source: "manual" | "suggestion" | "exam_plan"
+      task_status: "planned" | "done" | "skipped"
+      user_role: "student" | "professional"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +567,29 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      activity_category: [
+        "study",
+        "coding",
+        "career",
+        "fitness",
+        "family",
+        "friends",
+        "hobbies",
+        "rest",
+        "personal",
+        "meal",
+        "commute",
+        "other",
+      ],
+      block_type: ["class", "lecture", "meeting", "office_hours", "other"],
+      deadline_type: ["exam", "assignment", "deadline", "event"],
+      habit_type: ["sleep", "water", "exercise"],
+      notification_status: ["scheduled", "sent", "cancelled"],
+      suggestion_status: ["pending", "accepted", "snoozed", "dismissed"],
+      task_source: ["manual", "suggestion", "exam_plan"],
+      task_status: ["planned", "done", "skipped"],
+      user_role: ["student", "professional"],
+    },
   },
 } as const
