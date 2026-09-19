@@ -1,0 +1,411 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
+import { DFButton } from "@/components/dayflow/Button";
+import {
+  AddBlockRow,
+  TimetableEditor,
+  newBlockDraft,
+  type BlockDraft,
+} from "@/components/dayflow/TimetableEditor";
+import { signOut } from "@/hooks/useAuth";
+import {
+  useBlockMutations,
+  useBlocks,
+  usePrefs,
+  useProfile,
+  useUpdatePrefs,
+  useUpdateProfile,
+} from "@/lib/api";
+import { fmtTime } from "@/lib/time";
+
+export const Route = createFileRoute("/_authenticated/settings")({
+  head: () => ({
+    meta: [
+      { title: "Settings — DayFlow" },
+      { name: "description", content: "Your timetable, reminders, quiet hours and wellness targets." },
+      { property: "og:title", content: "Settings — DayFlow" },
+      {
+        property: "og:description",
+        content: "Your timetable, reminders, quiet hours and wellness targets.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: SettingsPage,
+});
+
+type Reminders = {
+  classes: boolean;
+  tasks: boolean;
+  deadlines: boolean;
+  focus: boolean;
+  wind_down: boolean;
+  lead_minutes: number;
+};
+
+type SuggestionPrefs = {
+  study: boolean;
+  fitness: boolean;
+  social: boolean;
+  rest: boolean;
+  max_per_day: number;
+};
+
+function SettingsPage() {
+  const navigate = useNavigate();
+  const profile = useProfile();
+  const prefs = usePrefs();
+  const updateProfile = useUpdateProfile();
+  const updatePrefs = useUpdatePrefs();
+  const blocks = useBlocks();
+  const blockM = useBlockMutations();
+
+  const [name, setName] = useState("");
+  const [wake, setWake] = useState("07:00");
+  const [sleep, setSleep] = useState("23:00");
+  const [drafts, setDrafts] = useState<BlockDraft[]>([]);
+  const [newBlocks, setNewBlocks] = useState<BlockDraft[]>([]);
+
+  useEffect(() => {
+    if (!profile.data) return;
+    setName(profile.data.name);
+    setWake(fmtTime(profile.data.wake_time) || "07:00");
+    setSleep(fmtTime(profile.data.sleep_time) || "23:00");
+  }, [profile.data]);
+
+  useEffect(() => {
+    if (!blocks.data) return;
+    setDrafts(
+      blocks.data.map((b) => ({
+        id: b.id,
+        weekday: b.weekday,
+        title: b.title,
+        start_time: fmtTime(b.start_time),
+        end_time: fmtTime(b.end_time),
+        location: b.location ?? "",
+        type: b.type,
+      })),
+    );
+  }, [blocks.data]);
+
+  const reminders: Reminders = {
+    classes: true,
+    tasks: true,
+    deadlines: true,
+    focus: true,
+    wind_down: true,
+    lead_minutes: 10,
+    ...((prefs.data?.reminder_settings ?? {}) as Partial<Reminders>),
+  };
+  const sugg: SuggestionPrefs = {
+    study: true,
+    fitness: true,
+    social: true,
+    rest: true,
+    max_per_day: 4,
+    ...((prefs.data?.suggestion_preferences ?? {}) as Partial<SuggestionPrefs>),
+  };
+  const wellness = {
+    water_target_ml: 2000,
+    exercise_target_week: 4,
+    mood_checkin: true,
+    ...((prefs.data?.wellness_preferences ?? {}) as Record<string, unknown>),
+  };
+
+  function saveBasics() {
+    updateProfile.mutate(
+      { name: name.trim(), wake_time: wake, sleep_time: sleep },
+      { onSuccess: () => toast.success("Saved.") },
+    );
+  }
+
+  function saveTimetable() {
+    const existing = drafts.filter((d) => d.id);
+    for (const d of existing) {
+      const original = (blocks.data ?? []).find((b) => b.id === d.id);
+      if (!original) continue;
+      const changed =
+        original.title !== d.title.trim() ||
+        fmtTime(original.start_time) !== d.start_time ||
+        fmtTime(original.end_time) !== d.end_time ||
+        (original.location ?? "") !== d.location ||
+        original.type !== d.type ||
+        original.weekday !== d.weekday;
+      if (!changed) continue;
+      if (d.start_time >= d.end_time) {
+        toast.error(`"${d.title}" ends before it starts.`);
+        return;
+      }
+      blockM.update.mutate({
+        id: d.id!,
+        title: d.title.trim(),
+        start_time: d.start_time,
+        end_time: d.end_time,
+        location: d.location.trim() || null,
+        type: d.type,
+        weekday: d.weekday,
+      });
+    }
+    const fresh = newBlocks.filter((b) => b.title.trim() && b.start_time < b.end_time);
+    if (fresh.length) {
+      blockM.create.mutate(
+        fresh.map((b) => ({
+          weekday: b.weekday,
+          title: b.title.trim(),
+          start_time: b.start_time,
+          end_time: b.end_time,
+          location: b.location.trim() || null,
+          type: b.type,
+          locked: true,
+        })),
+        { onSuccess: () => setNewBlocks([]) },
+      );
+    }
+    toast.success("Timetable updated.");
+  }
+
+  return (
+    <AppShell>
+      <div className="space-y-9">
+        <PageHeader eyebrow="Your setup" title="Settings" />
+
+        <section className="rounded-2xl border border-line bg-cream p-5">
+          <h2 className="text-[18px] font-extrabold">You and your day</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <label className="block">
+              <span className={label}>Name</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} className={input} />
+            </label>
+            <label className="block">
+              <span className={label}>Wake</span>
+              <input type="time" value={wake} onChange={(e) => setWake(e.target.value)} className={input} />
+            </label>
+            <label className="block">
+              <span className={label}>Sleep</span>
+              <input type="time" value={sleep} onChange={(e) => setSleep(e.target.value)} className={input} />
+            </label>
+          </div>
+          <DFButton className="mt-4" size="sm" onClick={saveBasics}>
+            Save
+          </DFButton>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-cream px-5 pb-5 pt-5">
+          <h2 className="text-[18px] font-extrabold">Your fixed week</h2>
+          <p className="mt-1 text-[14px] text-inksoft">
+            Everything here is treated as unmovable. DayFlow plans around it.
+          </p>
+          <TimetableEditor
+            blocks={drafts}
+            onChange={(i, patch) =>
+              setDrafts((prev) => prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)))
+            }
+            onRemove={(i) => {
+              const target = drafts[i];
+              if (target?.id) blockM.remove.mutate(target.id);
+              setDrafts((prev) => prev.filter((_, idx) => idx !== i));
+            }}
+          />
+          {newBlocks.length > 0 && (
+            <div className="mt-2 border-t border-line pt-2">
+              <p className={label}>New blocks</p>
+              <TimetableEditor
+                blocks={newBlocks}
+                onChange={(i, patch) =>
+                  setNewBlocks((prev) => prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)))
+                }
+                onRemove={(i) => setNewBlocks((prev) => prev.filter((_, idx) => idx !== i))}
+              />
+            </div>
+          )}
+          <AddBlockRow onAdd={(wd) => setNewBlocks((prev) => [...prev, newBlockDraft(wd)])} />
+          <DFButton className="mt-4" size="sm" onClick={saveTimetable}>
+            Save timetable
+          </DFButton>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-cream p-5">
+          <h2 className="text-[18px] font-extrabold">Reminders</h2>
+          <div className="mt-3 space-y-2">
+            {(
+              [
+                ["classes", "Before classes and fixed blocks"],
+                ["tasks", "Before things you planned"],
+                ["deadlines", "On the morning of a deadline"],
+                ["wind_down", "A wind-down nudge before bed"],
+              ] as const
+            ).map(([key, text]) => (
+              <label key={key} className="flex items-center gap-3 text-[15px]">
+                <input
+                  type="checkbox"
+                  checked={reminders[key]}
+                  onChange={(e) =>
+                    updatePrefs.mutate({
+                      reminder_settings: { ...reminders, [key]: e.target.checked },
+                    })
+                  }
+                  className="h-4 w-4 accent-[oklch(0.5343_0.0946_154.63)]"
+                />
+                {text}
+              </label>
+            ))}
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <label className="block">
+              <span className={label}>Remind me this early</span>
+              <select
+                value={reminders.lead_minutes}
+                onChange={(e) =>
+                  updatePrefs.mutate({
+                    reminder_settings: { ...reminders, lead_minutes: Number(e.target.value) },
+                  })
+                }
+                className={input}
+              >
+                {[5, 10, 15, 30].map((m) => (
+                  <option key={m} value={m}>
+                    {m} minutes before
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className={label}>Quiet from</span>
+              <input
+                type="time"
+                value={fmtTime(prefs.data?.quiet_hours_start) || "22:30"}
+                onChange={(e) => updatePrefs.mutate({ quiet_hours_start: e.target.value })}
+                className={input}
+              />
+            </label>
+            <label className="block">
+              <span className={label}>Quiet until</span>
+              <input
+                type="time"
+                value={fmtTime(prefs.data?.quiet_hours_end) || "07:00"}
+                onChange={(e) => updatePrefs.mutate({ quiet_hours_end: e.target.value })}
+                className={input}
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-cream p-5">
+          <h2 className="text-[18px] font-extrabold">Suggestions</h2>
+          <p className="mt-1 text-[14px] text-inksoft">
+            Turn off anything you'd rather DayFlow didn't bring up.
+          </p>
+          <div className="mt-3 space-y-2">
+            {(
+              [
+                ["study", "Study and revision"],
+                ["fitness", "Movement and exercise"],
+                ["social", "Friends and family"],
+                ["rest", "Rest and downtime"],
+              ] as const
+            ).map(([key, text]) => (
+              <label key={key} className="flex items-center gap-3 text-[15px]">
+                <input
+                  type="checkbox"
+                  checked={sugg[key]}
+                  onChange={(e) =>
+                    updatePrefs.mutate({
+                      suggestion_preferences: { ...sugg, [key]: e.target.checked },
+                    })
+                  }
+                  className="h-4 w-4 accent-[oklch(0.5343_0.0946_154.63)]"
+                />
+                {text}
+              </label>
+            ))}
+          </div>
+          <label className="mt-4 block max-w-xs">
+            <span className={label}>At most per day</span>
+            <select
+              value={sugg.max_per_day}
+              onChange={(e) =>
+                updatePrefs.mutate({
+                  suggestion_preferences: { ...sugg, max_per_day: Number(e.target.value) },
+                })
+              }
+              className={input}
+            >
+              {[2, 3, 4, 5, 6].map((n) => (
+                <option key={n} value={n}>
+                  {n} suggestions
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-cream p-5">
+          <h2 className="text-[18px] font-extrabold">Wellness targets</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className={label}>Water each day (ml)</span>
+              <input
+                type="number"
+                min={500}
+                step={250}
+                defaultValue={Number(wellness["water_target_ml"])}
+                onBlur={(e) =>
+                  updatePrefs.mutate({
+                    wellness_preferences: { ...wellness, water_target_ml: Number(e.target.value) },
+                  })
+                }
+                className={input}
+              />
+            </label>
+            <label className="block">
+              <span className={label}>Exercise each week</span>
+              <input
+                type="number"
+                min={0}
+                max={14}
+                defaultValue={Number(wellness["exercise_target_week"])}
+                onBlur={(e) =>
+                  updatePrefs.mutate({
+                    wellness_preferences: {
+                      ...wellness,
+                      exercise_target_week: Number(e.target.value),
+                    },
+                  })
+                }
+                className={input}
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-cream p-5">
+          <h2 className="text-[18px] font-extrabold">Account</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <DFButton variant="outline" size="sm" onClick={() => navigate({ to: "/onboarding" })}>
+              Redo setup
+            </DFButton>
+            <DFButton
+              variant="quiet"
+              size="sm"
+              onClick={async () => {
+                await signOut();
+                navigate({ to: "/auth" });
+              }}
+            >
+              Sign out
+            </DFButton>
+          </div>
+        </section>
+      </div>
+    </AppShell>
+  );
+}
+
+const label = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
+const input =
+  "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] outline-none focus:border-ink";
