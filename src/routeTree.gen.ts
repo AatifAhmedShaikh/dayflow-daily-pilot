@@ -18,6 +18,7 @@ import { Route as AuthenticatedFocusRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedMonthRouteImport } from './routes/_authenticated/month'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedReflectionRouteImport } from './routes/_authenticated/reflection'
+import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedTodayRouteImport } from './routes/_authenticated/today'
 import { Route as AuthenticatedWeekRouteImport } from './routes/_authenticated/week'
 
@@ -65,6 +66,11 @@ const AuthenticatedReflectionRoute = AuthenticatedReflectionRouteImport.update({
   path: '/reflection',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedTodayRoute = AuthenticatedTodayRouteImport.update({
   id: '/today',
   path: '/today',
@@ -85,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/month': typeof AuthenticatedMonthRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/reflection': typeof AuthenticatedReflectionRoute
+  '/settings': typeof AuthenticatedSettingsRoute
   '/today': typeof AuthenticatedTodayRoute
   '/week': typeof AuthenticatedWeekRoute
 }
@@ -97,6 +104,7 @@ export interface FileRoutesByTo {
   '/month': typeof AuthenticatedMonthRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/reflection': typeof AuthenticatedReflectionRoute
+  '/settings': typeof AuthenticatedSettingsRoute
   '/today': typeof AuthenticatedTodayRoute
   '/week': typeof AuthenticatedWeekRoute
 }
@@ -111,6 +119,7 @@ export interface FileRoutesById {
   '/_authenticated/month': typeof AuthenticatedMonthRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/_authenticated/reflection': typeof AuthenticatedReflectionRoute
+  '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/today': typeof AuthenticatedTodayRoute
   '/_authenticated/week': typeof AuthenticatedWeekRoute
 }
@@ -125,6 +134,7 @@ export interface FileRouteTypes {
     | '/month'
     | '/onboarding'
     | '/reflection'
+    | '/settings'
     | '/today'
     | '/week'
   fileRoutesByTo: FileRoutesByTo
@@ -137,6 +147,7 @@ export interface FileRouteTypes {
     | '/month'
     | '/onboarding'
     | '/reflection'
+    | '/settings'
     | '/today'
     | '/week'
   id:
@@ -150,6 +161,7 @@ export interface FileRouteTypes {
     | '/_authenticated/month'
     | '/_authenticated/onboarding'
     | '/_authenticated/reflection'
+    | '/_authenticated/settings'
     | '/_authenticated/today'
     | '/_authenticated/week'
   fileRoutesById: FileRoutesById
@@ -226,6 +238,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReflectionRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/settings': {
+      id: '/_authenticated/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AuthenticatedSettingsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/today': {
       id: '/_authenticated/today'
       path: '/today'
@@ -249,6 +268,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedMonthRoute: typeof AuthenticatedMonthRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedReflectionRoute: typeof AuthenticatedReflectionRoute
+  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedTodayRoute: typeof AuthenticatedTodayRoute
   AuthenticatedWeekRoute: typeof AuthenticatedWeekRoute
 }
@@ -259,6 +279,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedMonthRoute: AuthenticatedMonthRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedReflectionRoute: AuthenticatedReflectionRoute,
+  AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedTodayRoute: AuthenticatedTodayRoute,
   AuthenticatedWeekRoute: AuthenticatedWeekRoute,
 }
