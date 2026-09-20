@@ -30,6 +30,7 @@ import {
   type Task,
 } from "@/lib/api";
 import { planReminders } from "@/lib/notifications";
+import { refineSuggestions } from "@/lib/suggestions.functions";
 import {
   blocksForDate,
   buildTimeline,
@@ -168,7 +169,62 @@ function TodayPage() {
       sleepHoursLastNight: lastSleep ? Number(lastSleep.value) : null,
     });
 
-    if (drafts.length) sugM.save.mutate(drafts);
+    if (!drafts.length) return;
+
+    const dayFixed = blocksForDate(blocks.data ?? [], date);
+    const todaysMood = (moods.data ?? []).find((m) => m.date === date)?.score ?? null;
+
+    void (async () => {
+      let wording: Record<string, { title: string; description: string | null; reason: string }> = {};
+      try {
+        const res = await refineSuggestions({
+          data: {
+            date,
+            name: profile.data?.name ?? null,
+            wake,
+            sleep,
+            priorities: profile.data?.priorities ?? [],
+            mood: todaysMood,
+            fixed: dayFixed.map((b) => ({
+              title: b.title,
+              start_time: b.start_time,
+              end_time: b.end_time,
+            })),
+            planned: (tasks.data ?? []).map((t) => ({
+              title: t.title,
+              start_time: t.start_time,
+              end_time: t.end_time,
+            })),
+            drafts: drafts.slice(0, 8).map((d) => ({
+              rule_key: d.rule_key,
+              title: d.title,
+              description: d.description,
+              reason: d.reason,
+              category: d.category,
+              start_time: d.start_time,
+              end_time: d.end_time,
+            })),
+          },
+        });
+        wording = Object.fromEntries(res.items.map((i) => [i.rule_key, i]));
+      } catch {
+        /* the planner's own wording is a fine fallback */
+      }
+
+      sugM.save.mutate(
+        drafts.map((d) => {
+          const w = wording[d.rule_key];
+          return w
+            ? {
+                ...d,
+                title: w.title,
+                description: w.description ?? d.description,
+                reason: w.reason || d.reason,
+              }
+            : d;
+        }),
+      );
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     date,

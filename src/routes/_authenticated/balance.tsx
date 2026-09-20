@@ -44,6 +44,12 @@ function BalancePage() {
 
   const unused = CATEGORIES.filter((c) => !rows.some((r) => r.category === c));
 
+  function step(category: Category, unit: string, current: number, delta: number) {
+    const value = Math.round((current + delta) * 2) / 2;
+    if (value < 0.5 || value > 80) return;
+    goalM.upsert.mutate({ category, target_value: value, target_unit: unit });
+  }
+
   return (
     <AppShell>
       <div className="space-y-7">
@@ -94,23 +100,29 @@ function BalancePage() {
                   />
                 </div>
                 <div className="mt-2 flex items-center gap-3">
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.5}
-                    defaultValue={r.target}
-                    aria-label={`Weekly target for ${r.category}`}
-                    onBlur={(e) => {
-                      const value = Number(e.target.value);
-                      if (!value || value === r.target) return;
-                      goalM.upsert.mutate({
-                        category: r.category,
-                        target_value: value,
-                        target_unit: r.unit,
-                      });
-                    }}
-                    className="h-9 w-20 rounded-lg border border-line bg-cream px-2 text-[14px] tnum"
-                  />
+                  <div className="flex items-center rounded-lg border border-line bg-cream">
+                    <button
+                      onClick={() => step(r.category, r.unit, r.target, -0.5)}
+                      disabled={r.target <= 0.5}
+                      aria-label={`Lower the weekly target for ${r.category}`}
+                      className={stepperBtn}
+                    >
+                      −
+                    </button>
+                    <span
+                      aria-live="polite"
+                      className="w-12 text-center text-[15px] font-semibold tnum"
+                    >
+                      {r.target}
+                    </span>
+                    <button
+                      onClick={() => step(r.category, r.unit, r.target, 0.5)}
+                      aria-label={`Raise the weekly target for ${r.category}`}
+                      className={stepperBtn}
+                    >
+                      +
+                    </button>
+                  </div>
                   <span className="text-[13px] text-inksoft">{r.unit} per week</span>
                   {r.goalId && (
                     <button
@@ -186,3 +198,5 @@ function BalancePage() {
 
 const smallInput =
   "h-9 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+const stepperBtn =
+  "h-9 w-9 text-[18px] font-bold leading-none text-ink disabled:opacity-35";
