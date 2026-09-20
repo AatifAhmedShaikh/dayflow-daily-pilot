@@ -30,6 +30,7 @@ import {
   type Task,
 } from "@/lib/api";
 import { planReminders } from "@/lib/notifications";
+import { refineSuggestions } from "@/lib/suggestions.functions";
 import {
   blocksForDate,
   buildTimeline,
