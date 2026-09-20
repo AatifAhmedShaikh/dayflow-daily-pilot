@@ -44,6 +44,12 @@ function BalancePage() {
 
   const unused = CATEGORIES.filter((c) => !rows.some((r) => r.category === c));
 
+  function step(category: Category, unit: string, current: number, delta: number) {
+    const value = Math.round((current + delta) * 2) / 2;
+    if (value < 0.5 || value > 80) return;
+    goalM.upsert.mutate({ category, target_value: value, target_unit: unit });
+  }
+
   return (
     <AppShell>
       <div className="space-y-7">
