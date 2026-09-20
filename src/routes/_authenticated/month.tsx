@@ -69,11 +69,8 @@ function MonthPage() {
   const upcoming = (deadlines.data ?? []).filter((d) => daysUntil(d.date) >= 0);
 
   function plan(d: Deadline) {
-    const tasksByDate: Record<string, typeof horizonTasks.data extends undefined ? never : NonNullable<typeof horizonTasks.data>> =
-      {} as never;
     const grouped: Record<string, NonNullable<typeof horizonTasks.data>> = {};
     for (const t of horizonTasks.data ?? []) (grouped[t.date] ??= []).push(t);
-    void tasksByDate;
 
     const plan = buildRevisionPlan(d, blocks.data ?? [], grouped, wake, sleep);
     if (!plan.length) {
