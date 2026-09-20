@@ -198,3 +198,5 @@ function BalancePage() {
 
 const smallInput =
   "h-9 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+const stepperBtn =
+  "h-9 w-9 text-[18px] font-bold leading-none text-ink disabled:opacity-35";
