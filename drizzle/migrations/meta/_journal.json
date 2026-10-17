@@ -36,6 +36,13 @@
       "when": 1792246368498,
       "tag": "0004_exam_plans_and_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792251304488,
+      "tag": "0005_push_notifications",
+      "breakpoints": true
     }
   ]
 }
