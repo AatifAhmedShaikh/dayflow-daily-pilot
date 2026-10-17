@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -346,6 +346,13 @@ function MonthPage() {
           <section className="max-h-[85vh] w-full max-w-xl overflow-auto rounded-t-3xl border-t-[3px] border-ink bg-cream p-5 sm:rounded-2xl sm:border-2">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="mr-auto text-[22px] font-extrabold">{longDate(selected)}</h2>
+              <Link
+                to="/today"
+                search={{ date: selected }}
+                className="inline-flex h-9 items-center rounded-full border-2 border-ink px-3.5 text-[13px] font-semibold hover:bg-ink/5"
+              >
+                Open day
+              </Link>
               <DFButton size="sm" onClick={() => setDraft(emptyDraft(selected))}>
                 Add task
               </DFButton>
@@ -359,59 +366,73 @@ function MonthPage() {
                   {d.title} · {d.type}
                 </li>
               ))}
-              {blocksForDate(blocks.data ?? [], selected).map((b) => (
-                <li key={b.id} className="py-3">
-                  <p className="font-semibold">{b.title} · Fixed</p>
-                  <p className="text-[13px] text-inksoft tnum">
-                    {fmtTime(b.start_time)} – {fmtTime(b.end_time)}
-                  </p>
-                </li>
-              ))}
-              {(tasksByDate[selected] ?? []).map((t) => (
-                <li key={t.id} className={`py-3 ${t.status === "done" ? "opacity-60" : ""}`}>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-[oklch(0.5343_0.0946_154.63)]"
-                      aria-label={`Complete ${t.title}`}
-                      checked={t.status === "done"}
-                      disabled={!!t.started_at}
-                      onChange={(e) =>
-                        taskM.update.mutate({
-                          id: t.id,
-                          status: e.target.checked ? "done" : "planned",
-                        })
-                      }
-                    />
-                    <DFButton
-                      variant="ghost"
-                      className="h-auto min-w-0 whitespace-normal px-0 text-left"
-                      onClick={() => setDraft(draftFromTask(t))}
-                    >
-                      {t.title}
-                    </DFButton>
-                    <DFButton
-                      className="ml-auto"
-                      size="sm"
-                      variant="danger"
-                      onClick={() => taskM.remove.mutate(t.id)}
-                    >
-                      Delete
-                    </DFButton>
-                  </div>
-                  <p className="mt-1 flex flex-wrap gap-2 text-[13px] text-inksoft tnum">
-                    <span>
-                      {fmtTime(t.start_time) || "Anytime"}
-                      {t.end_time
-                        ? ` – ${fmtTime(t.end_time)}`
-                        : t.start_time
-                          ? " · open-ended"
-                          : ""}
-                    </span>
-                    <CategoryLabel categoryKey={t.category_key ?? t.category} />
-                  </p>
-                </li>
-              ))}
+              {[
+                ...blocksForDate(blocks.data ?? [], selected).map((b) => ({
+                  at: toMinutes(b.start_time),
+                  block: b,
+                  task: null,
+                })),
+                ...(tasksByDate[selected] ?? []).map((t) => ({
+                  at: t.start_time ? toMinutes(t.start_time) : -1,
+                  block: null,
+                  task: t,
+                })),
+              ]
+                .sort((a, b) => a.at - b.at)
+                .map(({ block: b, task: t }) =>
+                  b ? (
+                    <li key={b.id} className="py-3">
+                      <p className="text-[13px] font-semibold text-inksoft tnum">
+                        {fmtTime(b.start_time)} – {fmtTime(b.end_time)}
+                      </p>
+                      <p className="font-semibold">{b.title} · Fixed</p>
+                    </li>
+                  ) : t ? (
+                    <li key={t.id} className={`py-3 ${t.status === "done" ? "opacity-60" : ""}`}>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-[oklch(0.5343_0.0946_154.63)]"
+                          aria-label={`Complete ${t.title}`}
+                          checked={t.status === "done"}
+                          disabled={!!t.started_at}
+                          onChange={(e) =>
+                            taskM.update.mutate({
+                              id: t.id,
+                              status: e.target.checked ? "done" : "planned",
+                            })
+                          }
+                        />
+                        <DFButton
+                          variant="ghost"
+                          className="h-auto min-w-0 whitespace-normal px-0 text-left"
+                          onClick={() => setDraft(draftFromTask(t))}
+                        >
+                          {t.title}
+                        </DFButton>
+                        <DFButton
+                          className="ml-auto"
+                          size="sm"
+                          variant="danger"
+                          onClick={() => taskM.remove.mutate(t.id)}
+                        >
+                          Delete
+                        </DFButton>
+                      </div>
+                      <p className="mt-1 flex flex-wrap gap-2 text-[13px] text-inksoft tnum">
+                        <span>
+                          {fmtTime(t.start_time) || "Anytime"}
+                          {t.end_time
+                            ? ` – ${fmtTime(t.end_time)}`
+                            : t.start_time
+                              ? " · open-ended"
+                              : ""}
+                        </span>
+                        <CategoryLabel categoryKey={t.category_key ?? t.category} />
+                      </p>
+                    </li>
+                  ) : null,
+                )}
               {!blocksForDate(blocks.data ?? [], selected).length &&
                 !(tasksByDate[selected] ?? []).length &&
                 !(deadlinesByDate[selected] ?? []).length && (

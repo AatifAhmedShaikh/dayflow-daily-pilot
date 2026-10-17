@@ -1,6 +1,17 @@
 import { RunningTaskCard, StartNowButton } from "./StartNow";
 import { CategoryLabel } from "./Categories";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { QuickAddButton } from "./TaskDialog";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  CalendarClock,
+  CalendarDays,
+  CalendarRange,
+  Ellipsis,
+  NotebookPen,
+  Scale,
+  Settings,
+  Timer,
+} from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { signOut } from "@/hooks/useAuth";
 import { computeBalance } from "@/lib/balance";
@@ -8,18 +19,18 @@ import { useGoals, useHabits, useProfile, useSuggestions, useTasks } from "@/lib
 import { isoDate, weekStart, addDays } from "@/lib/time";
 
 const NAV = [
-  { to: "/today", label: "Today" },
-  { to: "/week", label: "Week" },
-  { to: "/month", label: "Month" },
-  { to: "/balance", label: "Balance" },
-  { to: "/focus", label: "Focus timer" },
-  { to: "/reflection", label: "Reflection" },
-  { to: "/settings", label: "Settings" },
+  { to: "/today", label: "Today", short: "Today", icon: CalendarClock },
+  { to: "/week", label: "Week", short: "Week", icon: CalendarRange },
+  { to: "/month", label: "Month & exams", short: "Month", icon: CalendarDays },
+  { to: "/focus", label: "Focus timer", short: "Focus", icon: Timer },
+  { to: "/balance", label: "Balance", short: "Balance", icon: Scale },
+  { to: "/reflection", label: "Reflection", short: "Reflection", icon: NotebookPen },
+  { to: "/settings", label: "Settings", short: "Settings", icon: Settings },
 ] as const;
 
-const MOBILE_NAV = NAV.filter((n) =>
-  ["/today", "/week", "/month", "/balance", "/settings"].includes(n.to),
-);
+// phones get the four daily screens as tabs; the rest sit under "More"
+const TABS = NAV.slice(0, 4);
+const MORE = NAV.slice(4);
 
 const BAR_COLOR: Record<string, string> = {
   study: "bg-olive",
@@ -34,6 +45,8 @@ const BAR_COLOR: Record<string, string> = {
 export function AppShell({ children }: { children: ReactNode }) {
   const { data: profile, isLoading } = useProfile();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const inMore = MORE.some((m) => pathname.startsWith(m.to));
   const today = isoDate();
   const week = weekStart(today);
   const { data: goals = [] } = useGoals(week);
@@ -59,21 +72,25 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[248px_1fr]">
-      <aside className="border-b-[3px] border-ink bg-cream p-5 min-[900px]:sticky min-[900px]:top-0 min-[900px]:flex min-[900px]:h-screen min-[900px]:flex-col min-[900px]:border-b-0 min-[900px]:border-r-[3px] min-[900px]:p-6">
-        <div className="flex items-center justify-between">
+      <aside className="sticky top-0 z-30 border-b-[3px] border-ink bg-cream px-4 py-2.5 min-[900px]:flex min-[900px]:h-screen min-[900px]:flex-col min-[900px]:border-b-0 min-[900px]:border-r-[3px] min-[900px]:p-6">
+        <div className="flex items-center justify-between gap-2 min-[900px]:block">
           <Link to="/today" className="flex items-center gap-2.5">
-            <span className="grid size-9 place-items-center rounded-full bg-olive text-[18px] font-bold leading-none text-cream">
+            <span className="grid size-8 place-items-center rounded-full bg-olive text-[16px] font-bold leading-none text-cream min-[900px]:size-9 min-[900px]:text-[18px]">
               D
             </span>
             <span className="leading-tight">
-              <span className="block text-[22px] font-extrabold tracking-tight">DayFlow</span>
-              <span className="block text-[11px] text-inksoft">your day, planned</span>
+              <span className="block text-[19px] font-extrabold tracking-tight min-[900px]:text-[22px]">
+                DayFlow
+              </span>
+              <span className="hidden text-[11px] text-inksoft min-[900px]:block">
+                your day, planned
+              </span>
             </span>
           </Link>
-        </div>
-
-        <div className="mt-4">
-          <StartNowButton compact />
+          <div className="flex gap-2 min-[900px]:mt-5">
+            <StartNowButton compact />
+            <QuickAddButton compact />
+          </div>
         </div>
 
         <nav
@@ -84,10 +101,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               key={item.to}
               to={item.to}
-              className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-inksoft transition-colors hover:bg-ink/5"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-inksoft transition-colors hover:bg-ink/5"
               activeProps={{ className: "bg-ink text-cream font-bold hover:bg-ink" }}
             >
-              {item.label}
+              <item.icon size={17} aria-hidden />
+              <span className="flex-1">{item.label}</span>
               {item.to === "/today" && pending > 0 && (
                 <span className="rounded-full bg-amber px-2 py-0.5 text-[11px] font-semibold text-ink">
                   {pending}
@@ -156,20 +174,58 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <nav
         aria-label="Sections"
-        className="fixed inset-x-0 bottom-0 z-20 border-t-[3px] border-ink bg-cream min-[900px]:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 border-t-[3px] border-ink bg-cream pb-[env(safe-area-inset-bottom)] min-[900px]:hidden"
       >
-        <div className="flex items-stretch justify-between px-2">
-          {MOBILE_NAV.map((item) => (
+        <div className="flex items-stretch">
+          {TABS.map((item) => (
             <Link
               key={item.to}
               to={item.to}
-              className="flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium text-inksoft"
+              className="relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium text-inksoft"
               activeProps={{ className: "text-ink font-bold" }}
             >
-              <span className="text-[13px]">{item.label}</span>
-              <span aria-hidden className="h-1 w-1 rounded-full bg-current opacity-40" />
+              <item.icon size={21} aria-hidden />
+              {item.short}
+              {item.to === "/today" && pending > 0 && (
+                <span
+                  className="absolute right-[calc(50%-18px)] top-1.5 h-2 w-2 rounded-full bg-amber"
+                  aria-label={`${pending} suggestions`}
+                />
+              )}
             </Link>
           ))}
+          <details className="relative flex flex-1">
+            <summary
+              className={`flex flex-1 cursor-pointer list-none flex-col items-center gap-0.5 py-2 text-[11px] [&::-webkit-details-marker]:hidden ${
+                inMore ? "font-bold text-ink" : "font-medium text-inksoft"
+              }`}
+            >
+              <Ellipsis size={21} aria-hidden />
+              More
+            </summary>
+            <div className="absolute bottom-full right-2 mb-2 w-56 rounded-2xl border-2 border-ink bg-cream p-2">
+              {MORE.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] text-ink hover:bg-ink/5"
+                  activeProps={{ className: "bg-ink/10 font-bold" }}
+                >
+                  <item.icon size={18} aria-hidden />
+                  {item.label}
+                </Link>
+              ))}
+              <button
+                onClick={async () => {
+                  await signOut();
+                  navigate({ to: "/auth", replace: true });
+                }}
+                className="mt-1 w-full rounded-xl border-t border-line px-3 py-2.5 text-left text-[14px] text-inksoft"
+              >
+                Sign out
+              </button>
+            </div>
+          </details>
         </div>
       </nav>
     </div>

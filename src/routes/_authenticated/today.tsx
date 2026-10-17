@@ -45,6 +45,7 @@ import {
 import {
   addDays,
   daysUntil,
+  fmtDuration,
   fmtTime,
   fromMinutes,
   greeting,
@@ -55,6 +56,10 @@ import {
 } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/today")({
+  validateSearch: (search: Record<string, unknown>): { date?: string } =>
+    typeof search["date"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search["date"])
+      ? { date: search["date"] }
+      : {},
   head: () => ({
     meta: [
       { title: "Today — DayFlow" },
@@ -72,7 +77,8 @@ export const Route = createFileRoute("/_authenticated/today")({
 });
 
 function TodayPage() {
-  const [date, setDate] = useState(isoDate());
+  const search = Route.useSearch();
+  const [date, setDate] = useState(search.date ?? isoDate());
   const [now, setNow] = useState<number | null>(null);
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const [engineNote, setEngineNote] = useState<string | null>(null);
@@ -115,6 +121,10 @@ function TodayPage() {
     [dayBlocks, tasks.data, pendingSuggestions, wake, sleep],
   );
   const { current, next } = useMemo(() => currentAndNext(entries, now ?? 0), [entries, now]);
+  const comingUp = entries
+    .filter((e) => (e.kind === "fixed" || e.kind === "task") && e.status !== "done")
+    .filter((e) => now !== null && e.start > now)
+    .slice(0, 4);
   const mood = useMemo(
     () =>
       analyzeMood({
@@ -331,9 +341,6 @@ function TodayPage() {
               : "Planning ahead"
           }
           title={longDate(date)}
-          action={
-            <DFButton onClick={() => setDraft(emptyDraft(date, "18:00", "19:00"))}>Add</DFButton>
-          }
         />
 
         <div className="flex items-center gap-2">
@@ -349,6 +356,115 @@ function TodayPage() {
             Next day →
           </DFButton>
         </div>
+
+        {isToday && now !== null && (!runningTask.data || comingUp.length > 0) && (
+          <section
+            aria-label="Your schedule"
+            className="rounded-2xl border-2 border-ink bg-olive/8 p-5"
+          >
+            {!runningTask.data && (
+              <>
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
+                  Right now
+                </p>
+                <p className="mt-1.5 text-[20px] font-extrabold leading-snug">
+                  {current
+                    ? current.title
+                    : comingUp.length
+                      ? "Free time"
+                      : "The rest of today is yours"}
+                </p>
+                <p className="mt-0.5 text-[14px] text-inksoft tnum">
+                  {current
+                    ? `Until ${fromMinutes(current.end)} · ${fmtDuration(current.end - now)} left`
+                    : next
+                      ? `${fmtDuration(next.start - now)} until ${next.title}`
+                      : "Nothing else is scheduled."}
+                </p>
+              </>
+            )}
+            {comingUp.length > 0 && (
+              <>
+                <p
+                  className={`text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft ${runningTask.data ? "" : "mt-4"}`}
+                >
+                  Coming up today
+                </p>
+                <ol className="mt-1 divide-y divide-ink/10">
+                  {comingUp.map((e) => (
+                    <li key={e.id} className="flex items-baseline gap-3 py-2">
+                      <span className="w-[46px] shrink-0 text-[14px] font-bold tnum">
+                        {fromMinutes(e.start)}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+                        {e.title}
+                        {e.kind === "fixed" && (
+                          <span className="ml-1.5 text-[12px] font-normal text-inksoft">fixed</span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-[12px] text-inksoft tnum">
+                        in {fmtDuration(e.start - now)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+          </section>
+        )}
+
+        <section>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
+              Your day
+            </h2>
+            {date >= isoDate() && (
+              <DFButton
+                size="sm"
+                variant="quiet"
+                disabled={engine.isPending}
+                onClick={() => engine.mutate(true)}
+              >
+                {engine.isPending ? "Looking at your free time…" : "New suggestions"}
+              </DFButton>
+            )}
+          </div>
+          {engineNote && <p className="mb-2 text-[12px] text-inksoft">{engineNote}</p>}
+          {tasks.isLoading || blocks.isLoading ? (
+            <p className="py-8 text-[14px] text-inksoft">Putting your day together…</p>
+          ) : (
+            <Timeline
+              entries={entries}
+              now={isToday ? now : null}
+              onToggleDone={(t) =>
+                taskM.update.mutate({ id: t.id, status: t.status === "done" ? "planned" : "done" })
+              }
+              onEditTask={(t) => setDraft(draftFromTask(t))}
+              onNudgeTask={nudge}
+              onResizeTask={resize}
+              onAccept={accept}
+              onSnooze={snooze}
+              onDismiss={(s) => sugM.setStatus.mutate({ id: s.id, status: "dismissed" })}
+              onPlanGap={(start, end) =>
+                setDraft(
+                  emptyDraft(date, fromMinutes(start + 10), fromMinutes(Math.min(end, start + 70))),
+                )
+              }
+              onStartTask={
+                isToday
+                  ? (t) =>
+                      live.mutate(
+                        { task: t, action: "start" },
+                        {
+                          onSuccess: () => toast.success(`Started ${t.title}.`),
+                          onError: (e) => toast.error(e.message),
+                        },
+                      )
+                  : undefined
+              }
+            />
+          )}
+        </section>
 
         {exam && (
           <section className="rounded-2xl border-2 border-ink bg-cream p-5" aria-label="Exam mode">
@@ -390,78 +506,6 @@ function TodayPage() {
             </Link>
           </section>
         )}
-
-        {isToday && !runningTask.data && (
-          <section className="rounded-2xl border-2 border-ink bg-olive/8 p-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
-              Right now
-            </p>
-            <p className="mt-2 text-[20px] font-extrabold leading-snug">
-              {current
-                ? current.title
-                : next
-                  ? "Nothing on right now"
-                  : "The rest of today is yours"}
-            </p>
-            <p className="mt-1 text-[14px] text-inksoft">
-              {current
-                ? `Until ${fromMinutes(current.end)}${next ? ` · then ${next.title} at ${fromMinutes(next.start)}` : ""}`
-                : next
-                  ? `Next: ${next.title} at ${fromMinutes(next.start)}`
-                  : "Nothing else is scheduled."}
-            </p>
-          </section>
-        )}
-
-        <section>
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-              Your day
-            </h2>
-            {date >= isoDate() && (
-              <DFButton
-                size="sm"
-                variant="quiet"
-                disabled={engine.isPending}
-                onClick={() => engine.mutate(true)}
-              >
-                {engine.isPending ? "Looking at your free time…" : "New suggestions"}
-              </DFButton>
-            )}
-          </div>
-          {engineNote && <p className="mb-2 text-[12px] text-inksoft">{engineNote}</p>}
-          {tasks.isLoading || blocks.isLoading ? (
-            <p className="py-8 text-[14px] text-inksoft">Putting your day together…</p>
-          ) : (
-            <Timeline
-              entries={entries}
-              now={isToday ? now : null}
-              onToggleDone={(t) =>
-                taskM.update.mutate({ id: t.id, status: t.status === "done" ? "planned" : "done" })
-              }
-              onEditTask={(t) => setDraft(draftFromTask(t))}
-              onNudgeTask={nudge}
-              onResizeTask={resize}
-              onAccept={accept}
-              onSnooze={snooze}
-              onDismiss={(s) => sugM.setStatus.mutate({ id: s.id, status: "dismissed" })}
-              onPlanGap={(start, end) =>
-                setDraft(
-                  emptyDraft(date, fromMinutes(start + 10), fromMinutes(Math.min(end, start + 70))),
-                )
-              }
-              onStartTask={(t) =>
-                live.mutate(
-                  { task: t, action: "start" },
-                  {
-                    onSuccess: () => toast.success(`Started ${t.title}.`),
-                    onError: (e) => toast.error(e.message),
-                  },
-                )
-              }
-            />
-          )}
-        </section>
 
         <section className="grid gap-4 sm:grid-cols-2">
           <MoodCard

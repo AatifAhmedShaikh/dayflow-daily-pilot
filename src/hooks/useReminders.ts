@@ -29,7 +29,8 @@ export function useReminders() {
   const prefs = usePrefs();
   const profile = useProfile();
   const blocks = useBlocks();
-  const tasks = useTasks(today);
+  // shares its cache with Today's timeline, so changes from your other devices show up within a minute
+  const tasks = useTasks(today, today, { refetchInterval: 60_000 });
   const deadlines = useDeadlines(today);
   const sync = useSyncNotifications();
   const saveFocus = useSaveFocusSession();

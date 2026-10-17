@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -23,6 +23,7 @@ import {
   isoDate,
   longDate,
   parseISODate,
+  toMinutes,
   weekDates,
   weekStart,
 } from "@/lib/time";
@@ -86,7 +87,6 @@ function WeekPage() {
         <PageHeader
           eyebrow="Week of"
           title={`${longDate(start)} – ${longDate(addDays(start, 6))}`}
-          action={<DFButton onClick={() => setDraft(emptyDraft(days[0] ?? start))}>Add</DFButton>}
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -121,8 +121,11 @@ function WeekPage() {
             >
               <div className="flex items-baseline justify-between">
                 <h2 className="text-[16px] font-extrabold">
-                  {WEEKDAY_LABELS[parseISODate(date).getDay()]}{" "}
-                  <span className="text-inksoft">{parseISODate(date).getDate()}</span>
+                  <Link to="/today" search={{ date }} className="hover:underline">
+                    {WEEKDAY_LABELS[parseISODate(date).getDay()]}{" "}
+                    <span className="text-inksoft">{parseISODate(date).getDate()}</span>
+                    <span className="ml-1 text-[13px] font-semibold text-olive">Open →</span>
+                  </Link>
                 </h2>
                 <span className="text-[12px] text-inksoft tnum">
                   {fmtDuration(freeMinutes)} free
@@ -130,37 +133,47 @@ function WeekPage() {
               </div>
 
               <ul className="mt-3 space-y-2">
-                {dayBlocks.map((b) => (
-                  <li key={b.id} className="border-l-2 border-ink pl-2.5">
-                    <p className="text-[14px] font-semibold leading-snug">{b.title}</p>
-                    <p className="text-[12px] text-inksoft tnum">
-                      {fmtTime(b.start_time)} – {fmtTime(b.end_time)}
-                    </p>
-                  </li>
-                ))}
-                {dayTasks.map((t) => (
-                  <li
-                    key={t.id}
-                    data-colour={categories.find(t.category_key ?? t.category)?.colour}
-                    className={`category-chip rounded pl-2.5 ${t.status === "done" ? "border-line opacity-60" : "border-olive"}`}
-                  >
-                    <button
-                      onClick={() => setDraft(draftFromTask(t))}
-                      className="text-left text-[14px] font-semibold leading-snug underline decoration-transparent hover:decoration-inherit"
-                    >
-                      {t.title}
-                    </button>
-                    <div className="text-[12px] text-inksoft">
-                      <CategoryLabel categoryKey={t.category_key ?? t.category} />
-                    </div>
-                    <p className="text-[12px] text-inksoft tnum">
-                      {t.start_time
-                        ? `${fmtTime(t.start_time)} – ${fmtTime(t.end_time)}`
-                        : "anytime"}
-                      {t.status === "done" ? " · done" : ""}
-                    </p>
-                  </li>
-                ))}
+                {[
+                  ...dayBlocks.map((b) => ({ at: toMinutes(b.start_time), block: b, task: null })),
+                  ...dayTasks.map((t) => ({
+                    at: t.start_time ? toMinutes(t.start_time) : -1,
+                    block: null,
+                    task: t,
+                  })),
+                ]
+                  .sort((a, b) => a.at - b.at)
+                  .map(({ block: b, task: t }) =>
+                    b ? (
+                      <li key={b.id} className="border-l-2 border-ink pl-2.5">
+                        <p className="text-[12px] font-semibold text-inksoft tnum">
+                          {fmtTime(b.start_time)} – {fmtTime(b.end_time)}
+                        </p>
+                        <p className="text-[14px] font-semibold leading-snug">{b.title}</p>
+                      </li>
+                    ) : t ? (
+                      <li
+                        key={t.id}
+                        data-colour={categories.find(t.category_key ?? t.category)?.colour}
+                        className={`category-chip rounded pl-2.5 ${t.status === "done" ? "border-line opacity-60" : "border-olive"}`}
+                      >
+                        <p className="text-[12px] font-semibold text-inksoft tnum">
+                          {t.start_time
+                            ? `${fmtTime(t.start_time)} – ${fmtTime(t.end_time)}`
+                            : "anytime"}
+                          {t.status === "done" ? " · done" : ""}
+                        </p>
+                        <button
+                          onClick={() => setDraft(draftFromTask(t))}
+                          className="text-left text-[14px] font-semibold leading-snug underline decoration-transparent hover:decoration-inherit"
+                        >
+                          {t.title}
+                        </button>
+                        <div className="text-[12px] text-inksoft">
+                          <CategoryLabel categoryKey={t.category_key ?? t.category} />
+                        </div>
+                      </li>
+                    ) : null,
+                  )}
                 {!dayBlocks.length && !dayTasks.length && (
                   <li className="text-[13px] text-inksoft">Nothing planned yet.</li>
                 )}

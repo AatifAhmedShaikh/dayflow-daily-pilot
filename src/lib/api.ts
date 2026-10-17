@@ -171,8 +171,9 @@ export function useBlockMutations() {
 
 /* ---------------- tasks ---------------- */
 
-export function useTasks(fromDate: string, toDate: string = fromDate) {
+export function useTasks(fromDate: string, toDate: string = fromDate, opts: { refetchInterval?: number } = {}) {
   return useQuery({
+    ...opts,
     queryKey: ["tasks", fromDate, toDate],
     queryFn: async () =>
       unwrap(

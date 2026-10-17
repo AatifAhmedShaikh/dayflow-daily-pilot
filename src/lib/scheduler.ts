@@ -155,12 +155,9 @@ export function buildTimeline(
     });
   }
 
-  const gaps = freeGaps(blocks, tasks, wake, sleep, 40);
-  for (const g of gaps) {
-    const covered = entries.some(
-      (e) => e.kind === "suggestion" && e.start < g.end && g.start < e.end,
-    );
-    if (covered) continue;
+  // free time is what's left around suggestions too, so one suggestion doesn't hide a whole afternoon
+  const suggested = entries.filter((e) => e.kind === "suggestion");
+  for (const g of freeGaps(blocks, tasks, wake, sleep, 40, { busy: suggested })) {
     entries.push({
       id: `free-${g.start}`,
       kind: "free",
@@ -174,7 +171,11 @@ export function buildTimeline(
 }
 
 export function currentAndNext(entries: TimelineEntry[], now: number) {
-  const solid = entries.filter((e) => e.kind === "fixed" || e.kind === "task");
+  // finished or skipped tasks aren't "on" any more
+  const solid = entries.filter(
+    (e) =>
+      e.kind === "fixed" || (e.kind === "task" && e.status !== "done" && e.status !== "skipped"),
+  );
   const current = solid.find((e) => e.start <= now && now < e.end) ?? null;
   const next = solid.find((e) => e.start > now) ?? null;
   return { current, next };
