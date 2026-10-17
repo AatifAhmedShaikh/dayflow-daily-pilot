@@ -23,10 +23,15 @@ import {
 import { ManageCategories } from "@/components/dayflow/Categories";
 import {
   enableNotifications,
+  notificationBlocker,
   notificationPermission,
   notify,
+  pushActive,
+  subscribePush,
   type NotifyPermission,
 } from "@/lib/notify";
+import { supabase } from "@/integrations/supabase/client";
+import { currentUserId } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -80,8 +85,6 @@ function SettingsPage() {
   const [sleep, setSleep] = useState("23:00");
   const [drafts, setDrafts] = useState<BlockDraft[]>([]);
   const [newBlocks, setNewBlocks] = useState<BlockDraft[]>([]);
-  const [permission, setPermission] = useState<NotifyPermission>("default");
-  useEffect(() => setPermission(notificationPermission()), []);
 
   useEffect(() => {
     if (!profile.data) return;
@@ -272,47 +275,7 @@ function SettingsPage() {
 
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">Reminders</h2>
-          <div className="mt-3 rounded-xl border border-line bg-paper p-3">
-            <p className="text-[14px] font-semibold">
-              {permission === "granted"
-                ? "Notifications are on for this device."
-                : permission === "denied"
-                  ? "Notifications are blocked for this site."
-                  : permission === "unsupported"
-                    ? "This browser can't show notifications."
-                    : "Get reminders as phone or desktop notifications."}
-            </p>
-            <p className="mt-1 text-[13px] text-inksoft">
-              {permission === "denied"
-                ? "Allow them in your browser's site settings, then come back here."
-                : "They arrive while DayFlow is open in a tab or installed to your home screen. On screen, they show as a small banner instead."}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {permission === "default" && (
-                <DFButton
-                  size="sm"
-                  onClick={async () => setPermission(await enableNotifications())}
-                >
-                  Turn on notifications
-                </DFButton>
-              )}
-              {permission !== "unsupported" && (
-                <DFButton
-                  size="sm"
-                  variant="quiet"
-                  onClick={() =>
-                    void notify(
-                      "Reminders are working",
-                      "This is how DayFlow will nudge you.",
-                      "test",
-                    )
-                  }
-                >
-                  Send a test
-                </DFButton>
-              )}
-            </div>
-          </div>
+          <NotificationSetup />
           <div className="mt-3 space-y-2">
             {(
               [
@@ -501,3 +464,120 @@ function SettingsPage() {
 const label = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
 const input =
   "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] outline-none focus:border-ink";
+
+/** Gets this device to the point where reminders actually arrive, one clear step at a time. */
+function NotificationSetup() {
+  const [permission, setPermission] = useState<NotifyPermission>("default");
+  const [blocker, setBlocker] = useState<ReturnType<typeof notificationBlocker>>(null);
+  const [push, setPush] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setPermission(notificationPermission());
+    setBlocker(notificationBlocker());
+    setPush(pushActive());
+  }, []);
+
+  async function turnOn() {
+    setBusy(true);
+    const result = await enableNotifications();
+    setPermission(result);
+    setPush(pushActive());
+    setBusy(false);
+    if (result === "granted" && !pushActive())
+      toast("Notifications are on while DayFlow is open. Phone delivery isn't ready yet.");
+  }
+
+  async function connect() {
+    setBusy(true);
+    const ok = await subscribePush();
+    setPush(ok);
+    setBusy(false);
+    toast(
+      ok
+        ? "Connected. Reminders will reach this device even when DayFlow is closed."
+        : "Couldn't connect yet. Try again in a minute.",
+    );
+  }
+
+  async function test() {
+    if (pushActive()) {
+      const { error } = await supabase.from("notifications").insert({
+        user_id: await currentUserId(),
+        type: "test",
+        title: "Reminders are working",
+        message: "This is how DayFlow will nudge you.",
+        scheduled_for: new Date().toISOString(),
+      });
+      if (error) toast.error(error.message);
+      else toast("On its way. It should arrive within a minute, even if you close DayFlow.");
+      return;
+    }
+    toast("Sending in 5 seconds. Switch to another app to see it as a notification.");
+    setTimeout(
+      () => void notify("Reminders are working", "This is how DayFlow will nudge you.", "test"),
+      5000,
+    );
+  }
+
+  const [title, detail] =
+    blocker === "framed"
+      ? [
+          "Open DayFlow in its own tab to turn notifications on.",
+          "Browsers don't allow notifications inside the Lovable editor preview.",
+        ]
+      : blocker === "ios-install"
+        ? [
+            "On iPhone, add DayFlow to your Home Screen first.",
+            "In Safari, tap the Share button, choose Add to Home Screen, then open DayFlow from your Home Screen and come back here. iPhones only allow notifications from apps on the Home Screen.",
+          ]
+        : permission === "unsupported"
+          ? [
+              "This browser can't show notifications.",
+              "Try Chrome, Edge or Firefox, or DayFlow from your phone's Home Screen.",
+            ]
+          : permission === "denied"
+            ? [
+                "Notifications are blocked for DayFlow.",
+                "Allow them in your browser or phone settings for this site, then come back here.",
+              ]
+            : permission === "default"
+              ? [
+                  "Get reminders as phone or desktop notifications.",
+                  "Before classes, planned tasks, deadlines and bedtime — even when DayFlow is closed.",
+                ]
+              : push
+                ? [
+                    "Notifications are on for this device.",
+                    "Reminders arrive even when DayFlow is closed. While it's on screen, they show as a small banner.",
+                  ]
+                : [
+                    "Notifications are on while DayFlow is open.",
+                    "Connect this device so reminders also arrive when DayFlow is closed.",
+                  ];
+
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-paper p-3">
+      <p className="text-[14px] font-semibold">{title}</p>
+      <p className="mt-1 text-[13px] text-inksoft">{detail}</p>
+      {!blocker && permission !== "unsupported" && permission !== "denied" && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {permission === "default" && (
+            <DFButton size="sm" disabled={busy} onClick={turnOn}>
+              Turn on notifications
+            </DFButton>
+          )}
+          {permission === "granted" && !push && (
+            <DFButton size="sm" disabled={busy} onClick={connect}>
+              Connect this device
+            </DFButton>
+          )}
+          {permission === "granted" && (
+            <DFButton size="sm" variant="quiet" onClick={test}>
+              Send a test
+            </DFButton>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

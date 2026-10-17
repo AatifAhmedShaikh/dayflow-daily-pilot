@@ -319,6 +319,33 @@ export type Database = {
         }
         Relationships: []
       }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           category: Database["public"]["Enums"]["activity_category"]
@@ -482,6 +509,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      push_dispatch_batch: {
+        Args: { token: string }
+        Returns: Json
+      }
+      push_forget: {
+        Args: { token: string; endpoints: string[] }
+        Returns: undefined
+      }
+      push_public_key: {
+        Args: never
+        Returns: string | null
+      }
+      push_store_keys: {
+        Args: { token: string; public_key: string; private_key: string }
+        Returns: Json
+      }
+      push_subscribe: {
+        Args: { sub_endpoint: string; sub_p256dh: string; sub_auth: string }
+        Returns: undefined
+      }
       delete_custom_category: {
         Args: { category_uuid: string }
         Returns: undefined
