@@ -10,14 +10,19 @@ import {
 } from "@/lib/api";
 import { readFocus, useFocusState, writeFocus } from "@/lib/focus-timer";
 import { planReminders, readReminderSettings } from "@/lib/notifications";
-import { notificationPermission, notify } from "@/lib/notify";
+import { notificationPermission, notify, subscribePush } from "@/lib/notify";
 import { blocksForDate } from "@/lib/scheduler";
-import { fmtTime, isoDate } from "@/lib/time";
+import { addDays, fmtTime, isoDate } from "@/lib/time";
+
+/** Same reminder, same tag — on this device and in what the server pushes. */
+export const reminderTag = (r: { type: string; title: string; scheduled_for: string }) =>
+  `${r.type}:${r.title}:${Math.floor(Date.parse(r.scheduled_for) / 60_000)}`;
 
 /**
- * Runs on every signed-in screen: keeps today's reminders in the database, fires
- * them on time (toast on screen, system notification otherwise) and closes out
- * focus sessions even if you've left the focus page.
+ * Runs on every signed-in screen: keeps the next week's reminders in the database
+ * (the server pushes them to your phone even when DayFlow is closed), fires today's
+ * on time while the app is open, and closes out focus sessions even if you've left
+ * the focus page.
  */
 export function useReminders() {
   const [today, setToday] = useState(isoDate());
@@ -31,24 +36,37 @@ export function useReminders() {
   const blocks = useBlocks();
   // shares its cache with Today's timeline, so changes from your other devices show up within a minute
   const tasks = useTasks(today, today, { refetchInterval: 60_000 });
+  const week = useTasks(today, addDays(today, 6));
   const deadlines = useDeadlines(today);
   const sync = useSyncNotifications();
   const saveFocus = useSaveFocusSession();
 
-  const ready = !!prefs.data && !!profile.data && !!blocks.data && !!tasks.data && !!deadlines.data;
+  const ready =
+    !!prefs.data &&
+    !!profile.data &&
+    !!blocks.data &&
+    !!tasks.data &&
+    !!week.data &&
+    !!deadlines.data;
   const reminders = useMemo(
     () =>
       ready
-        ? planReminders({
-            date: today,
-            blocks: blocksForDate(blocks.data ?? [], today),
-            tasks: tasks.data ?? [],
-            deadlines: deadlines.data ?? [],
-            prefs: prefs.data,
-            sleepTime: fmtTime(profile.data?.sleep_time) || "23:00",
-          })
+        ? Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap((date) =>
+            planReminders({
+              date,
+              blocks: blocksForDate(blocks.data ?? [], date),
+              // today's list refreshes every minute; later days come from the week query
+              tasks:
+                date === today
+                  ? (tasks.data ?? [])
+                  : (week.data ?? []).filter((t) => t.date === date),
+              deadlines: deadlines.data ?? [],
+              prefs: prefs.data,
+              sleepTime: fmtTime(profile.data?.sleep_time) || "23:00",
+            }),
+          )
         : [],
-    [ready, today, blocks.data, tasks.data, deadlines.data, prefs.data, profile.data],
+    [ready, today, blocks.data, tasks.data, week.data, deadlines.data, prefs.data, profile.data],
   );
   const signature = JSON.stringify(reminders);
 
@@ -56,24 +74,21 @@ export function useReminders() {
   useEffect(() => {
     if (!ready || synced.current === signature) return;
     synced.current = signature;
-    sync.mutate(reminders);
+    // only what's still ahead: anything earlier has already been sent
+    sync.mutate(reminders.filter((r) => Date.parse(r.scheduled_for) > Date.now()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, signature]);
 
   useEffect(() => {
-    if (notificationPermission() === "granted" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-    }
+    // keeps this device's push subscription fresh (they can rotate)
+    if (notificationPermission() === "granted") void subscribePush();
   }, []);
 
   useEffect(() => {
     const timers = reminders.map((r) => {
       const delay = Date.parse(r.scheduled_for) - Date.now();
       if (delay < 0 || delay > 86_400_000) return null;
-      return setTimeout(
-        () => void notify(r.title, r.message, `${r.type}:${r.title}:${r.scheduled_for}`),
-        delay,
-      );
+      return setTimeout(() => void notify(r.title, r.message, reminderTag(r)), delay);
     });
     return () => timers.forEach((t) => t && clearTimeout(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps

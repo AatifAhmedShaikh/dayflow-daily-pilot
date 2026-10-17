@@ -587,7 +587,7 @@ export function useSyncNotifications() {
   return useMutation({
     mutationFn: async (rows: Omit<Insert<"notifications">, "user_id">[]) => {
       const uid = await currentUserId();
-      // replace today's scheduled reminders with the freshly computed set
+      // replace the upcoming scheduled reminders with the freshly computed set
       const { error: delErr } = await supabase
         .from("notifications")
         .delete()

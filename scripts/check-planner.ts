@@ -16,6 +16,7 @@ import {
   planStudySessions,
 } from "@/lib/scheduler";
 import { acceptAiSuggestions } from "@/lib/ai-validate";
+import { b64url, encryptPayload, generateVapidKeys, vapidHeader } from "@/lib/webpush.server";
 import { addDays, parseClock, toMinutes, weekdayOf } from "@/lib/time";
 
 const MON = "2026-10-19";
@@ -377,5 +378,82 @@ assert.equal(at("Early"), undefined, "06:20 is inside quiet hours");
 assert.equal(stepValue(250, 1, 250), 500);
 assert.equal(stepValue(0, -1, 250), 0);
 assert.equal(stepValue(7.5, 1, 0.5, 0, 8), 8);
+
+/* push messages decrypt on the receiving phone (RFC 8291) */
+const phone = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
+  "deriveBits",
+]);
+const phonePublic = new Uint8Array(await crypto.subtle.exportKey("raw", phone.publicKey));
+const authSecret = crypto.getRandomValues(new Uint8Array(16));
+const pushed = await encryptPayload(
+  new TextEncoder().encode('{"title":"Class"}'),
+  b64url(phonePublic),
+  b64url(authSecret),
+);
+const derive = async (
+  salt: Uint8Array,
+  ikm: Uint8Array,
+  info: string | Uint8Array,
+  bytes: number,
+) =>
+  new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: "HKDF",
+        hash: "SHA-256",
+        salt: salt as BufferSource,
+        info: (typeof info === "string" ? new TextEncoder().encode(info) : info) as BufferSource,
+      },
+      await crypto.subtle.importKey("raw", ikm as BufferSource, "HKDF", false, ["deriveBits"]),
+      bytes * 8,
+    ),
+  );
+const senderPublic = pushed.slice(21, 21 + pushed[20]!);
+const shared = new Uint8Array(
+  await crypto.subtle.deriveBits(
+    {
+      name: "ECDH",
+      public: await crypto.subtle.importKey(
+        "raw",
+        senderPublic,
+        { name: "ECDH", namedCurve: "P-256" },
+        false,
+        [],
+      ),
+    },
+    phone.privateKey,
+    256,
+  ),
+);
+const info = new Uint8Array([
+  ...new TextEncoder().encode("WebPush: info\0"),
+  ...phonePublic,
+  ...senderPublic,
+]);
+const ikm = await derive(authSecret, shared, info, 32);
+const salt = pushed.slice(0, 16);
+const plain = new Uint8Array(
+  await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: await derive(salt, ikm, "Content-Encoding: nonce\0", 12) },
+    await crypto.subtle.importKey(
+      "raw",
+      await derive(salt, ikm, "Content-Encoding: aes128gcm\0", 16),
+      "AES-GCM",
+      false,
+      ["decrypt"],
+    ),
+    pushed.slice(21 + pushed[20]!),
+  ),
+);
+assert.equal(new TextDecoder().decode(plain.slice(0, -1)), '{"title":"Class"}');
+assert.equal(plain.at(-1), 2);
+assert.match(
+  await vapidHeader(
+    "https://web.push.apple.com/x",
+    await generateVapidKeys(),
+    "https://dayflow.app",
+  ),
+  /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}$/,
+);
 
 console.log("planner checks passed");
