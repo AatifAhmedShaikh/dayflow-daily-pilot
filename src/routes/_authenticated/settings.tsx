@@ -19,6 +19,7 @@ import {
   useUpdatePrefs,
   useUpdateProfile,
 } from "@/lib/api";
+import { ManageCategories } from "@/components/dayflow/Categories";
 import { fmtTime } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -141,7 +142,7 @@ function SettingsPage() {
         return;
       }
       blockM.update.mutate({
-        id: d.id!,
+        id: original.id,
         title: d.title.trim(),
         start_time: d.start_time,
         end_time: d.end_time,
@@ -382,6 +383,8 @@ function SettingsPage() {
             </label>
           </div>
         </section>
+
+        <ManageCategories />
 
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">Account</h2>

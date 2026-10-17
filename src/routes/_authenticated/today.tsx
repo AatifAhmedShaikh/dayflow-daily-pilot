@@ -201,6 +201,7 @@ function TodayPage() {
               description: d.description,
               reason: d.reason,
               category: d.category,
+      category_key: d.category_key ?? d.category,
               start_time: d.start_time,
               end_time: d.end_time,
             })),
@@ -269,6 +270,7 @@ function TodayPage() {
       start_time: d.start_time,
       end_time: d.end_time,
       category: d.category,
+      category_key: d.category_key ?? d.category,
       priority: d.priority,
     };
     if (d.id) {
@@ -294,6 +296,7 @@ function TodayPage() {
         start_time: s.start_time,
         end_time: s.end_time,
         category: s.category,
+        category_key: s.category_key ?? s.category,
         source: "suggestion",
         status: "planned",
         priority: 2,

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { DFButton } from "@/components/dayflow/Button";
-import { CATEGORIES, type Category, type Task } from "@/lib/api";
+import { CategoryPicker } from "./Categories";
+import { categoryPayload } from "@/lib/categories";
+import { type Category, type Task } from "@/lib/api";
 import { fmtTime } from "@/lib/time";
 
 export type TaskDraft = {
@@ -11,6 +13,7 @@ export type TaskDraft = {
   start_time: string;
   end_time: string;
   category: Category;
+  category_key?: string;
   priority: number;
 };
 
@@ -35,6 +38,7 @@ export function draftFromTask(t: Task): TaskDraft {
     start_time: fmtTime(t.start_time) || "18:00",
     end_time: fmtTime(t.end_time) || "19:00",
     category: t.category,
+    category_key: t.category_key ?? t.category,
     priority: t.priority,
   };
 }
@@ -111,17 +115,7 @@ export function TaskDialog({
             </label>
             <label className="block">
               <span className={labelClass}>Kind</span>
-              <select
-                value={value.category}
-                onChange={(e) => set("category", e.target.value as Category)}
-                className={inputClass}
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              <CategoryPicker value={value.category_key ?? value.category} onChange={key=>setValue({...value,...categoryPayload(key)})}/>
             </label>
             <label className="block">
               <span className={labelClass}>Starts</span>
@@ -163,7 +157,7 @@ export function TaskDialog({
               Cancel
             </DFButton>
             {value.id && onDelete && (
-              <DFButton variant="danger" onClick={() => onDelete(value.id!)}>
+              <DFButton variant="danger" onClick={() => { if(value.id) onDelete(value.id); }}>
                 Delete
               </DFButton>
             )}

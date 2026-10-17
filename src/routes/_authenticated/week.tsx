@@ -76,6 +76,7 @@ function WeekPage() {
       start_time: d.start_time,
       end_time: d.end_time,
       category: d.category,
+      category_key: d.category_key ?? d.category,
       priority: d.priority,
     };
     if (d.id) taskM.update.mutate({ id: d.id, ...payload });

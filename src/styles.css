@@ -162,3 +162,11 @@
     transition-duration: 0.001ms !important;
   }
 }
+
+[data-colour="olive"] { --category-colour: var(--olive); }
+[data-colour="amber"] { --category-colour: var(--amber); }
+[data-colour="rose"] { --category-colour: var(--rose); }
+[data-colour="sky"] { --category-colour: var(--sky); }
+[data-colour="inksoft"] { --category-colour: var(--inksoft); }
+.category-dot { background: var(--category-colour, var(--olive)); width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.category-chip { border-left: 3px solid var(--category-colour, var(--olive)); background: color-mix(in oklch, var(--category-colour, var(--olive)) 12%, var(--cream)); }
