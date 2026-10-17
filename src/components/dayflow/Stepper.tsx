@@ -1,0 +1,6 @@
+import { Minus, Plus } from 'lucide-react';
+import { DFButton } from './Button';
+import { stepValue } from '@/lib/planner-rules';
+export function Stepper({label,value,onChange,step=1,min=0,max=Infinity,unit='',disabled=false}:{label:string;value:number;onChange:(value:number)=>void;step?:number;min?:number;max?:number;unit?:string;disabled?:boolean}) {
+ return <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[14px] font-semibold">{label}</span><div className="flex items-center gap-2"><DFButton variant="quiet" size="icon" aria-label={`Decrease ${label}`} disabled={disabled||value<=min} onClick={()=>onChange(stepValue(value,-1,step,min,max))}><Minus size={16}/></DFButton><span aria-live="polite" className="min-w-16 text-center text-[14px] tnum">{value} {unit}</span><DFButton variant="quiet" size="icon" aria-label={`Increase ${label}`} disabled={disabled||value>=max} onClick={()=>onChange(stepValue(value,1,step,min,max))}><Plus size={16}/></DFButton></div></div>;
+}

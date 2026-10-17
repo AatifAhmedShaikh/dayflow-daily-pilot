@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { useFocusSessions, useSaveFocusSession, useTasks } from "@/lib/api";
+import { Stepper } from "@/components/dayflow/Stepper";
+import { CategoryLabel } from "@/components/dayflow/Categories";
 import { isoDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/focus")({
@@ -124,8 +126,11 @@ function FocusPage() {
             </div>
           )}
 
+          {!running && <div className="mx-auto mt-4 max-w-sm"><Stepper label="Focus length" value={minutes} step={5} min={5} max={180} unit="min" onChange={value=>{setMinutes(value);setRemaining(value*60);}}/></div>}
+
           {!running && (
             <label className="mx-auto mt-5 block max-w-sm text-left">
+              {taskId && <CategoryLabel categoryKey={(tasks.data??[]).find(t=>t.id===taskId)?.category_key}/>}
               <span className="mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft">
                 Working on
               </span>
