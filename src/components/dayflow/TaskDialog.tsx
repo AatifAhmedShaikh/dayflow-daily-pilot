@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
 import { CategoryPicker } from "./Categories";
 import { categoryPayload } from "@/lib/categories";
-import { type Category, type Task } from "@/lib/api";
-import { fmtTime } from "@/lib/time";
+import { useTaskMutations, type Category, type Task } from "@/lib/api";
+import { fmtTime, fromMinutes, isoDate, longDate, nowMinutes } from "@/lib/time";
 
 export type TaskDraft = {
   id?: string;
@@ -228,3 +230,40 @@ const labelClass =
   "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
 const inputClass =
   "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] text-ink outline-none focus:border-ink";
+
+/** "+ Add" that works from any screen: defaults to the next full hour today. */
+export function QuickAddButton({ compact = false }: { compact?: boolean }) {
+  const [draft, setDraft] = useState<TaskDraft | null>(null);
+  const taskM = useTaskMutations();
+  const open = () => {
+    const start = Math.min(22 * 60, (Math.floor(nowMinutes() / 60) + 1) * 60);
+    setDraft(emptyDraft(isoDate(), fromMinutes(start), fromMinutes(start + 60)));
+  };
+  const save = (d: TaskDraft) => {
+    if (d.start_time >= d.end_time) {
+      toast.error("The end time needs to be after the start time.");
+      return;
+    }
+    taskM.create.mutate(
+      { ...draftPayload(d), source: "manual", status: "planned" },
+      {
+        onSuccess: () => {
+          setDraft(null);
+          toast.success(
+            d.date === isoDate() ? `Added at ${d.start_time}.` : `Added to ${longDate(d.date)}.`,
+          );
+        },
+        onError: (e) => toast.error(e.message),
+      },
+    );
+  };
+  return (
+    <>
+      <DFButton size={compact ? "sm" : "md"} onClick={open}>
+        <Plus size={15} aria-hidden />
+        Add
+      </DFButton>
+      <TaskDialog draft={draft} onClose={() => setDraft(null)} onSave={save} />
+    </>
+  );
+}

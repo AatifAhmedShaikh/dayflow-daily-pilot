@@ -8,6 +8,8 @@ import { normalizeBlocks, normalizeTopics } from "@/lib/ocr-parse";
 import { stepValue } from "@/lib/planner-rules";
 import {
   blocksForDate,
+  buildTimeline,
+  currentAndNext,
   freeGaps,
   generateSuggestions,
   nextFreeSlot,
@@ -76,6 +78,53 @@ assert.equal(
 );
 const slot = nextFreeSlot(blocksForDate(blocks, MON), [], "08:00", "22:00", 60, 8 * 60);
 assert.deepEqual(slot, { start: "12:05", end: "13:05" });
+
+/* a suggestion splits the free time around it instead of hiding the whole gap */
+const withSuggestion = buildTimeline(
+  blocksForDate(blocks, MON),
+  [],
+  [
+    {
+      id: "s",
+      user_id: "u",
+      date: MON,
+      title: "Walk",
+      description: null,
+      category: "rest",
+      category_key: "rest",
+      start_time: "20:00:00",
+      end_time: "20:45:00",
+      reason: "",
+      status: "pending",
+      rule_key: "x",
+      created_at: "",
+    },
+  ],
+  "08:00",
+  "22:00",
+);
+assert.deepEqual(
+  withSuggestion.filter((e) => e.kind === "free").map((e) => [e.start, e.end]),
+  [
+    [480, 540],
+    [720, 1200],
+    [1245, 1320],
+  ],
+);
+
+/* a finished task is never "right now" */
+const doneNow = currentAndNext(
+  buildTimeline(
+    [],
+    [task(MON, "14:00", "15:00", { status: "done" }), task(MON, "16:00", "17:00")],
+    [],
+    "08:00",
+    "22:00",
+  ),
+  14 * 60 + 30,
+);
+assert.equal(doneNow.current, null);
+assert.equal(doneNow.next?.start, 16 * 60);
 
 /* suggestions never land on a fixed block, and Tuesday's classes don't block Monday */
 const drafts = generateSuggestions({

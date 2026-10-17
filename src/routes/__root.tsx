@@ -136,7 +136,8 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <Outlet />
-      <Toaster position="top-center" />
+      {/* sits below the phone top bar so it never covers Start now / Add */}
+      <Toaster position="top-center" offset={16} mobileOffset={{ top: 64 }} />
     </QueryClientProvider>
   );
 }
