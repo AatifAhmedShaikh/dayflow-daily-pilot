@@ -13,7 +13,10 @@ import {
   useTasks,
   type Deadline,
 } from "@/lib/api";
-import { buildRevisionPlan } from "@/lib/scheduler";
+import { TaskDialog, emptyDraft, draftFromTask, type TaskDraft } from "@/components/dayflow/TaskDialog";
+import { CategoryLabel } from "@/components/dayflow/Categories";
+import { useCategories } from "@/lib/categories";
+import { blocksForDate, buildRevisionPlan } from "@/lib/scheduler";
 import { addDays, daysUntil, fmtTime, isoDate, longDate, parseISODate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/month")({
@@ -44,6 +47,13 @@ function monthGrid(anchor: string) {
 
 function MonthPage() {
   const [anchor, setAnchor] = useState(isoDate());
+  const [selected,setSelected]=useState<string|null>(null);
+  const [draft,setDraft]=useState<TaskDraft|null>(null);
+  const categories=useCategories();
+  const monthDate=parseISODate(anchor);
+  const monthFirst=isoDate(new Date(monthDate.getFullYear(),monthDate.getMonth(),1));
+  const monthLast=isoDate(new Date(monthDate.getFullYear(),monthDate.getMonth()+1,0));
+  const monthTasks=useTasks(monthFirst,monthLast);
   const profile = useProfile();
   const blocks = useBlocks();
   const deadlines = useAllDeadlines();
@@ -95,6 +105,12 @@ function MonthPage() {
     );
   }
 
+  function saveDraft(d:TaskDraft) {
+    if(d.start_time>=d.end_time){toast.error("The end time needs to be after the start time.");return;}
+    const {id,...payload}=d;
+    if(id)taskM.update.mutate({id,...payload},{onSuccess:()=>setDraft(null),onError:e=>toast.error(e.message)});
+    else taskM.create.mutate({...payload,status:"planned",source:"manual"},{onSuccess:()=>setDraft(null),onError:e=>toast.error(e.message)});
+  }
   return (
     <AppShell>
       <div className="space-y-7">
@@ -137,25 +153,14 @@ function MonthPage() {
               date === null ? (
                 <span key={`pad-${i}`} />
               ) : (
-                <div
-                  key={date}
-                  className={`min-h-[62px] rounded-lg border p-1.5 ${
-                    date === isoDate() ? "border-2 border-ink bg-olive/8" : "border-line bg-cream"
-                  }`}
+                <DFButton
+                  key={date} variant="ghost" aria-label={`Open ${date}`} onClick={()=>setSelected(date)}
+                  className={`h-[118px] w-full min-w-0 flex-col items-stretch justify-start gap-0 overflow-hidden rounded-lg border p-1.5 text-left ${date===isoDate()?"border-2 border-ink bg-olive/8":"border-line bg-cream"}`}
                 >
-                  <span className="text-[12px] font-semibold tnum">
-                    {parseISODate(date).getDate()}
-                  </span>
-                  {(byDate[date] ?? []).map((d) => (
-                    <p
-                      key={d.id}
-                      className="mt-0.5 truncate rounded bg-rose/15 px-1 text-[10px] font-semibold text-ink"
-                      title={d.title}
-                    >
-                      {d.title}
-                    </p>
-                  ))}
-                </div>
+                  <span className="text-[12px] font-semibold tnum">{parseISODate(date).getDate()}</span>
+                  {[...(byDate[date]??[]).map(d=>({id:d.id,title:d.title,colour:"rose",done:false})),...(monthTasks.data??[]).filter(t=>t.date===date).map(t=>({id:t.id,title:t.title,colour:categories.find(t.category_key??t.category)?.colour,done:t.status==="done"}))].slice(0,3).map(item=><span key={item.id} data-colour={item.colour} title={item.title} className={`category-chip mt-1 block w-full truncate rounded px-1 text-[10px] ${item.done?"opacity-50":""}`}>{item.title}</span>)}
+                  {(byDate[date]?.length??0)+(monthTasks.data??[]).filter(t=>t.date===date).length>3&&<span className="mt-1 text-[10px] text-inksoft">+{(byDate[date]?.length??0)+(monthTasks.data??[]).filter(t=>t.date===date).length-3} more</span>}
+                </DFButton>
               ),
             )}
           </div>
@@ -236,6 +241,12 @@ function MonthPage() {
           </ul>
         </section>
       </div>
+      {selected&&<div className="fixed inset-0 z-30 flex items-end justify-center bg-ink/30 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Day details"><section className="max-h-[85vh] w-full max-w-xl overflow-auto rounded-2xl border-2 border-ink bg-cream p-5"><div className="flex flex-wrap items-center gap-2"><h2 className="mr-auto text-[22px] font-extrabold">{longDate(selected)}</h2><DFButton size="sm" onClick={()=>setDraft(emptyDraft(selected))}>Add task</DFButton><DFButton size="sm" variant="quiet" onClick={()=>setSelected(null)}>Close</DFButton></div><ul className="mt-4 divide-y divide-line">
+      {blocksForDate(blocks.data??[],selected).map(b=><li key={b.id} className="py-3"><p className="font-semibold">{b.title} · Fixed</p><p className="text-[13px] text-inksoft">{fmtTime(b.start_time)} – {fmtTime(b.end_time)}</p></li>)}
+      {(monthTasks.data??[]).filter(t=>t.date===selected).map(t=><li key={t.id} className={`py-3 ${t.status==="done"?"opacity-60":""}`}><div className="flex items-center gap-2"><input type="checkbox" aria-label={`Complete ${t.title}`} checked={t.status==="done"} disabled={!!t.started_at&&!t.completed_at} onChange={e=>taskM.update.mutate({id:t.id,status:e.target.checked?"done":"planned"})}/><DFButton variant="ghost" className="h-auto min-w-0 whitespace-normal px-0 text-left" onClick={()=>setDraft(draftFromTask(t))}>{t.title}</DFButton><DFButton className="ml-auto" size="sm" variant="danger" onClick={()=>taskM.remove.mutate(t.id)}>Delete</DFButton></div><p className="mt-1 text-[13px] text-inksoft">{fmtTime(t.start_time)}{t.end_time?` – ${fmtTime(t.end_time)}`:" · Open-ended"}</p><CategoryLabel categoryKey={t.category_key??t.category}/></li>)}
+      {(byDate[selected]??[]).map(d=><li key={d.id} className="py-3 font-semibold text-rose">{d.title} · {d.type}</li>)}
+      </ul></section></div>}
+      <TaskDialog draft={draft} onClose={()=>setDraft(null)} onSave={saveDraft} onDelete={id=>{taskM.remove.mutate(id);setDraft(null);}}/>
     </AppShell>
   );
 }
