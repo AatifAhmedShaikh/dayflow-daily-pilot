@@ -1,4 +1,18 @@
-export const BUILTIN_KEYS = ['study','coding','career','fitness','family','friends','hobbies','rest','personal','meal','commute','other','work','reading','learning','chores','errands','health','self-care','creative','mindfulness','social'];
+export const CATEGORY_GROUPS = {
+  work: ['study','coding','career','work','reading','learning','revision','project','admin'],
+  body: ['fitness','sports','health'],
+  people: ['family','friends','social','volunteering'],
+  rest: ['rest','self-care','mindfulness','spiritual'],
+  life: ['hobbies','creative','music','gaming','cooking','pets','travel'],
+  chores: ['meal','commute','chores','errands','shopping','finance','personal','other'],
+} as const;
+export type CategoryGroup = keyof typeof CATEGORY_GROUPS | 'custom';
+export const BUILTIN_KEYS: string[] = Object.values(CATEGORY_GROUPS).flat();
+export function categoryGroup(key: string | null | undefined): CategoryGroup {
+ for (const [group, keys] of Object.entries(CATEGORY_GROUPS)) if ((keys as readonly string[]).includes(key ?? '')) return group as CategoryGroup;
+ return 'custom';
+}
+export function categoryName(key: string) { return key==='self-care'?'Self-care':key ? key[0]!.toUpperCase()+key.slice(1) : key; }
 export function stepValue(value: number, delta: number, step: number, min = 0, max = Infinity) { return Math.min(max, Math.max(min, Math.round((value + delta * step) / step) * step)); }
 export function effectiveGoals<T extends {week_start: string; category_key: string | null; category: string; archived: boolean}>(rows: T[], week: string): T[] {
  const latest = new Map<string,T>();

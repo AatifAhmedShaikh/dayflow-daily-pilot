@@ -29,13 +29,12 @@ function ReflectionPage() {
   const moods = useMoods(start, addDays(start, 6));
   const habits = useHabits(start, addDays(start, 6));
 
-  const exercise = (habits.data ?? []).filter(
-    (h) => h.type === "exercise" && Number(h.value) > 0,
-  ).length;
+  const exercise = (habits.data ?? [])
+    .filter((h) => h.type === "exercise")
+    .reduce((sum, h) => sum + Number(h.value), 0);
 
   const lines = useMemo(
-    () =>
-      weeklyReflection(days, tasks.data ?? [], blocks.data ?? [], moods.data ?? [], exercise),
+    () => weeklyReflection(days, tasks.data ?? [], blocks.data ?? [], moods.data ?? [], exercise),
     [days, tasks.data, blocks.data, moods.data, exercise],
   );
 

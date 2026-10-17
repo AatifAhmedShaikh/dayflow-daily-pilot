@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { effectiveGoals } from "@/lib/planner-rules";
 import { toast } from "sonner";
-import { isoDate, weekStart } from "@/lib/time";
+import { isoDate, parseISODate, weekStart } from "@/lib/time";
 
 type Tables = Database["public"]["Tables"];
 export type Row<T extends keyof Tables> = Tables[T]["Row"];
@@ -44,9 +44,14 @@ export async function currentUserId(): Promise<string> {
   return data.user.id;
 }
 
-function unwrap<T>({ data, error }: { data: T | null; error: { message: string } | null }): T {
-  if (error) throw new Error(error.message);
-  return data as T;
+function unwrap<R extends { data: unknown; error: { message: string; code?: string } | null }>(res: R): NonNullable<R["data"]> {
+  if (res.error) throw new Error(friendlyError(res.error));
+  return res.data as NonNullable<R["data"]>;
+}
+
+export function friendlyError(error: { message: string; code?: string }): string {
+  if (error.code === "23505" && error.message.includes("one_live_task")) return "Something is already running. Finish or pause it first.";
+  return error.message;
 }
 
 /* ---------------- profile & preferences ---------------- */
@@ -279,6 +284,11 @@ export function useSuggestionMutations() {
         ),
       onSuccess: done,
     }),
+    update: useMutation({
+      mutationFn: async ({ id, ...patch }: Update<"ai_suggestions"> & { id: string }) =>
+        unwrap(await supabase.from("ai_suggestions").update(patch).eq("id", id).select().single()),
+      onSuccess: done,
+    }),
   };
 }
 
@@ -290,6 +300,8 @@ export function useGoals(week: string = weekStart(isoDate())) {
 export function useGoalMutations(week: string) {
  const qc = useQueryClient();
  const upsert = useMutation({
+ mutationKey: ["goal-upsert"],
+ scope: { id: "goals" },
  mutationFn: async (row: { category: Category; category_key?: string; target_value: number; target_unit: string; archived?: boolean }) => {
  const uid = await currentUserId();
  return unwrap(await supabase.from("goals").upsert({...row, category_key: row.category_key ?? row.category, archived: row.archived ?? false, user_id: uid, week_start: week}, {onConflict: "user_id,category_key,week_start"}).select().single());
@@ -308,7 +320,7 @@ export function useGoalMutations(week: string) {
  return {previous};
  },
  onError: (error,_row,ctx)=>{ctx?.previous.forEach(([key,data])=>qc.setQueryData(key,data));toast.error(error.message);},
- onSettled:()=>qc.invalidateQueries({queryKey:["goals"]}),
+ onSettled:()=>{ if (qc.isMutating({mutationKey:["goal-upsert"]}) <= 1) qc.invalidateQueries({queryKey:["goals"]}); },
  });
  const remove = useMutation({mutationFn: async (id:string)=> {
  const rows = qc.getQueryData<Goal[]>(["goals",week]) ?? [];
@@ -338,7 +350,7 @@ export function useMoods(fromDate: string, toDate: string) {
 export function useLogMood() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ date, score, note }: { date: string; score: number; note?: string }) => {
+    mutationFn: async ({ date, score, note }: { date: string; score: number; note?: string | null }) => {
       const uid = await currentUserId();
       return unwrap(
         await supabase
@@ -370,6 +382,9 @@ export function useHabits(fromDate: string, toDate: string) {
 export function useLogHabit() {
   const qc = useQueryClient();
   return useMutation({
+    // taps run one after another so a fast +,+,+ can never land out of order
+    mutationKey: ["log-habit"],
+    scope: { id: "habits" },
     mutationFn: async ({
       date,
       type,
@@ -395,7 +410,9 @@ export function useLogHabit() {
       return {previous};
     },
     onError:(error,_row,ctx)=>{ctx?.previous.forEach(([key,data])=>qc.setQueryData(key,data));toast.error(error.message);},
-    onSettled: () => qc.invalidateQueries({ queryKey: ["habits"] }),
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: ["log-habit"] }) <= 1) qc.invalidateQueries({ queryKey: ["habits"] });
+    },
   });
 }
 
@@ -437,12 +454,60 @@ export function useDeadlineMutations() {
     }),
     remove: useMutation({
       mutationFn: async (id: string) => {
+        const cleared = await supabase.from("tasks").delete().eq("deadline_id", id).eq("status", "planned");
+        if (cleared.error) throw new Error(cleared.error.message);
         const { error } = await supabase.from("exams_deadlines").delete().eq("id", id);
         if (error) throw new Error(error.message);
       },
-      onSuccess: done,
+      onSuccess: () => {
+        done();
+        qc.invalidateQueries({ queryKey: ["tasks"] });
+      },
     }),
   };
+}
+
+/** Replaces the unfinished sessions of a study plan with a freshly computed set. */
+export function useSavePlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ deadlineId, rows }: { deadlineId: string; rows: Omit<Insert<"tasks">, "user_id" | "deadline_id">[] }) => {
+      const uid = await currentUserId();
+      const cleared = await supabase
+        .from("tasks")
+        .delete()
+        .eq("deadline_id", deadlineId)
+        .eq("status", "planned")
+        .gte("date", isoDate());
+      if (cleared.error) throw new Error(cleared.error.message);
+      if (!rows.length) return [];
+      return unwrap(
+        await supabase
+          .from("tasks")
+          .insert(rows.map((r) => ({ ...r, user_id: uid, deadline_id: deadlineId })))
+          .select(),
+      );
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["balance"] });
+    },
+  });
+}
+
+export function usePlanTasks() {
+  return useQuery({
+    queryKey: ["tasks", "plans"],
+    queryFn: async () =>
+      unwrap(
+        await supabase
+          .from("tasks")
+          .select("*")
+          .not("deadline_id", "is", null)
+          .order("date")
+          .order("start_time"),
+      ),
+  });
 }
 
 /* ---------------- focus sessions ---------------- */
@@ -467,6 +532,7 @@ export function useSaveFocusSession() {
     mutationFn: async (row: {
       label: string;
       task_id?: string | null;
+      category_key?: string | null;
       started_at: string;
       duration_seconds: number;
     }) => {
@@ -480,6 +546,20 @@ export function useSaveFocusSession() {
       );
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["focus"] }),
+  });
+}
+
+export function useFocusRange(fromDate: string, toDate: string) {
+  return useQuery({
+    queryKey: ["focus", fromDate, toDate],
+    queryFn: async () =>
+      unwrap(
+        await supabase
+          .from("focus_sessions")
+          .select("*")
+          .gte("started_at", parseISODate(fromDate).toISOString())
+          .lt("started_at", new Date(parseISODate(toDate).getTime() + 86400000).toISOString()),
+      ),
   });
 }
 
@@ -506,13 +586,12 @@ export function useSyncNotifications() {
   return useMutation({
     mutationFn: async (rows: Omit<Insert<"notifications">, "user_id">[]) => {
       const uid = await currentUserId();
-      const today = isoDate();
       // replace today's scheduled reminders with the freshly computed set
       const { error: delErr } = await supabase
         .from("notifications")
         .delete()
         .eq("status", "scheduled")
-        .gte("scheduled_for", `${today}T00:00:00`);
+        .gte("scheduled_for", parseISODate(isoDate()).toISOString());
       if (delErr) throw new Error(delErr.message);
       if (!rows.length) return [];
       return unwrap(

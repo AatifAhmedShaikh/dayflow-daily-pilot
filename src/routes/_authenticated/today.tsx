@@ -1,16 +1,18 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
-import { StartNowButton, RunningTaskCard } from "@/components/dayflow/StartNow";
-import { useRunningTask } from "@/lib/live-tasks";
+import { MoodCard } from "@/components/dayflow/MoodCard";
+import { useRunningTask, useLiveActions } from "@/lib/live-tasks";
 import { Stepper } from "@/components/dayflow/Stepper";
 import { Timeline } from "@/components/dayflow/Timeline";
 import {
   TaskDialog,
   draftFromTask,
+  draftPayload,
   emptyDraft,
   type TaskDraft,
 } from "@/components/dayflow/TaskDialog";
@@ -19,26 +21,26 @@ import {
   useDeadlines,
   useHabits,
   useLogHabit,
-  useLogMood,
   useMoods,
-  useGoals,
+  usePlanTasks,
   usePrefs,
   useProfile,
   useSuggestionMutations,
   useSuggestions,
-  useSyncNotifications,
   useTaskMutations,
   useTasks,
   type Suggestion,
   type Task,
 } from "@/lib/api";
-import { planReminders } from "@/lib/notifications";
-import { refineSuggestions } from "@/lib/suggestions.functions";
+import { categoryPayload } from "@/lib/categories";
+import { analyzeMood, type MoodAction } from "@/lib/mood";
+import { planDay } from "@/lib/suggestions.functions";
 import {
   blocksForDate,
   buildTimeline,
   currentAndNext,
-  generateSuggestions,
+  nextFreeSlot,
+  type Gap,
 } from "@/lib/scheduler";
 import {
   addDays,
@@ -50,7 +52,6 @@ import {
   longDate,
   nowMinutes,
   toMinutes,
-  weekStart,
 } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/today")({
@@ -59,7 +60,10 @@ export const Route = createFileRoute("/_authenticated/today")({
       { title: "Today — DayFlow" },
       { name: "description", content: "Your day, planned around the things you can't move." },
       { property: "og:title", content: "Today — DayFlow" },
-      { property: "og:description", content: "Your day, planned around the things you can't move." },
+      {
+        property: "og:description",
+        content: "Your day, planned around the things you can't move.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -67,18 +71,11 @@ export const Route = createFileRoute("/_authenticated/today")({
   component: TodayPage,
 });
 
-const MOODS = [
-  { score: 1, label: "Rough" },
-  { score: 2, label: "Low" },
-  { score: 3, label: "Okay" },
-  { score: 4, label: "Good" },
-  { score: 5, label: "Great" },
-];
-
 function TodayPage() {
   const [date, setDate] = useState(isoDate());
   const [now, setNow] = useState<number | null>(null);
   const [draft, setDraft] = useState<TaskDraft | null>(null);
+  const [engineNote, setEngineNote] = useState<string | null>(null);
 
   useEffect(() => {
     setNow(nowMinutes());
@@ -86,206 +83,118 @@ function TodayPage() {
     return () => clearInterval(id);
   }, []);
 
-  const week = weekStart(date);
+  const qc = useQueryClient();
   const profile = useProfile();
   const prefs = usePrefs();
   const blocks = useBlocks();
   const tasks = useTasks(date);
-  const weekTasks = useTasks(week, addDays(week, 6));
+  const recentTasks = useTasks(addDays(date, -13), date);
   const suggestions = useSuggestions(date);
-  const goals = useGoals(week);
   const deadlines = useDeadlines(date);
-  const moods = useMoods(addDays(date, -6), date);
-  const habits = useHabits(addDays(date, -6), date);
+  const planTasks = usePlanTasks();
+  const moods = useMoods(addDays(date, -13), date);
+  const habits = useHabits(addDays(date, -13), date);
 
   const runningTask = useRunningTask();
+  const live = useLiveActions();
   const taskM = useTaskMutations();
   const sugM = useSuggestionMutations();
-  const logMood = useLogMood();
   const logHabit = useLogHabit();
-  const syncNotifications = useSyncNotifications();
 
+  const isToday = date === isoDate();
   const wake = fmtTime(profile.data?.wake_time) || "07:00";
   const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
 
-  const dayBlocks = useMemo(
-    () => blocksForDate(blocks.data ?? [], date),
-    [blocks.data, date],
-  );
-
+  const dayBlocks = useMemo(() => blocksForDate(blocks.data ?? [], date), [blocks.data, date]);
   const pendingSuggestions = useMemo(
     () => (suggestions.data ?? []).filter((s) => s.status === "pending"),
     [suggestions.data],
   );
-
   const entries = useMemo(
     () => buildTimeline(dayBlocks, tasks.data ?? [], pendingSuggestions, wake, sleep),
     [dayBlocks, tasks.data, pendingSuggestions, wake, sleep],
   );
-
-  const { current, next } = useMemo(
-    () => currentAndNext(entries, now ?? 0),
-    [entries, now],
+  const { current, next } = useMemo(() => currentAndNext(entries, now ?? 0), [entries, now]);
+  const mood = useMemo(
+    () =>
+      analyzeMood({
+        moods: moods.data ?? [],
+        habits: habits.data ?? [],
+        tasks: recentTasks.data ?? [],
+        blocks: blocks.data ?? [],
+        today: date,
+      }),
+    [moods.data, habits.data, recentTasks.data, blocks.data, date],
   );
 
-  /* ---- generate suggestions once per day, when everything is loaded ---- */
-  const generatedFor = useRef<string | null>(null);
+  /* ---- the suggestion engine runs on the server; once per day unless asked again ---- */
+  const engine = useMutation({
+    mutationFn: (fresh: boolean) =>
+      planDay({
+        data: {
+          date,
+          now: date === isoDate() ? nowMinutes() : null,
+          tz: new Date().getTimezoneOffset(),
+          fresh,
+        },
+      }),
+    onSuccess: (res, fresh) => {
+      setEngineNote(res.note);
+      qc.invalidateQueries({ queryKey: ["suggestions"] });
+      if (fresh)
+        toast.success(
+          res.count
+            ? "Fresh suggestions are on your timeline."
+            : "Your day looks full — nothing new to suggest.",
+        );
+    },
+    onError: (e, fresh) => {
+      if (fresh) toast.error(e.message);
+    },
+  });
+  const planned = useRef(new Set<string>());
   useEffect(() => {
+    // past days are history; far-off days get planned when they're closer
     if (
-      !profile.data ||
-      !prefs.data ||
-      blocks.isLoading ||
-      tasks.isLoading ||
-      suggestions.isLoading ||
-      weekTasks.isLoading
+      !profile.data?.onboarded ||
+      date < isoDate() ||
+      date > addDays(isoDate(), 7) ||
+      planned.current.has(date)
     )
       return;
-    if (generatedFor.current === date) return;
-    generatedFor.current = date;
-
-    const sp = (prefs.data.suggestion_preferences ?? {}) as Record<string, unknown>;
-    const exercise = (habits.data ?? []).filter(
-      (h) => h.type === "exercise" && Number(h.value) > 0,
-    ).reduce((sum,h)=>sum+Number(h.value),0);
-    const lastSleep = (habits.data ?? [])
-      .filter((h) => h.type === "sleep")
-      .sort((a, b) => b.date.localeCompare(a.date))[0];
-
-    const drafts = generateSuggestions({
-      date,
-      blocks: blocks.data ?? [],
-      tasks: tasks.data ?? [],
-      weekTasks: weekTasks.data ?? [],
-      goals: goals.data ?? [],
-      deadlines: deadlines.data ?? [],
-      moods: moods.data ?? [],
-      wake,
-      sleep,
-      priorities: profile.data.priorities ?? [],
-      prefs: {
-        study: sp["study"] !== false,
-        fitness: sp["fitness"] !== false,
-        rest: sp["rest"] !== false,
-        social: sp["social"] !== false,
-        maxPerDay: Number(sp["max_per_day"] ?? 4),
-      },
-      exerciseSessionsThisWeek: exercise,
-      sleepHoursLastNight: lastSleep ? Number(lastSleep.value) : null,
-    });
-
-    if (!drafts.length) return;
-
-    const dayFixed = blocksForDate(blocks.data ?? [], date);
-    const todaysMood = (moods.data ?? []).find((m) => m.date === date)?.score ?? null;
-
-    void (async () => {
-      let wording: Record<string, { title: string; description: string | null; reason: string }> = {};
-      try {
-        const res = await refineSuggestions({
-          data: {
-            date,
-            name: profile.data?.name ?? null,
-            wake,
-            sleep,
-            priorities: profile.data?.priorities ?? [],
-            mood: todaysMood,
-            fixed: dayFixed.map((b) => ({
-              title: b.title,
-              start_time: b.start_time,
-              end_time: b.end_time,
-            })),
-            planned: (tasks.data ?? []).map((t) => ({
-              title: t.title,
-              start_time: t.start_time,
-              end_time: t.end_time,
-            })),
-            drafts: drafts.slice(0, 8).map((d) => ({
-              rule_key: d.rule_key,
-              title: d.title,
-              description: d.description,
-              reason: d.reason,
-              category: d.category,
-      category_key: d.category_key ?? d.category,
-              start_time: d.start_time,
-              end_time: d.end_time,
-            })),
-          },
-        });
-        wording = Object.fromEntries(res.items.map((i) => [i.rule_key, i]));
-      } catch {
-        /* the planner's own wording is a fine fallback */
-      }
-
-      sugM.save.mutate(
-        drafts.map((d) => {
-          const w = wording[d.rule_key];
-          return w
-            ? {
-                ...d,
-                title: w.title,
-                description: w.description ?? d.description,
-                reason: w.reason || d.reason,
-              }
-            : d;
-        }),
-      );
-    })();
+    planned.current.add(date);
+    engine.mutate(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    date,
-    profile.data,
-    prefs.data,
-    blocks.isLoading,
-    tasks.isLoading,
-    suggestions.isLoading,
-    weekTasks.isLoading,
-  ]);
-
-  /* ---- keep today's reminders in sync ---- */
-  const syncedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (date !== isoDate() || !prefs.data || tasks.isLoading || blocks.isLoading) return;
-    const stamp = `${date}:${(tasks.data ?? []).length}:${dayBlocks.length}`;
-    if (syncedFor.current === stamp) return;
-    syncedFor.current = stamp;
-    const rows = planReminders({
-      date,
-      blocks: dayBlocks,
-      tasks: tasks.data ?? [],
-      deadlines: deadlines.data ?? [],
-      prefs: prefs.data,
-      sleepTime: sleep,
-    });
-    syncNotifications.mutate(rows);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, prefs.data, tasks.data, dayBlocks, deadlines.data]);
+  }, [date, profile.data?.onboarded]);
 
   /* ---------------- actions ---------------- */
+
+  const busyFromSuggestions = (except?: string): Gap[] =>
+    pendingSuggestions
+      .filter((s) => s.id !== except && s.start_time && s.end_time)
+      .map((s) => ({ start: toMinutes(s.start_time), end: toMinutes(s.end_time) }));
 
   function saveDraft(d: TaskDraft) {
     if (d.start_time >= d.end_time) {
       toast.error("The end time needs to be after the start time.");
       return;
     }
-    const payload = {
-      title: d.title.trim(),
-      description: d.description.trim() || null,
-      date: d.date,
-      start_time: d.start_time,
-      end_time: d.end_time,
-      category: d.category,
-      category_key: d.category_key ?? d.category,
-      priority: d.priority,
-    };
+    const payload = draftPayload(d);
     if (d.id) {
       taskM.update.mutate(
         { id: d.id, ...payload },
-        { onSuccess: () => toast.success("Updated.") },
+        { onSuccess: () => toast.success("Updated."), onError: (e) => toast.error(e.message) },
       );
     } else {
       taskM.create.mutate(
         { ...payload, source: "manual", status: "planned" },
-        { onSuccess: () => toast.success("Added to your day.") },
+        {
+          onSuccess: () =>
+            toast.success(
+              payload.date === date ? "Added to your day." : `Added to ${longDate(payload.date)}.`,
+            ),
+          onError: (e) => toast.error(e.message),
+        },
       );
     }
     setDraft(null);
@@ -310,6 +219,66 @@ function TodayPage() {
           sugM.setStatus.mutate({ id: s.id, status: "accepted" });
           toast.success("Added to your day.");
         },
+        onError: (e) => toast.error(e.message),
+      },
+    );
+  }
+
+  /** Snooze moves it to the next free stretch later today; if there isn't one, it's tucked away. */
+  function snooze(s: Suggestion) {
+    const length =
+      s.start_time && s.end_time ? toMinutes(s.end_time) - toMinutes(s.start_time) : 45;
+    const after = Math.max(isToday ? (now ?? 0) : 0, s.end_time ? toMinutes(s.end_time) : 0);
+    const slot = nextFreeSlot(
+      dayBlocks,
+      tasks.data ?? [],
+      wake,
+      sleep,
+      length,
+      after,
+      busyFromSuggestions(s.id),
+    );
+    if (slot) {
+      sugM.update.mutate(
+        { id: s.id, start_time: slot.start, end_time: slot.end },
+        { onSuccess: () => toast(`Moved to ${slot.start}.`) },
+      );
+    } else {
+      sugM.setStatus.mutate(
+        { id: s.id, status: "snoozed" },
+        { onSuccess: () => toast("No room later today, so it's tucked away.") },
+      );
+    }
+  }
+
+  function addMoodAction(a: MoodAction) {
+    const slot = nextFreeSlot(
+      dayBlocks,
+      tasks.data ?? [],
+      wake,
+      sleep,
+      a.minutes,
+      isToday ? now : null,
+      busyFromSuggestions(),
+    );
+    if (!slot) {
+      toast.error("There's no free gap left today. Maybe swap something out?");
+      return;
+    }
+    taskM.create.mutate(
+      {
+        title: a.title,
+        description: a.description,
+        date,
+        start_time: slot.start,
+        end_time: slot.end,
+        ...categoryPayload(a.category_key),
+        source: "manual",
+        status: "planned",
+      },
+      {
+        onSuccess: () => toast.success(`Added at ${slot.start}.`),
+        onError: (e) => toast.error(e.message),
       },
     );
   }
@@ -319,10 +288,7 @@ function TodayPage() {
     const start = toMinutes(t.start_time) + minutes;
     const end = toMinutes(t.end_time) + minutes;
     if (start < 0 || end > 24 * 60 - 1) return;
-    const conflict = dayBlocks.some(
-      (b) => start < toMinutes(b.end_time) && end > toMinutes(b.start_time),
-    );
-    if (conflict) {
+    if (dayBlocks.some((b) => start < toMinutes(b.end_time) && end > toMinutes(b.start_time))) {
       toast.error("That would land on something fixed in your timetable.");
       return;
     }
@@ -334,32 +300,39 @@ function TodayPage() {
     const start = toMinutes(t.start_time);
     const end = toMinutes(t.end_time) + minutes;
     if (end - start < 15) return;
-    const conflict = dayBlocks.some(
-      (b) => start < toMinutes(b.end_time) && end > toMinutes(b.start_time),
-    );
-    if (conflict) {
+    if (dayBlocks.some((b) => start < toMinutes(b.end_time) && end > toMinutes(b.start_time))) {
       toast.error("That would overlap something fixed.");
       return;
     }
     taskM.update.mutate({ id: t.id, end_time: fromMinutes(end) });
   }
 
-  const todayMood = (moods.data ?? []).find((m) => m.date === date);
-  const water = (habits.data ?? []).find((h) => h.date === date && h.type === "water");
+  const habit = (type: "water" | "exercise" | "sleep") =>
+    Number((habits.data ?? []).find((h) => h.date === date && h.type === type)?.value ?? 0);
   const waterTarget = Number(
-    ((prefs.data?.wellness_preferences ?? {}) as Record<string, unknown>)["water_target_ml"] ?? 2000,
+    ((prefs.data?.wellness_preferences ?? {}) as Record<string, unknown>)["water_target_ml"] ??
+      2000,
   );
   const soon = (deadlines.data ?? []).slice(0, 3);
-  const isToday = date === isoDate();
+
+  const exam =
+    (deadlines.data ?? []).find((d) => d.type === "exam" && daysUntil(d.date, date) <= 14) ??
+    (deadlines.data ?? []).find((d) => daysUntil(d.date, date) <= 7);
+  const examSessions = (planTasks.data ?? []).filter((t) => exam && t.deadline_id === exam.id);
+  const examToday = examSessions.filter((t) => t.date === date && t.status !== "done");
 
   return (
     <AppShell>
       <div className="space-y-8">
         <PageHeader
-          eyebrow={isToday ? `${greeting(now ?? 9 * 60)}, ${profile.data?.name?.split(" ")[0] || "there"}` : "Planning ahead"}
+          eyebrow={
+            isToday
+              ? `${greeting(now ?? 9 * 60)}, ${profile.data?.name?.split(" ")[0] || "there"}`
+              : "Planning ahead"
+          }
           title={longDate(date)}
           action={
-            <div className="flex flex-wrap gap-2"><StartNowButton /><DFButton onClick={() => setDraft(emptyDraft(date, "18:00", "19:00"))}>Add</DFButton></div>
+            <DFButton onClick={() => setDraft(emptyDraft(date, "18:00", "19:00"))}>Add</DFButton>
           }
         />
 
@@ -377,7 +350,47 @@ function TodayPage() {
           </DFButton>
         </div>
 
-        {isToday && <RunningTaskCard />}
+        {exam && (
+          <section className="rounded-2xl border-2 border-ink bg-cream p-5" aria-label="Exam mode">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-rose">Exam mode</p>
+            <p className="mt-1.5 text-[19px] font-extrabold leading-snug">
+              {exam.title}{" "}
+              {(() => {
+                const away = daysUntil(exam.date, date);
+                return away === 0 ? "is today" : away === 1 ? "is tomorrow" : `in ${away} days`;
+              })()}
+            </p>
+            {examSessions.length ? (
+              <>
+                <p className="mt-1 text-[14px] text-inksoft">
+                  {examSessions.filter((t) => t.status === "done").length} of {examSessions.length}{" "}
+                  revision sessions done.
+                </p>
+                {examToday.length > 0 && (
+                  <ul className="mt-2 space-y-0.5 text-[14px] tnum">
+                    {examToday.map((t) => (
+                      <li key={t.id}>
+                        {fmtTime(t.start_time)} · {t.title.replace(`${exam.title} · `, "")}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <p className="mt-1 text-[14px] text-inksoft">
+                No revision plan yet. DayFlow can spread it around your timetable.
+              </p>
+            )}
+            <Link
+              to="/month"
+              search={{ plan: exam.id }}
+              className="mt-3 inline-flex h-9 items-center rounded-full border-2 border-ink px-3.5 text-[13px] font-semibold hover:bg-ink/5"
+            >
+              {examSessions.length ? "Adjust the plan" : "Plan revision"}
+            </Link>
+          </section>
+        )}
+
         {isToday && !runningTask.data && (
           <section className="rounded-2xl border-2 border-ink bg-olive/8 p-5">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
@@ -401,9 +414,22 @@ function TodayPage() {
         )}
 
         <section>
-          <h2 className="mb-1 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-            Your day
-          </h2>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
+              Your day
+            </h2>
+            {date >= isoDate() && (
+              <DFButton
+                size="sm"
+                variant="quiet"
+                disabled={engine.isPending}
+                onClick={() => engine.mutate(true)}
+              >
+                {engine.isPending ? "Looking at your free time…" : "New suggestions"}
+              </DFButton>
+            )}
+          </div>
+          {engineNote && <p className="mb-2 text-[12px] text-inksoft">{engineNote}</p>}
           {tasks.isLoading || blocks.isLoading ? (
             <p className="py-8 text-[14px] text-inksoft">Putting your day together…</p>
           ) : (
@@ -411,58 +437,83 @@ function TodayPage() {
               entries={entries}
               now={isToday ? now : null}
               onToggleDone={(t) =>
-                taskM.update.mutate({
-                  id: t.id,
-                  status: t.status === "done" ? "planned" : "done",
-                })
+                taskM.update.mutate({ id: t.id, status: t.status === "done" ? "planned" : "done" })
               }
               onEditTask={(t) => setDraft(draftFromTask(t))}
               onNudgeTask={nudge}
               onResizeTask={resize}
               onAccept={accept}
-              onSnooze={(s) => sugM.setStatus.mutate({ id: s.id, status: "snoozed" })}
+              onSnooze={snooze}
               onDismiss={(s) => sugM.setStatus.mutate({ id: s.id, status: "dismissed" })}
               onPlanGap={(start, end) =>
-                setDraft(emptyDraft(date, fromMinutes(start + 10), fromMinutes(Math.min(end, start + 70))))
+                setDraft(
+                  emptyDraft(date, fromMinutes(start + 10), fromMinutes(Math.min(end, start + 70))),
+                )
+              }
+              onStartTask={(t) =>
+                live.mutate(
+                  { task: t, action: "start" },
+                  {
+                    onSuccess: () => toast.success(`Started ${t.title}.`),
+                    onError: (e) => toast.error(e.message),
+                  },
+                )
               }
             />
           )}
         </section>
 
         <section className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-2xl border border-line bg-cream p-5">
-            <h2 className="text-[16px] font-extrabold">How are you feeling?</h2>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {MOODS.map((m) => (
-                <button
-                  key={m.score}
-                  onClick={() => logMood.mutate({ date, score: m.score })}
-                  aria-pressed={todayMood?.score === m.score}
-                  className={`rounded-xl border px-3 py-2 text-[14px] font-semibold ${
-                    todayMood?.score === m.score
-                      ? "border-ink bg-ink text-cream"
-                      : "border-line bg-paper text-ink"
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-3 text-[13px] text-inksoft">
-              {todayMood
-                ? "Noted. DayFlow keeps this in mind when it suggests things."
-                : "One tap. It only shapes the suggestions you see."}
-            </p>
-          </div>
+          <MoodCard
+            date={date}
+            today={(moods.data ?? []).find((m) => m.date === date)}
+            report={mood}
+            onAdd={date >= isoDate() ? addMoodAction : null}
+          />
 
           <div className="rounded-2xl border border-line bg-cream p-5">
             <h2 className="text-[16px] font-extrabold">Quick log</h2>
             <div className="mt-3 space-y-3">
-              <Stepper label="Water" value={Number(water?.value??0)} step={250} unit="ml" onChange={value=>logHabit.mutate({date,type:"water",value})}/>
-              <progress aria-label="Water target progress" value={Number(water?.value??0)} max={waterTarget} className="h-2 w-full accent-olive"/>
-              <p className="text-[12px] text-inksoft">{Number(water?.value??0)} / {waterTarget} ml</p>
-              <Stepper label="Exercise" value={Number((habits.data??[]).find(h=>h.date===date&&h.type==="exercise")?.value??0)} unit="sessions" onChange={value=>logHabit.mutate({date,type:"exercise",value})}/>
-              <Stepper label="Sleep" value={Number((habits.data??[]).find(h=>h.date===date&&h.type==="sleep")?.value??0)} step={0.5} max={24} unit="hours" onChange={value=>logHabit.mutate({date,type:"sleep",value})}/>
+              <Stepper
+                label="Water"
+                value={habit("water")}
+                step={250}
+                max={9000}
+                unit="ml"
+                onChange={(value) => logHabit.mutate({ date, type: "water", value })}
+              />
+              <div
+                role="progressbar"
+                aria-label="Water target progress"
+                aria-valuenow={habit("water")}
+                aria-valuemax={waterTarget}
+                className="h-2 overflow-hidden rounded-full bg-line"
+              >
+                <div
+                  className="h-full rounded-full bg-olive"
+                  style={{
+                    width: `${Math.min(100, (habit("water") / Math.max(1, waterTarget)) * 100)}%`,
+                  }}
+                />
+              </div>
+              <p className="text-[12px] text-inksoft">
+                {habit("water")} / {waterTarget} ml
+              </p>
+              <Stepper
+                label="Exercise"
+                value={habit("exercise")}
+                max={10}
+                unit="sessions"
+                onChange={(value) => logHabit.mutate({ date, type: "exercise", value })}
+              />
+              <Stepper
+                label="Sleep last night"
+                value={habit("sleep")}
+                step={0.5}
+                max={16}
+                unit="hours"
+                onChange={(value) => logHabit.mutate({ date, type: "sleep", value })}
+              />
             </div>
           </div>
         </section>

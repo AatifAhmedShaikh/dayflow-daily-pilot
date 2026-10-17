@@ -7,6 +7,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import {
   TaskDialog,
   draftFromTask,
+  draftPayload,
   emptyDraft,
   type TaskDraft,
 } from "@/components/dayflow/TaskDialog";
@@ -48,7 +49,7 @@ function WeekPage() {
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const days = useMemo(() => weekDates(start), [start]);
 
-  const categories=useCategories();
+  const categories = useCategories();
   const profile = useProfile();
   const blocks = useBlocks();
   const tasks = useTasks(start, addDays(start, 6));
@@ -72,18 +73,10 @@ function WeekPage() {
       toast.error("The end time needs to be after the start time.");
       return;
     }
-    const payload = {
-      title: d.title.trim(),
-      description: d.description.trim() || null,
-      date: d.date,
-      start_time: d.start_time,
-      end_time: d.end_time,
-      category: d.category,
-      category_key: d.category_key ?? d.category,
-      priority: d.priority,
-    };
-    if (d.id) taskM.update.mutate({ id: d.id, ...payload });
-    else taskM.create.mutate({ ...payload, source: "manual", status: "planned" });
+    const payload = draftPayload(d);
+    const done = { onError: (e: Error) => toast.error(e.message) };
+    if (d.id) taskM.update.mutate({ id: d.id, ...payload }, done);
+    else taskM.create.mutate({ ...payload, source: "manual", status: "planned" }, done);
     setDraft(null);
   }
 
@@ -148,7 +141,7 @@ function WeekPage() {
                 {dayTasks.map((t) => (
                   <li
                     key={t.id}
-                    data-colour={categories.find(t.category_key??t.category)?.colour}
+                    data-colour={categories.find(t.category_key ?? t.category)?.colour}
                     className={`category-chip rounded pl-2.5 ${t.status === "done" ? "border-line opacity-60" : "border-olive"}`}
                   >
                     <button
@@ -157,9 +150,13 @@ function WeekPage() {
                     >
                       {t.title}
                     </button>
-                    <div className="text-[12px] text-inksoft"><CategoryLabel categoryKey={t.category_key??t.category}/></div>
+                    <div className="text-[12px] text-inksoft">
+                      <CategoryLabel categoryKey={t.category_key ?? t.category} />
+                    </div>
                     <p className="text-[12px] text-inksoft tnum">
-                      {t.start_time ? `${fmtTime(t.start_time)} – ${fmtTime(t.end_time)}` : "anytime"}
+                      {t.start_time
+                        ? `${fmtTime(t.start_time)} – ${fmtTime(t.end_time)}`
+                        : "anytime"}
                       {t.status === "done" ? " · done" : ""}
                     </p>
                   </li>

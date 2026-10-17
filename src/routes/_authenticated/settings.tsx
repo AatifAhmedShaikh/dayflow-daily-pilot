@@ -7,6 +7,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import {
   AddBlockRow,
   TimetableEditor,
+  TimetableUpload,
   newBlockDraft,
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
@@ -20,13 +21,22 @@ import {
   useUpdateProfile,
 } from "@/lib/api";
 import { ManageCategories } from "@/components/dayflow/Categories";
+import {
+  enableNotifications,
+  notificationPermission,
+  notify,
+  type NotifyPermission,
+} from "@/lib/notify";
 import { fmtTime } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
     meta: [
       { title: "Settings — DayFlow" },
-      { name: "description", content: "Your timetable, reminders, quiet hours and wellness targets." },
+      {
+        name: "description",
+        content: "Your timetable, reminders, quiet hours and wellness targets.",
+      },
       { property: "og:title", content: "Settings — DayFlow" },
       {
         property: "og:description",
@@ -70,6 +80,8 @@ function SettingsPage() {
   const [sleep, setSleep] = useState("23:00");
   const [drafts, setDrafts] = useState<BlockDraft[]>([]);
   const [newBlocks, setNewBlocks] = useState<BlockDraft[]>([]);
+  const [permission, setPermission] = useState<NotifyPermission>("default");
+  useEffect(() => setPermission(notificationPermission()), []);
 
   useEffect(() => {
     if (!profile.data) return;
@@ -183,11 +195,21 @@ function SettingsPage() {
             </label>
             <label className="block">
               <span className={label}>Wake</span>
-              <input type="time" value={wake} onChange={(e) => setWake(e.target.value)} className={input} />
+              <input
+                type="time"
+                value={wake}
+                onChange={(e) => setWake(e.target.value)}
+                className={input}
+              />
             </label>
             <label className="block">
               <span className={label}>Sleep</span>
-              <input type="time" value={sleep} onChange={(e) => setSleep(e.target.value)} className={input} />
+              <input
+                type="time"
+                value={sleep}
+                onChange={(e) => setSleep(e.target.value)}
+                className={input}
+              />
             </label>
           </div>
           <DFButton className="mt-4" size="sm" onClick={saveBasics}>
@@ -223,6 +245,25 @@ function SettingsPage() {
               />
             </div>
           )}
+          <div className="mt-4">
+            <TimetableUpload
+              onBlocks={(found) => {
+                const known = new Set(
+                  drafts
+                    .concat(newBlocks)
+                    .map((b) => `${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`),
+                );
+                const fresh = found.filter(
+                  (b) => !known.has(`${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`),
+                );
+                setNewBlocks((prev) => [...prev, ...fresh]);
+                if (fresh.length < found.length)
+                  toast(
+                    `${found.length - fresh.length} were already in your timetable and were skipped.`,
+                  );
+              }}
+            />
+          </div>
           <AddBlockRow onAdd={(wd) => setNewBlocks((prev) => [...prev, newBlockDraft(wd)])} />
           <DFButton className="mt-4" size="sm" onClick={saveTimetable}>
             Save timetable
@@ -231,12 +272,54 @@ function SettingsPage() {
 
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">Reminders</h2>
+          <div className="mt-3 rounded-xl border border-line bg-paper p-3">
+            <p className="text-[14px] font-semibold">
+              {permission === "granted"
+                ? "Notifications are on for this device."
+                : permission === "denied"
+                  ? "Notifications are blocked for this site."
+                  : permission === "unsupported"
+                    ? "This browser can't show notifications."
+                    : "Get reminders as phone or desktop notifications."}
+            </p>
+            <p className="mt-1 text-[13px] text-inksoft">
+              {permission === "denied"
+                ? "Allow them in your browser's site settings, then come back here."
+                : "They arrive while DayFlow is open in a tab or installed to your home screen. On screen, they show as a small banner instead."}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {permission === "default" && (
+                <DFButton
+                  size="sm"
+                  onClick={async () => setPermission(await enableNotifications())}
+                >
+                  Turn on notifications
+                </DFButton>
+              )}
+              {permission !== "unsupported" && (
+                <DFButton
+                  size="sm"
+                  variant="quiet"
+                  onClick={() =>
+                    void notify(
+                      "Reminders are working",
+                      "This is how DayFlow will nudge you.",
+                      "test",
+                    )
+                  }
+                >
+                  Send a test
+                </DFButton>
+              )}
+            </div>
+          </div>
           <div className="mt-3 space-y-2">
             {(
               [
                 ["classes", "Before classes and fixed blocks"],
                 ["tasks", "Before things you planned"],
-                ["deadlines", "On the morning of a deadline"],
+                ["deadlines", "The evening before and the morning of a deadline"],
+                ["focus", "When a focus session or timed task ends"],
                 ["wind_down", "A wind-down nudge before bed"],
               ] as const
             ).map(([key, text]) => (
@@ -268,9 +351,13 @@ function SettingsPage() {
                 }
                 className={input}
               >
-                {[5, 10, 15, 30].map((m) => (
+                {[0, 5, 10, 15, 30, 60].map((m) => (
                   <option key={m} value={m}>
-                    {m} minutes before
+                    {m === 0
+                      ? "When it starts"
+                      : m === 60
+                        ? "1 hour before"
+                        : `${m} minutes before`}
                   </option>
                 ))}
               </select>
@@ -354,6 +441,7 @@ function SettingsPage() {
                 type="number"
                 min={500}
                 step={250}
+                key={`water-${prefs.data?.id}`}
                 defaultValue={Number(wellness["water_target_ml"])}
                 onBlur={(e) =>
                   updatePrefs.mutate({
@@ -369,6 +457,7 @@ function SettingsPage() {
                 type="number"
                 min={0}
                 max={14}
+                key={`exercise-${prefs.data?.id}`}
                 defaultValue={Number(wellness["exercise_target_week"])}
                 onBlur={(e) =>
                   updatePrefs.mutate({

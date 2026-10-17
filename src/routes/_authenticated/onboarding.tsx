@@ -6,6 +6,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import {
   AddBlockRow,
   TimetableEditor,
+  TimetableUpload,
   newBlockDraft,
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
@@ -16,7 +17,6 @@ import {
   useUpdateProfile,
   type Category,
 } from "@/lib/api";
-import { parseTimetableImage } from "@/lib/timetable.functions";
 import { isoDate, weekStart } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
@@ -25,7 +25,10 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
       { title: "Set up DayFlow" },
       { name: "description", content: "Tell DayFlow your fixed week once. It plans the rest." },
       { property: "og:title", content: "Set up DayFlow" },
-      { property: "og:description", content: "Tell DayFlow your fixed week once. It plans the rest." },
+      {
+        property: "og:description",
+        content: "Tell DayFlow your fixed week once. It plans the rest.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -69,47 +72,9 @@ function Onboarding() {
   const [sleep, setSleep] = useState("23:00");
   const [blocks, setBlocks] = useState<BlockDraft[]>([]);
   const [priorities, setPriorities] = useState<string[]>(["study", "fitness", "friends"]);
-  const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const displayName = name || profile.data?.name || "";
-
-  async function readTimetable(file: File) {
-    if (file.size > 6_000_000) {
-      toast.error("That image is quite large. Try one under 6 MB.");
-      return;
-    }
-    setReading(true);
-    try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const fr = new FileReader();
-        fr.onload = () => resolve(String(fr.result));
-        fr.onerror = () => reject(new Error("Couldn't read that file."));
-        fr.readAsDataURL(file);
-      });
-      const res = await parseTimetableImage({ data: { image: dataUrl } });
-      if (!res.blocks.length) {
-        toast.error("Nothing readable was found. You can type it in below instead.");
-        return;
-      }
-      setBlocks((prev) => [
-        ...prev,
-        ...res.blocks.map((b) => ({
-          weekday: b.weekday,
-          title: b.title,
-          start_time: b.start_time,
-          end_time: b.end_time,
-          location: b.location ?? "",
-          type: "class" as const,
-        })),
-      ]);
-      toast.success(`Found ${res.blocks.length} classes. Check them over before saving.`);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Reading the timetable failed.");
-    } finally {
-      setReading(false);
-    }
-  }
 
   async function finish() {
     if (!displayName.trim()) {
@@ -212,11 +177,21 @@ function Onboarding() {
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className={labelClass}>You usually wake at</span>
-                <input type="time" value={wake} onChange={(e) => setWake(e.target.value)} className={inputClass} />
+                <input
+                  type="time"
+                  value={wake}
+                  onChange={(e) => setWake(e.target.value)}
+                  className={inputClass}
+                />
               </label>
               <label className="block">
                 <span className={labelClass}>You usually sleep at</span>
-                <input type="time" value={sleep} onChange={(e) => setSleep(e.target.value)} className={inputClass} />
+                <input
+                  type="time"
+                  value={sleep}
+                  onChange={(e) => setSleep(e.target.value)}
+                  className={inputClass}
+                />
               </label>
             </div>
           </div>
@@ -233,28 +208,13 @@ function Onboarding() {
             Now the parts you can't move.
           </h1>
           <p className="mt-3 text-[16px] text-inksoft">
-            Classes, lectures, shifts, standing meetings. Upload a photo of your timetable, or type
-            it in. You only do this once.
+            Classes, lectures, shifts, standing meetings. Upload a photo, screenshot or PDF of your
+            timetable, or type it in. You only do this once.
           </p>
 
-          <label className="mt-6 block cursor-pointer rounded-2xl border-2 border-dashed border-ink/30 p-5 text-center">
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void readTimetable(file);
-                e.target.value = "";
-              }}
-            />
-            <span className="text-[15px] font-semibold">
-              {reading ? "Reading your timetable…" : "Upload a photo or screenshot"}
-            </span>
-            <span className="mt-1 block text-[13px] text-inksoft">
-              DayFlow reads it and fills the week in. You can fix anything it gets wrong.
-            </span>
-          </label>
+          <div className="mt-6">
+            <TimetableUpload onBlocks={(found) => setBlocks((prev) => [...prev, ...found])} />
+          </div>
 
           <div className="mt-6 rounded-2xl border border-line bg-cream px-4">
             <TimetableEditor

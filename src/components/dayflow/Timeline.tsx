@@ -16,7 +16,7 @@ type Props = {
   onSnooze: (s: Suggestion) => void;
   onDismiss: (s: Suggestion) => void;
   onPlanGap: (startMinutes: number, endMinutes: number) => void;
-  onStartFocus?: (task: Task) => void;
+  onStartTask?: (task: Task) => void;
 };
 
 export function Timeline({
@@ -30,9 +30,9 @@ export function Timeline({
   onSnooze,
   onDismiss,
   onPlanGap,
-  onStartFocus,
+  onStartTask,
 }: Props) {
-  const categories=useCategories();
+  const categories = useCategories();
   if (!entries.length) {
     return (
       <div className="rounded-2xl border border-dashed border-ink/25 px-5 py-8 text-center">
@@ -64,9 +64,7 @@ export function Timeline({
               {e.kind === "free" ? (
                 <div className="min-w-0 flex-1">
                   <div className="rounded-xl border border-dashed border-ink/25 px-4 py-3.5">
-                    <p className="text-[15px] font-semibold">
-                      {fmtDuration(e.end - e.start)} free
-                    </p>
+                    <p className="text-[15px] font-semibold">{fmtDuration(e.end - e.start)} free</p>
                     <p className="mt-0.5 text-[13px] text-inksoft">
                       Nothing scheduled here. Want to plan it?
                     </p>
@@ -88,7 +86,8 @@ export function Timeline({
                       {fromMinutes(e.start)} – {fromMinutes(e.end)}
                     </p>
                   </div>
-                  <p className="mt-2 text-[16px] font-semibold leading-snug">{e.title}</p><CategoryLabel categoryKey={e.suggestion.category_key??e.category}/>
+                  <p className="mt-2 text-[16px] font-semibold leading-snug">{e.title}</p>
+                  <CategoryLabel categoryKey={e.suggestion.category_key ?? e.category} />
                   {e.reason && (
                     <p className="mt-1.5 text-[14px] leading-snug text-inksoft">
                       <span className="font-semibold text-ink">Why? </span>
@@ -96,13 +95,25 @@ export function Timeline({
                     </p>
                   )}
                   <div className="mt-3.5 flex flex-wrap gap-2">
-                    <DFButton variant="accent" size="sm" onClick={() => e.suggestion && onAccept(e.suggestion)}>
+                    <DFButton
+                      variant="accent"
+                      size="sm"
+                      onClick={() => e.suggestion && onAccept(e.suggestion)}
+                    >
                       Accept
                     </DFButton>
-                    <DFButton variant="outline" size="sm" onClick={() => e.suggestion && onSnooze(e.suggestion)}>
+                    <DFButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() => e.suggestion && onSnooze(e.suggestion)}
+                    >
                       Snooze
                     </DFButton>
-                    <DFButton variant="quiet" size="sm" onClick={() => e.suggestion && onDismiss(e.suggestion)}>
+                    <DFButton
+                      variant="quiet"
+                      size="sm"
+                      onClick={() => e.suggestion && onDismiss(e.suggestion)}
+                    >
                       Dismiss
                     </DFButton>
                   </div>
@@ -110,7 +121,7 @@ export function Timeline({
               ) : (
                 <div
                   data-colour={categories.find(e.task?.category_key ?? e.category)?.colour}
-                  className={`min-w-0 flex-1 border-l-2 pl-3 ${e.kind==="task"?"category-chip":""} ${
+                  className={`min-w-0 flex-1 border-l-2 pl-3 ${e.kind === "task" ? "category-chip" : ""} ${
                     e.kind === "fixed"
                       ? "border-ink"
                       : e.status === "done"
@@ -130,7 +141,11 @@ export function Timeline({
                       <p className="mt-0.5 text-[13px] text-inksoft tnum">
                         {fromMinutes(e.start)} – {fromMinutes(e.end)}
                         {e.location ? ` · ${e.location}` : ""}
-                        {e.kind === "task" && <CategoryLabel categoryKey={e.task?.category_key ?? e.category}/>}
+                        {e.kind === "task" && (
+                          <span className="ml-2 inline-flex">
+                            <CategoryLabel categoryKey={e.task?.category_key ?? e.category} />
+                          </span>
+                        )}
                       </p>
                     </div>
                     <span
@@ -142,29 +157,42 @@ export function Timeline({
                             : "bg-olive/12 text-olive"
                       }`}
                     >
-                      {e.kind === "fixed" ? "Fixed" : e.status === "done" ? "Done" : "Flexible"}
+                      {e.kind === "fixed"
+                        ? "Fixed"
+                        : e.status === "done"
+                          ? "Done"
+                          : e.status === "in_progress"
+                            ? "Running"
+                            : e.status === "paused"
+                              ? "Paused"
+                              : e.task?.source === "exam_plan"
+                                ? "Revision"
+                                : "Flexible"}
                     </span>
                   </div>
 
-                  {e.kind === "task" && e.task && (
+                  {e.kind === "task" && e.task && !e.task.started_at && (
                     <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+                      {onStartTask && e.status === "planned" && (
+                        <button
+                          onClick={() => e.task && onStartTask(e.task)}
+                          className="font-semibold text-ink underline"
+                        >
+                          Start now
+                        </button>
+                      )}
                       <button
                         onClick={() => e.task && onToggleDone(e.task)}
                         className="font-semibold text-olive underline"
                       >
                         {e.status === "done" ? "Mark as not done" : "Mark complete"}
                       </button>
-                      <button onClick={() => e.task && onEditTask(e.task)} className="text-inksoft underline">
+                      <button
+                        onClick={() => e.task && onEditTask(e.task)}
+                        className="text-inksoft underline"
+                      >
                         Edit
                       </button>
-                      {onStartFocus && ["study", "coding", "career"].includes(e.task.category) && (
-                        <button
-                          onClick={() => e.task && onStartFocus(e.task)}
-                          className="text-inksoft underline"
-                        >
-                          Focus
-                        </button>
-                      )}
                       <span className="flex items-center gap-1 text-inksoft">
                         <button
                           aria-label={`Move ${e.title} 30 minutes earlier`}
@@ -197,6 +225,14 @@ export function Timeline({
                       </span>
                     </div>
                   )}
+                  {e.kind === "task" && e.task?.started_at && (
+                    <button
+                      onClick={() => e.task && onEditTask(e.task)}
+                      className="mt-2 text-[13px] text-inksoft underline"
+                    >
+                      Edit
+                    </button>
+                  )}
                   {e.kind === "fixed" && (
                     <p className="mt-1.5 text-[12px] text-inksoft">
                       Locked — DayFlow plans around this.
@@ -210,7 +246,9 @@ export function Timeline({
               <div className="flex items-center gap-2 pb-3 pl-[46px]">
                 <span className="h-2 w-2 rounded-full bg-olive" />
                 <span className="h-px flex-1 bg-olive/50" />
-                <span className="text-[11px] font-bold text-olive tnum">{fmtTime(fromMinutes(now))}</span>
+                <span className="text-[11px] font-bold text-olive tnum">
+                  {fmtTime(fromMinutes(now))}
+                </span>
               </div>
             )}
           </li>

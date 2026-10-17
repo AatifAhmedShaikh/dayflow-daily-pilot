@@ -101,3 +101,24 @@ export function greeting(mins: number = nowMinutes()): string {
 export function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
   return aStart < bEnd && bStart < aEnd;
 }
+
+/**
+ * Reads clock times the way people and timetables write them:
+ * "9:00", "09.30", "2pm", "14h15", "2:30 p.m." -> "HH:MM" (24h), or null.
+ */
+export function parseClock(value: unknown): { time: string; meridiem: boolean } | null {
+  if (typeof value !== "string") return null;
+  const m = value
+    .trim()
+    .toLowerCase()
+    .match(/^(\d{1,2})(?:[:.h](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?$/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? 0);
+  const ap = m[3]?.[0];
+  if (ap && (h < 1 || h > 12)) return null;
+  if (ap === "p" && h < 12) h += 12;
+  if (ap === "a" && h === 12) h = 0;
+  if (h > 23 || min > 59) return null;
+  return { time: `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`, meridiem: !!ap };
+}
