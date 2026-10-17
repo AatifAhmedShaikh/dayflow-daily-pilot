@@ -326,11 +326,13 @@ export type Database = {
           completed_at: string | null
           created_at: string
           date: string
+          deadline_id: string | null
           description: string | null
           elapsed_seconds: number
           end_time: string | null
           id: string
           priority: number
+          remind_before: number | null
           resumed_at: string | null
           source: Database["public"]["Enums"]["task_source"]
           start_time: string | null
@@ -346,11 +348,13 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           date: string
+          deadline_id?: string | null
           description?: string | null
           elapsed_seconds?: number
           end_time?: string | null
           id?: string
           priority?: number
+          remind_before?: number | null
           resumed_at?: string | null
           source?: Database["public"]["Enums"]["task_source"]
           start_time?: string | null
@@ -366,11 +370,13 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           date?: string
+          deadline_id?: string | null
           description?: string | null
           elapsed_seconds?: number
           end_time?: string | null
           id?: string
           priority?: number
+          remind_before?: number | null
           resumed_at?: string | null
           source?: Database["public"]["Enums"]["task_source"]
           start_time?: string | null
@@ -380,7 +386,15 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "tasks_deadline_id_fkey"
+            columns: ["deadline_id"]
+            isOneToOne: false
+            referencedRelation: "exams_deadlines"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       timetable_blocks: {
         Row: {
@@ -480,11 +494,13 @@ export type Database = {
           completed_at: string | null
           created_at: string
           date: string
+          deadline_id: string | null
           description: string | null
           elapsed_seconds: number
           end_time: string | null
           id: string
           priority: number
+          remind_before: number | null
           resumed_at: string | null
           source: Database["public"]["Enums"]["task_source"]
           start_time: string | null

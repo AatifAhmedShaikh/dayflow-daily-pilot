@@ -1,0 +1,108 @@
+import type { BlockType } from "@/lib/api";
+import { parseClock, toMinutes } from "@/lib/time";
+
+export type ParsedBlock = {
+  weekday: number;
+  title: string;
+  start_time: string;
+  end_time: string;
+  location: string | null;
+  type: BlockType;
+};
+
+export type ParsedTopic = { title: string; hours: number };
+
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const TYPES: BlockType[] = ["class", "lecture", "meeting", "office_hours", "other"];
+
+function weekdayOf(value: unknown): number | null {
+  if (typeof value === "number")
+    return Number.isInteger(value) && value >= 0 && value <= 6 ? value : null;
+  if (typeof value !== "string") return null;
+  const s = value.trim().toLowerCase();
+  if (/^[0-6]$/.test(s)) return Number(s);
+  const i = DAYS.findIndex((d) => s.startsWith(d));
+  return i >= 0 ? i : null;
+}
+
+/** Timetables often print afternoon slots as "1:00"; without am/pm, 1–5 o'clock means afternoon. */
+function clockTime(value: unknown): string | null {
+  const parsed = parseClock(value);
+  if (!parsed) return null;
+  const h = Number(parsed.time.slice(0, 2));
+  return !parsed.meridiem && h >= 1 && h <= 5
+    ? `${String(h + 12).padStart(2, "0")}${parsed.time.slice(2)}`
+    : parsed.time;
+}
+
+function list(raw: unknown, key: string): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>)[key] : null;
+  return Array.isArray(value) ? value : [];
+}
+
+const text = (v: unknown, max: number) =>
+  typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
+
+/** Cleans whatever the model returned into valid, de-duplicated, sorted weekly blocks. */
+export function normalizeBlocks(raw: unknown): ParsedBlock[] {
+  const seen = new Set<string>();
+  const out: ParsedBlock[] = [];
+  for (const item of list(raw, "blocks")) {
+    if (!item || typeof item !== "object") continue;
+    const b = item as Record<string, unknown>;
+    const weekday = weekdayOf(b["weekday"] ?? b["day"]);
+    const title = text(b["title"] ?? b["subject"], 80);
+    const start = clockTime(b["start_time"] ?? b["start"]);
+    let end = clockTime(b["end_time"] ?? b["end"]);
+    if (weekday === null || !title || !start || !end) continue;
+    if (toMinutes(end) <= toMinutes(start) && toMinutes(end) + 12 * 60 < 24 * 60) {
+      const shifted = `${String(Number(end.slice(0, 2)) + 12).padStart(2, "0")}${end.slice(2)}`;
+      end = toMinutes(shifted) > toMinutes(start) ? shifted : end;
+    }
+    if (toMinutes(end) <= toMinutes(start)) continue;
+    const key = `${weekday}|${start}|${title.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const type = text(b["type"], 20).toLowerCase().replace(" ", "_") as BlockType;
+    out.push({
+      weekday,
+      title,
+      start_time: start,
+      end_time: end,
+      location: text(b["location"] ?? b["room"], 60) || null,
+      type: TYPES.includes(type) ? type : "class",
+    });
+  }
+  return out.sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time));
+}
+
+/** Cleans a syllabus reading into a study list with sensible hour estimates. */
+export function normalizeTopics(raw: unknown): { subject: string; topics: ParsedTopic[] } {
+  const seen = new Set<string>();
+  const topics: ParsedTopic[] = [];
+  for (const item of list(raw, "topics")) {
+    const t =
+      typeof item === "string"
+        ? { title: item }
+        : item && typeof item === "object"
+          ? (item as Record<string, unknown>)
+          : null;
+    const title = text(t?.["title"] ?? t?.["name"], 80);
+    if (!title || seen.has(title.toLowerCase())) continue;
+    seen.add(title.toLowerCase());
+    const hours = Number(t?.["hours"]);
+    topics.push({
+      title,
+      hours:
+        Number.isFinite(hours) && hours > 0
+          ? Math.min(12, Math.max(0.5, Math.round(hours * 2) / 2))
+          : 1.5,
+    });
+  }
+  const subject =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? text((raw as Record<string, unknown>)["subject"], 60)
+      : "";
+  return { subject, topics: topics.slice(0, 40) };
+}

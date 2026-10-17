@@ -1,4 +1,4 @@
-import { StartNowButton } from "./StartNow";
+import { RunningTaskCard, StartNowButton } from "./StartNow";
 import { CategoryLabel } from "./Categories";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
@@ -72,9 +72,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         </div>
 
-        <div className="mt-4"><StartNowButton compact /></div>
+        <div className="mt-4">
+          <StartNowButton compact />
+        </div>
 
-        <nav aria-label="Main" className="mt-7 hidden space-y-1 text-[14px] font-medium min-[900px]:block min-[900px]:mt-8">
+        <nav
+          aria-label="Main"
+          className="mt-7 hidden space-y-1 text-[14px] font-medium min-[900px]:block min-[900px]:mt-8"
+        >
           {NAV.map((item) => (
             <Link
               key={item.to}
@@ -101,7 +106,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {rows.slice(0, 4).map((r) => (
                 <div key={r.categoryKey}>
                   <div className="mb-1 flex justify-between text-[12px] font-medium capitalize">
-                    <CategoryLabel categoryKey={r.categoryKey}/>
+                    <CategoryLabel categoryKey={r.categoryKey} />
                     <span className="text-inksoft tnum">
                       {r.actual}
                       {r.unit === "hours" ? "h" : ""} / {r.target}
@@ -145,6 +150,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="px-5 pb-28 pt-5 sm:px-7 sm:pt-7 min-[900px]:p-10 min-[900px]:pb-14">
+        <RunningTaskCard />
         {children}
       </main>
 

@@ -4,12 +4,22 @@ import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
-import { CATEGORIES, useGoalMutations, useGoals, useHabits, useMoods, useTasks, type Category } from "@/lib/api";
+import {
+  useBlocks,
+  useFocusRange,
+  useGoalMutations,
+  useGoals,
+  useHabits,
+  useMoods,
+  useTasks,
+} from "@/lib/api";
 import { Stepper } from "@/components/dayflow/Stepper";
 import { CategoryLabel, CategoryPicker } from "@/components/dayflow/Categories";
 import { useCategories, categoryPayload } from "@/lib/categories";
-import { computeBalance, neglectedNote } from "@/lib/balance";
-import { addDays, isoDate, longDate, weekStart } from "@/lib/time";
+import { balanceInsights, computeBalance, type BalanceStatus } from "@/lib/balance";
+import { analyzeMood } from "@/lib/mood";
+import { blocksForDate, taskSpan } from "@/lib/scheduler";
+import { addDays, isoDate, longDate, toMinutes, weekStart } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/balance")({
   head: () => ({
@@ -17,7 +27,10 @@ export const Route = createFileRoute("/_authenticated/balance")({
       { title: "Balance — DayFlow" },
       { name: "description", content: "Where your week actually went, against what you wanted." },
       { property: "og:title", content: "Balance — DayFlow" },
-      { property: "og:description", content: "Where your week actually went, against what you wanted." },
+      {
+        property: "og:description",
+        content: "Where your week actually went, against what you wanted.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -25,29 +38,83 @@ export const Route = createFileRoute("/_authenticated/balance")({
   component: BalancePage,
 });
 
+const STATUS: Record<BalanceStatus, { label: string; className: string }> = {
+  done: { label: "Done", className: "bg-olive/12 text-olive" },
+  "on-track": { label: "On track", className: "bg-olive/12 text-olive" },
+  planned: { label: "Planned", className: "bg-sky/20 text-ink" },
+  behind: { label: "Behind", className: "bg-rose/12 text-rose" },
+};
+
 function BalancePage() {
   const [start, setStart] = useState(weekStart(isoDate()));
+  const end = addDays(start, 6);
+  const historyStart = addDays(start, -14);
+  const today = isoDate();
   const goals = useGoals(start);
-  const tasks = useTasks(start, addDays(start, 6));
-  const habits = useHabits(start, addDays(start, 6));
-  const moods = useMoods(start, addDays(start, 6));
+  const tasks = useTasks(historyStart, end);
+  const habits = useHabits(historyStart, end);
+  const focus = useFocusRange(historyStart, end);
+  const moods = useMoods(addDays(start, -7), end);
+  const blocks = useBlocks();
   const goalM = useGoalMutations(start);
+  const categories = useCategories();
+  const [newCategory, setNewCategory] = useState("personal");
 
   const rows = useMemo(
-    () => computeBalance(goals.data ?? [], tasks.data ?? [], habits.data ?? []),
-    [goals.data, tasks.data, habits.data],
+    () =>
+      computeBalance(goals.data ?? [], tasks.data ?? [], habits.data ?? [], {
+        week: start,
+        today,
+        focus: focus.data ?? [],
+      }),
+    [goals.data, tasks.data, habits.data, focus.data, start, today],
   );
-  const note = neglectedNote(rows);
 
-  const avgMood = (moods.data ?? []).length
-    ? Math.round(
-        ((moods.data ?? []).reduce((s, m) => s + m.score, 0) / (moods.data ?? []).length) * 10,
-      ) / 10
-    : null;
+  const notes = useMemo(() => {
+    // the two previous weeks, for intentions that already existed back then
+    const history = [7, 14].map((back) =>
+      computeBalance(
+        (goals.data ?? []).filter((g) => g.week_start <= addDays(start, -back)),
+        tasks.data ?? [],
+        habits.data ?? [],
+        { week: addDays(start, -back), today: addDays(start, -back + 7), focus: focus.data ?? [] },
+      ),
+    );
+    const remaining = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(
+      (d) => d >= today,
+    );
+    const booked = (d: string) =>
+      blocksForDate(blocks.data ?? [], d).reduce(
+        (s, b) => s + toMinutes(b.end_time) - toMinutes(b.start_time),
+        0,
+      ) +
+      (tasks.data ?? [])
+        .filter((t) => t.date === d)
+        .reduce((s, t) => s + ((taskSpan(t)?.end ?? 0) - (taskSpan(t)?.start ?? 0)), 0);
+    const lightestDay = remaining.length
+      ? remaining.reduce((a, b) => (booked(b) < booked(a) ? b : a))
+      : null;
+    return balanceInsights(rows, { name: (k) => categories.find(k).name, history, lightestDay });
+  }, [
+    rows,
+    goals.data,
+    tasks.data,
+    habits.data,
+    focus.data,
+    blocks.data,
+    start,
+    today,
+    categories,
+  ]);
 
-  const categories=useCategories();
-  const unused=categories.items.filter(c=>!rows.some(r=>r.categoryKey===c.key));
-  const [newCategory,setNewCategory]=useState("personal");
+  const mood = useMemo(
+    () => analyzeMood({ moods: moods.data ?? [], today: end < today ? end : today }),
+    [moods.data, end, today],
+  );
+  const unused = categories.items.filter((c) => !rows.some((r) => r.categoryKey === c.key));
+  const pickedNew = unused.some((c) => c.key === newCategory)
+    ? newCategory
+    : (unused[0]?.key ?? "personal");
 
   return (
     <AppShell>
@@ -66,10 +133,14 @@ function BalancePage() {
           </DFButton>
         </div>
 
-        {note && (
-          <p className="rounded-2xl border-2 border-ink bg-amber/15 p-4 text-[15px] leading-snug">
-            {note}
-          </p>
+        {notes.length > 0 && (
+          <section className="space-y-2 rounded-2xl border-2 border-ink bg-amber/15 p-4">
+            {notes.map((n) => (
+              <p key={n} className="text-[15px] leading-snug">
+                {n}
+              </p>
+            ))}
+          </section>
         )}
 
         <section>
@@ -78,29 +149,65 @@ function BalancePage() {
           </h2>
           {!rows.length && (
             <p className="text-[15px] text-inksoft">
-              No weekly intentions set yet. Add one below and DayFlow will track it.
+              No weekly intentions set yet. Add one below and DayFlow will track it — and nudge you
+              when it slips.
             </p>
           )}
           <ul className="divide-y divide-line">
             {rows.map((r) => (
               <li key={r.categoryKey} className="py-4">
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="text-[16px] font-semibold"><CategoryLabel categoryKey={r.categoryKey}/></p>
+                <div className="flex flex-wrap items-baseline justify-between gap-3">
+                  <p className="flex items-center gap-2 text-[16px] font-semibold">
+                    <CategoryLabel categoryKey={r.categoryKey} />
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${STATUS[r.status].className}`}
+                    >
+                      {STATUS[r.status].label}
+                    </span>
+                  </p>
                   <p className="text-[13px] text-inksoft tnum">
                     {r.actual} / {r.target} {r.unit}
+                    {r.planned > 0 && ` · ${r.planned} planned`}
                   </p>
                 </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
+                <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-line" aria-hidden>
                   <div
-                    className={`h-full rounded-full ${
-                      r.pct >= 80 ? "bg-olive" : r.pct >= 40 ? "bg-amber" : "bg-rose"
-                    }`}
+                    className={`h-full ${r.status === "behind" ? "bg-rose" : "bg-olive"}`}
                     style={{ width: `${r.pct}%` }}
                   />
+                  <div className="h-full bg-olive/35" style={{ width: `${r.plannedPct}%` }} />
                 </div>
-                <div className="mt-2 flex items-center gap-3">
-                  <Stepper label={`Target for ${categories.find(r.categoryKey)?.name ?? r.categoryKey}`} value={r.target} step={r.unit==="sessions"?1:0.5} min={r.unit==="sessions"?1:0.5} max={80} onChange={value=>goalM.upsert.mutate({...categoryPayload(r.categoryKey),target_value:value,target_unit:r.unit})}/>
-                  <span className="text-[13px] text-inksoft">{r.unit} per week</span>
+                {r.status === "behind" && r.daysLeft > 0 && (
+                  <p className="mt-1.5 text-[13px] text-inksoft">
+                    About {r.perDay}{" "}
+                    {r.unit === "sessions"
+                      ? r.perDay === 1
+                        ? "session"
+                        : "sessions"
+                      : r.perDay === 1
+                        ? "hour"
+                        : "hours"}{" "}
+                    a day for the next {r.daysLeft} day{r.daysLeft === 1 ? "" : "s"} gets you there.
+                  </p>
+                )}
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <Stepper
+                    label={`Target for ${categories.find(r.categoryKey).name}`}
+                    hideLabel
+                    value={r.target}
+                    step={r.unit === "sessions" ? 1 : 0.5}
+                    min={r.unit === "sessions" ? 1 : 0.5}
+                    max={80}
+                    unit={r.unit === "sessions" ? "sessions" : "h"}
+                    onChange={(value) =>
+                      goalM.upsert.mutate({
+                        ...categoryPayload(r.categoryKey),
+                        target_value: value,
+                        target_unit: r.unit,
+                      })
+                    }
+                  />
+                  <span className="text-[13px] text-inksoft">per week</span>
                   {r.goalId && (
                     <button
                       onClick={() => r.goalId && goalM.remove.mutate(r.goalId)}
@@ -113,6 +220,12 @@ function BalancePage() {
               </li>
             ))}
           </ul>
+          {rows.length > 0 && (
+            <p className="mt-2 text-[12px] text-inksoft">
+              Counts finished tasks, live-tracked time and focus sessions. The lighter part of each
+              bar is what's still planned.
+            </p>
+          )}
         </section>
 
         {unused.length > 0 && (
@@ -123,8 +236,6 @@ function BalancePage() {
               onSubmit={(e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
-                const categoryKey = unused.some(c=>c.key===newCategory)?newCategory:unused[0]?.key;
-                 if(!categoryKey) return;
                 const value = Number(form.get("value"));
                 const unit = String(form.get("unit"));
                 if (!value) {
@@ -132,13 +243,18 @@ function BalancePage() {
                   return;
                 }
                 goalM.upsert.mutate(
-                  { ...categoryPayload(categoryKey), target_value: value, target_unit: unit },
+                  { ...categoryPayload(pickedNew), target_value: value, target_unit: unit },
                   { onSuccess: () => toast.success("Added.") },
                 );
               }}
             >
-              <CategoryPicker value={unused.some(c=>c.key===newCategory)?newCategory:unused[0]?.key??"personal"} onChange={setNewCategory} allowed={unused.map(c=>c.key)}/>
-
+              <div className="min-w-[200px] flex-1">
+                <CategoryPicker
+                  value={pickedNew}
+                  onChange={setNewCategory}
+                  allowed={unused.map((c) => c.key)}
+                />
+              </div>
               <input
                 name="value"
                 type="number"
@@ -159,10 +275,15 @@ function BalancePage() {
           </section>
         )}
 
-        {avgMood !== null && (
-          <p className="text-[15px] text-inksoft">
-            Average mood this week: <span className="font-semibold text-ink tnum">{avgMood} / 5</span>
-          </p>
+        {mood.state !== "none" && (
+          <section>
+            <h2 className="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
+              Mood
+            </h2>
+            <p className="text-[15px]">
+              {mood.headline} <span className="text-inksoft tnum">Average {mood.average} / 5.</span>
+            </p>
+          </section>
         )}
       </div>
     </AppShell>
@@ -170,6 +291,4 @@ function BalancePage() {
 }
 
 const smallInput =
-  "h-9 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
-const stepperBtn =
-  "h-9 w-9 text-[18px] font-bold leading-none text-ink disabled:opacity-35";
+  "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";

@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
 import { WEEKDAY_FULL } from "@/lib/time";
 import type { BlockType } from "@/lib/api";
+import { readDocument } from "@/lib/file-reader";
+import { readTimetable } from "@/lib/ocr.functions";
 
 export type BlockDraft = {
   id?: string;
@@ -65,7 +68,10 @@ export function TimetableEditor({
             {expanded && (
               <div className="mt-3 space-y-3">
                 {items.map(({ b, i }) => (
-                  <div key={b.id ?? `new-${i}`} className="rounded-xl border border-line bg-cream p-3">
+                  <div
+                    key={b.id ?? `new-${i}`}
+                    className="rounded-xl border border-line bg-cream p-3"
+                  >
                     <input
                       value={b.title}
                       onChange={(e) => onChange(i, { title: e.target.value })}
@@ -149,3 +155,65 @@ export function AddBlockRow({ onAdd }: { onAdd: (weekday: number) => void }) {
 
 const smallInput =
   "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+
+/** Upload a timetable photo, screenshots or a PDF; the blocks it finds come back for review. */
+export function TimetableUpload({ onBlocks }: { onBlocks: (blocks: BlockDraft[]) => void }) {
+  const [reading, setReading] = useState<string | null>(null);
+
+  async function read(files: File[]) {
+    if (!files.length) return;
+    try {
+      setReading("Preparing your file…");
+      const doc = await readDocument(files, "timetable");
+      setReading("Reading your timetable…");
+      const res = await readTimetable({ data: doc });
+      if (!res.blocks.length) {
+        toast.error(
+          "Nothing readable was found. Try a sharper, straight-on photo, or type it in below.",
+        );
+        return;
+      }
+      onBlocks(
+        res.blocks.map((b) => ({
+          weekday: b.weekday,
+          title: b.title,
+          start_time: b.start_time,
+          end_time: b.end_time,
+          location: b.location ?? "",
+          type: b.type,
+        })),
+      );
+      toast.success(
+        `Found ${res.blocks.length} fixed block${res.blocks.length === 1 ? "" : "s"}. Check them over before saving.`,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Reading the timetable failed. Try again.");
+    } finally {
+      setReading(null);
+    }
+  }
+
+  return (
+    <label className="block cursor-pointer rounded-2xl border-2 border-dashed border-ink/30 p-5 text-center focus-within:border-ink">
+      <input
+        type="file"
+        accept="image/*,application/pdf,.pdf,.heic,.heif"
+        multiple
+        disabled={!!reading}
+        className="sr-only"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = "";
+          void read(files);
+        }}
+      />
+      <span className="text-[15px] font-semibold">
+        {reading ?? "Upload a photo, screenshot or PDF"}
+      </span>
+      <span className="mt-1 block text-[13px] text-inksoft">
+        DayFlow reads it and fills the week in — several screenshots at once is fine. You can fix
+        anything it gets wrong.
+      </span>
+    </label>
+  );
+}

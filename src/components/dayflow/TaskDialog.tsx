@@ -15,7 +15,35 @@ export type TaskDraft = {
   category: Category;
   category_key?: string;
   priority: number;
+  /** null = default lead from settings, -1 = no reminder */
+  remind_before: number | null;
 };
+
+/** Columns to write for a draft, shared by every screen that adds or edits tasks. */
+export function draftPayload(d: TaskDraft) {
+  return {
+    title: d.title.trim(),
+    description: d.description.trim() || null,
+    date: d.date,
+    start_time: d.start_time,
+    end_time: d.end_time,
+    category: d.category,
+    category_key: d.category_key ?? d.category,
+    priority: d.priority,
+    remind_before: d.remind_before,
+  };
+}
+
+const REMINDERS: [string, number | null][] = [
+  ["Default", null],
+  ["At start", 0],
+  ["5 min before", 5],
+  ["10 min before", 10],
+  ["15 min before", 15],
+  ["30 min before", 30],
+  ["1 hour before", 60],
+  ["No reminder", -1],
+];
 
 export function emptyDraft(date: string, start = "18:00", end = "19:00"): TaskDraft {
   return {
@@ -26,6 +54,7 @@ export function emptyDraft(date: string, start = "18:00", end = "19:00"): TaskDr
     end_time: end,
     category: "personal",
     priority: 2,
+    remind_before: null,
   };
 }
 
@@ -40,6 +69,7 @@ export function draftFromTask(t: Task): TaskDraft {
     category: t.category,
     category_key: t.category_key ?? t.category,
     priority: t.priority,
+    remind_before: t.remind_before,
   };
 }
 
@@ -81,7 +111,7 @@ export function TaskDialog({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-t-3xl border-t-[3px] border-ink bg-cream p-5 sm:rounded-3xl sm:border-2 sm:p-6">
+      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border-t-[3px] border-ink bg-cream p-5 sm:rounded-3xl sm:border-2 sm:p-6">
         <h2 className="text-[22px] font-extrabold">{value.id ? "Edit" : "Add to your day"}</h2>
         <form
           className="mt-5 space-y-4"
@@ -102,8 +132,16 @@ export function TaskDialog({
             />
           </label>
 
+          <div>
+            <span className={labelClass}>Kind</span>
+            <CategoryPicker
+              value={value.category_key ?? value.category}
+              onChange={(key) => setValue({ ...value, ...categoryPayload(key) })}
+            />
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
-            <label className="block">
+            <label className="col-span-2 block">
               <span className={labelClass}>Date</span>
               <input
                 type="date"
@@ -112,10 +150,6 @@ export function TaskDialog({
                 onChange={(e) => set("date", e.target.value)}
                 className={inputClass}
               />
-            </label>
-            <label className="block">
-              <span className={labelClass}>Kind</span>
-              <CategoryPicker value={value.category_key ?? value.category} onChange={key=>setValue({...value,...categoryPayload(key)})}/>
             </label>
             <label className="block">
               <span className={labelClass}>Starts</span>
@@ -140,6 +174,23 @@ export function TaskDialog({
           </div>
 
           <label className="block">
+            <span className={labelClass}>Remind me</span>
+            <select
+              value={String(value.remind_before)}
+              onChange={(e) =>
+                set("remind_before", e.target.value === "null" ? null : Number(e.target.value))
+              }
+              className={inputClass}
+            >
+              {REMINDERS.map(([text, minutes]) => (
+                <option key={text} value={String(minutes)}>
+                  {text}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
             <span className={labelClass}>Notes (optional)</span>
             <textarea
               value={value.description}
@@ -157,7 +208,12 @@ export function TaskDialog({
               Cancel
             </DFButton>
             {value.id && onDelete && (
-              <DFButton variant="danger" onClick={() => { if(value.id) onDelete(value.id); }}>
+              <DFButton
+                variant="danger"
+                onClick={() => {
+                  if (value.id) onDelete(value.id);
+                }}
+              >
                 Delete
               </DFButton>
             )}
