@@ -96,25 +96,42 @@ export async function enableNotifications(): Promise<NotifyPermission> {
   return result;
 }
 
-/**
- * In-app banner while DayFlow is on screen. Off screen, a system notification —
- * unless the server is already pushing this reminder to the device.
- * The tag stops the same reminder showing twice.
- */
-export async function notify(title: string, body: string | null, tag: string) {
-  const visible = typeof document !== "undefined" && document.visibilityState === "visible";
-  if (visible || notificationPermission() !== "granted") {
-    toast(title, body ? { description: body } : undefined);
-    if (visible) return;
-  }
-  if (notificationPermission() !== "granted" || pushActive()) return;
+/** A real system notification, shown through the service worker (Android Chrome won't allow `new Notification`). */
+export async function showSystemNotification(
+  title: string,
+  body: string | null,
+  tag: string,
+): Promise<boolean> {
+  if (notificationPermission() !== "granted") return false;
   const options: NotificationOptions = {
     ...(body ? { body } : {}),
     tag,
     icon: "/icon-192.png",
     data: { url: "/today" },
   };
-  const reg = await registration();
-  if (reg) await reg.showNotification(title, options);
-  else new Notification(title, options);
+  try {
+    const reg = await registration();
+    if (reg) await reg.showNotification(title, options);
+    else new Notification(title, options);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * While you're looking at DayFlow: an in-app banner. Otherwise (another tab, another
+ * window, phone locked): a system notification — unless the server is already
+ * pushing this reminder to the device. The tag stops the same reminder showing twice.
+ */
+export async function notify(title: string, body: string | null, tag: string) {
+  const watching =
+    typeof document !== "undefined" &&
+    document.visibilityState === "visible" &&
+    document.hasFocus();
+  if (watching || notificationPermission() !== "granted") {
+    toast(title, body ? { description: body } : undefined);
+    if (watching) return;
+  }
+  if (!pushActive()) await showSystemNotification(title, body, tag);
 }
