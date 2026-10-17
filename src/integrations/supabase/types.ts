@@ -468,6 +468,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      delete_custom_category: {
+        Args: { category_uuid: string }
+        Returns: undefined
+      }
       finish_live_task: {
         Args: { task_uuid: string }
         Returns: {
