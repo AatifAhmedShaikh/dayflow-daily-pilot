@@ -15,6 +15,20 @@
       "when": 1789875816439,
       "tag": "0001_ai_suggestions_unique_rule_key",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792242786504,
+      "tag": "0002_dayflow_categories_live_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792242852050,
+      "tag": "0003_category_cleanup_and_live_uniqueness",
+      "breakpoints": true
     }
   ]
 }

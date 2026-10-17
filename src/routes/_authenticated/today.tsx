@@ -4,6 +4,9 @@ import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { StartNowButton, RunningTaskCard } from "@/components/dayflow/StartNow";
+import { useRunningTask } from "@/lib/live-tasks";
+import { Stepper } from "@/components/dayflow/Stepper";
 import { Timeline } from "@/components/dayflow/Timeline";
 import {
   TaskDialog,
@@ -95,6 +98,7 @@ function TodayPage() {
   const moods = useMoods(addDays(date, -6), date);
   const habits = useHabits(addDays(date, -6), date);
 
+  const runningTask = useRunningTask();
   const taskM = useTaskMutations();
   const sugM = useSuggestionMutations();
   const logMood = useLogMood();
@@ -142,7 +146,7 @@ function TodayPage() {
     const sp = (prefs.data.suggestion_preferences ?? {}) as Record<string, unknown>;
     const exercise = (habits.data ?? []).filter(
       (h) => h.type === "exercise" && Number(h.value) > 0,
-    ).length;
+    ).reduce((sum,h)=>sum+Number(h.value),0);
     const lastSleep = (habits.data ?? [])
       .filter((h) => h.type === "sleep")
       .sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -201,6 +205,7 @@ function TodayPage() {
               description: d.description,
               reason: d.reason,
               category: d.category,
+      category_key: d.category_key ?? d.category,
               start_time: d.start_time,
               end_time: d.end_time,
             })),
@@ -269,6 +274,7 @@ function TodayPage() {
       start_time: d.start_time,
       end_time: d.end_time,
       category: d.category,
+      category_key: d.category_key ?? d.category,
       priority: d.priority,
     };
     if (d.id) {
@@ -294,6 +300,7 @@ function TodayPage() {
         start_time: s.start_time,
         end_time: s.end_time,
         category: s.category,
+        category_key: s.category_key ?? s.category,
         source: "suggestion",
         status: "planned",
         priority: 2,
@@ -352,7 +359,7 @@ function TodayPage() {
           eyebrow={isToday ? `${greeting(now ?? 9 * 60)}, ${profile.data?.name?.split(" ")[0] || "there"}` : "Planning ahead"}
           title={longDate(date)}
           action={
-            <DFButton onClick={() => setDraft(emptyDraft(date, "18:00", "19:00"))}>Add</DFButton>
+            <div className="flex flex-wrap gap-2"><StartNowButton /><DFButton onClick={() => setDraft(emptyDraft(date, "18:00", "19:00"))}>Add</DFButton></div>
           }
         />
 
@@ -370,7 +377,8 @@ function TodayPage() {
           </DFButton>
         </div>
 
-        {isToday && (
+        {isToday && <RunningTaskCard />}
+        {isToday && !runningTask.data && (
           <section className="rounded-2xl border-2 border-ink bg-olive/8 p-5">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
               Right now
@@ -449,38 +457,12 @@ function TodayPage() {
 
           <div className="rounded-2xl border border-line bg-cream p-5">
             <h2 className="text-[16px] font-extrabold">Quick log</h2>
-            <p className="mt-1 text-[13px] text-inksoft tnum">
-              Water: {Number(water?.value ?? 0)} of {waterTarget} ml
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <DFButton
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  logHabit.mutate({ date, type: "water", value: Number(water?.value ?? 0) + 250 })
-                }
-              >
-                +250 ml water
-              </DFButton>
-              <DFButton
-                variant="outline"
-                size="sm"
-                onClick={() => logHabit.mutate({ date, type: "exercise", value: 1 })}
-              >
-                Moved today
-              </DFButton>
-              <DFButton
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const hours = window.prompt("How many hours did you sleep?", "7");
-                  const value = Number(hours);
-                  if (!hours || Number.isNaN(value) || value <= 0 || value > 16) return;
-                  logHabit.mutate({ date, type: "sleep", value });
-                }}
-              >
-                Log sleep
-              </DFButton>
+            <div className="mt-3 space-y-3">
+              <Stepper label="Water" value={Number(water?.value??0)} step={250} unit="ml" onChange={value=>logHabit.mutate({date,type:"water",value})}/>
+              <progress aria-label="Water target progress" value={Number(water?.value??0)} max={waterTarget} className="h-2 w-full accent-olive"/>
+              <p className="text-[12px] text-inksoft">{Number(water?.value??0)} / {waterTarget} ml</p>
+              <Stepper label="Exercise" value={Number((habits.data??[]).find(h=>h.date===date&&h.type==="exercise")?.value??0)} unit="sessions" onChange={value=>logHabit.mutate({date,type:"exercise",value})}/>
+              <Stepper label="Sleep" value={Number((habits.data??[]).find(h=>h.date===date&&h.type==="sleep")?.value??0)} step={0.5} max={24} unit="hours" onChange={value=>logHabit.mutate({date,type:"sleep",value})}/>
             </div>
           </div>
         </section>

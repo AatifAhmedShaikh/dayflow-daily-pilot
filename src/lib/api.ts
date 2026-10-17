@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { effectiveGoals } from "@/lib/planner-rules";
+import { toast } from "sonner";
 import { isoDate, weekStart } from "@/lib/time";
 
 type Tables = Database["public"]["Tables"];
@@ -36,7 +38,7 @@ export const CATEGORIES: Category[] = [
   "other",
 ];
 
-async function currentUserId(): Promise<string> {
+export async function currentUserId(): Promise<string> {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new Error("Not signed in");
   return data.user.id;
@@ -185,6 +187,7 @@ export function useTaskMutations() {
   const done = () => {
     qc.invalidateQueries({ queryKey: ["tasks"] });
     qc.invalidateQueries({ queryKey: ["balance"] });
+    qc.invalidateQueries({ queryKey: ["running-task"] });
   };
   return {
     create: useMutation({
@@ -282,38 +285,37 @@ export function useSuggestionMutations() {
 /* ---------------- goals / balance ---------------- */
 
 export function useGoals(week: string = weekStart(isoDate())) {
-  return useQuery({
-    queryKey: ["goals", week],
-    queryFn: async () =>
-      unwrap(await supabase.from("goals").select("*").eq("week_start", week).order("category")),
-  });
+  return useQuery({ queryKey: ["goals", week], queryFn: async () => effectiveGoals(unwrap(await supabase.from("goals").select("*").lte("week_start", week)), week) });
 }
-
 export function useGoalMutations(week: string) {
-  const qc = useQueryClient();
-  const done = () => qc.invalidateQueries({ queryKey: ["goals"] });
-  return {
-    upsert: useMutation({
-      mutationFn: async (row: { category: Category; target_value: number; target_unit: string }) => {
-        const uid = await currentUserId();
-        return unwrap(
-          await supabase
-            .from("goals")
-            .upsert({ ...row, user_id: uid, week_start: week }, { onConflict: "user_id,category,week_start" })
-            .select()
-            .single(),
-        );
-      },
-      onSuccess: done,
-    }),
-    remove: useMutation({
-      mutationFn: async (id: string) => {
-        const { error } = await supabase.from("goals").delete().eq("id", id);
-        if (error) throw new Error(error.message);
-      },
-      onSuccess: done,
-    }),
-  };
+ const qc = useQueryClient();
+ const upsert = useMutation({
+ mutationFn: async (row: { category: Category; category_key?: string; target_value: number; target_unit: string; archived?: boolean }) => {
+ const uid = await currentUserId();
+ return unwrap(await supabase.from("goals").upsert({...row, category_key: row.category_key ?? row.category, archived: row.archived ?? false, user_id: uid, week_start: week}, {onConflict: "user_id,category_key,week_start"}).select().single());
+ },
+ onMutate: async row => {
+ await qc.cancelQueries({queryKey:["goals"]});
+ const previous = qc.getQueriesData<Goal[]>({queryKey:["goals"]});
+ for (const [key, rows] of previous) { if (String(key[1]) < week) continue;
+ const categoryKey = row.category_key ?? row.category;
+ const current = rows?.find(g=>(g.category_key ?? g.category)===categoryKey);
+ if(current && current.week_start > week) continue;
+ const rest = (rows ?? []).filter(g=>(g.category_key ?? g.category)!==categoryKey);
+ if(!row.archived) rest.push({...current, ...row, id:current?.id ?? "optimistic", user_id:current?.user_id ?? "", created_at:current?.created_at ?? "", category_key:categoryKey, archived:false, week_start:week});
+ qc.setQueryData(key,rest);
+ }
+ return {previous};
+ },
+ onError: (error,_row,ctx)=>{ctx?.previous.forEach(([key,data])=>qc.setQueryData(key,data));toast.error(error.message);},
+ onSettled:()=>qc.invalidateQueries({queryKey:["goals"]}),
+ });
+ const remove = useMutation({mutationFn: async (id:string)=> {
+ const rows = qc.getQueryData<Goal[]>(["goals",week]) ?? [];
+ const goal=rows.find(g=>g.id===id); if(!goal) return;
+ return upsert.mutateAsync({category:goal.category,category_key:goal.category_key ?? goal.category,target_value:goal.target_value,target_unit:goal.target_unit,archived:true});
+ }});
+ return {upsert,remove};
 }
 
 /* ---------------- mood & habits ---------------- */
@@ -386,7 +388,14 @@ export function useLogHabit() {
           .single(),
       );
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["habits"] }),
+    onMutate: async row => {
+      await qc.cancelQueries({queryKey:["habits"]});
+      const previous=qc.getQueriesData<Habit[]>({queryKey:["habits"]});
+      previous.forEach(([key,rows])=>{if(row.date<String(key[1]) || row.date>String(key[2])) return; const old=rows?.find(h=>h.date===row.date&&h.type===row.type); qc.setQueryData(key,[...(rows??[]).filter(h=>h.date!==row.date||h.type!==row.type), {...old,...row,id:old?.id??"optimistic",user_id:old?.user_id??"",created_at:old?.created_at??""}]);});
+      return {previous};
+    },
+    onError:(error,_row,ctx)=>{ctx?.previous.forEach(([key,data])=>qc.setQueryData(key,data));toast.error(error.message);},
+    onSettled: () => qc.invalidateQueries({ queryKey: ["habits"] }),
   });
 }
 

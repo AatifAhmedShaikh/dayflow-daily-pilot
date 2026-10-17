@@ -1,3 +1,5 @@
+import { CategoryLabel } from "./Categories";
+import { useCategories } from "@/lib/categories";
 import { DFButton } from "@/components/dayflow/Button";
 import type { Suggestion, Task } from "@/lib/api";
 import type { TimelineEntry } from "@/lib/scheduler";
@@ -30,6 +32,7 @@ export function Timeline({
   onPlanGap,
   onStartFocus,
 }: Props) {
+  const categories=useCategories();
   if (!entries.length) {
     return (
       <div className="rounded-2xl border border-dashed border-ink/25 px-5 py-8 text-center">
@@ -85,7 +88,7 @@ export function Timeline({
                       {fromMinutes(e.start)} – {fromMinutes(e.end)}
                     </p>
                   </div>
-                  <p className="mt-2 text-[16px] font-semibold leading-snug">{e.title}</p>
+                  <p className="mt-2 text-[16px] font-semibold leading-snug">{e.title}</p><CategoryLabel categoryKey={e.suggestion.category_key??e.category}/>
                   {e.reason && (
                     <p className="mt-1.5 text-[14px] leading-snug text-inksoft">
                       <span className="font-semibold text-ink">Why? </span>
@@ -93,20 +96,21 @@ export function Timeline({
                     </p>
                   )}
                   <div className="mt-3.5 flex flex-wrap gap-2">
-                    <DFButton variant="accent" size="sm" onClick={() => onAccept(e.suggestion!)}>
+                    <DFButton variant="accent" size="sm" onClick={() => e.suggestion && onAccept(e.suggestion)}>
                       Accept
                     </DFButton>
-                    <DFButton variant="outline" size="sm" onClick={() => onSnooze(e.suggestion!)}>
+                    <DFButton variant="outline" size="sm" onClick={() => e.suggestion && onSnooze(e.suggestion)}>
                       Snooze
                     </DFButton>
-                    <DFButton variant="quiet" size="sm" onClick={() => onDismiss(e.suggestion!)}>
+                    <DFButton variant="quiet" size="sm" onClick={() => e.suggestion && onDismiss(e.suggestion)}>
                       Dismiss
                     </DFButton>
                   </div>
                 </div>
               ) : (
                 <div
-                  className={`min-w-0 flex-1 border-l-2 pl-3 ${
+                  data-colour={categories.find(e.task?.category_key ?? e.category)?.colour}
+                  className={`min-w-0 flex-1 border-l-2 pl-3 ${e.kind==="task"?"category-chip":""} ${
                     e.kind === "fixed"
                       ? "border-ink"
                       : e.status === "done"
@@ -126,7 +130,7 @@ export function Timeline({
                       <p className="mt-0.5 text-[13px] text-inksoft tnum">
                         {fromMinutes(e.start)} – {fromMinutes(e.end)}
                         {e.location ? ` · ${e.location}` : ""}
-                        {e.kind === "task" && e.category ? ` · ${e.category}` : ""}
+                        {e.kind === "task" && <CategoryLabel categoryKey={e.task?.category_key ?? e.category}/>}
                       </p>
                     </div>
                     <span
@@ -145,17 +149,17 @@ export function Timeline({
                   {e.kind === "task" && e.task && (
                     <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
                       <button
-                        onClick={() => onToggleDone(e.task!)}
+                        onClick={() => e.task && onToggleDone(e.task)}
                         className="font-semibold text-olive underline"
                       >
                         {e.status === "done" ? "Mark as not done" : "Mark complete"}
                       </button>
-                      <button onClick={() => onEditTask(e.task!)} className="text-inksoft underline">
+                      <button onClick={() => e.task && onEditTask(e.task)} className="text-inksoft underline">
                         Edit
                       </button>
                       {onStartFocus && ["study", "coding", "career"].includes(e.task.category) && (
                         <button
-                          onClick={() => onStartFocus(e.task!)}
+                          onClick={() => e.task && onStartFocus(e.task)}
                           className="text-inksoft underline"
                         >
                           Focus
@@ -164,28 +168,28 @@ export function Timeline({
                       <span className="flex items-center gap-1 text-inksoft">
                         <button
                           aria-label={`Move ${e.title} 30 minutes earlier`}
-                          onClick={() => onNudgeTask(e.task!, -30)}
+                          onClick={() => e.task && onNudgeTask(e.task, -30)}
                           className="rounded-md border border-line px-1.5"
                         >
                           −30m
                         </button>
                         <button
                           aria-label={`Move ${e.title} 30 minutes later`}
-                          onClick={() => onNudgeTask(e.task!, 30)}
+                          onClick={() => e.task && onNudgeTask(e.task, 30)}
                           className="rounded-md border border-line px-1.5"
                         >
                           +30m
                         </button>
                         <button
                           aria-label={`Make ${e.title} 15 minutes shorter`}
-                          onClick={() => onResizeTask(e.task!, -15)}
+                          onClick={() => e.task && onResizeTask(e.task, -15)}
                           className="rounded-md border border-line px-1.5"
                         >
                           shorter
                         </button>
                         <button
                           aria-label={`Make ${e.title} 15 minutes longer`}
-                          onClick={() => onResizeTask(e.task!, 15)}
+                          onClick={() => e.task && onResizeTask(e.task, 15)}
                           className="rounded-md border border-line px-1.5"
                         >
                           longer

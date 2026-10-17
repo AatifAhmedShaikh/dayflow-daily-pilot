@@ -1,3 +1,5 @@
+import { StartNowButton } from "./StartNow";
+import { CategoryLabel } from "./Categories";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 import { signOut } from "@/hooks/useAuth";
@@ -70,6 +72,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         </div>
 
+        <div className="mt-4"><StartNowButton compact /></div>
+
         <nav aria-label="Main" className="mt-7 hidden space-y-1 text-[14px] font-medium min-[900px]:block min-[900px]:mt-8">
           {NAV.map((item) => (
             <Link
@@ -95,9 +99,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </p>
             <div className="space-y-3 px-3">
               {rows.slice(0, 4).map((r) => (
-                <div key={r.category}>
+                <div key={r.categoryKey}>
                   <div className="mb-1 flex justify-between text-[12px] font-medium capitalize">
-                    <span>{r.category}</span>
+                    <CategoryLabel categoryKey={r.categoryKey}/>
                     <span className="text-inksoft tnum">
                       {r.actual}
                       {r.unit === "hours" ? "h" : ""} / {r.target}

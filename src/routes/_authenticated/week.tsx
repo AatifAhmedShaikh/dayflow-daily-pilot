@@ -10,6 +10,8 @@ import {
   emptyDraft,
   type TaskDraft,
 } from "@/components/dayflow/TaskDialog";
+import { CategoryLabel } from "@/components/dayflow/Categories";
+import { useCategories } from "@/lib/categories";
 import { useBlocks, useProfile, useTaskMutations, useTasks } from "@/lib/api";
 import { blocksForDate, freeGaps } from "@/lib/scheduler";
 import {
@@ -46,6 +48,7 @@ function WeekPage() {
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const days = useMemo(() => weekDates(start), [start]);
 
+  const categories=useCategories();
   const profile = useProfile();
   const blocks = useBlocks();
   const tasks = useTasks(start, addDays(start, 6));
@@ -57,7 +60,7 @@ function WeekPage() {
   const columns = days.map((date) => {
     const dayBlocks = blocksForDate(blocks.data ?? [], date);
     const dayTasks = (tasks.data ?? []).filter((t) => t.date === date);
-    const gaps = freeGaps(blocks.data ?? [], dayTasks, wake, sleep, 40);
+    const gaps = freeGaps(dayBlocks, dayTasks, wake, sleep, 40);
     const freeMinutes = gaps.reduce((s, g) => s + (g.end - g.start), 0);
     return { date, dayBlocks, dayTasks, freeMinutes };
   });
@@ -76,6 +79,7 @@ function WeekPage() {
       start_time: d.start_time,
       end_time: d.end_time,
       category: d.category,
+      category_key: d.category_key ?? d.category,
       priority: d.priority,
     };
     if (d.id) taskM.update.mutate({ id: d.id, ...payload });
@@ -89,7 +93,7 @@ function WeekPage() {
         <PageHeader
           eyebrow="Week of"
           title={`${longDate(start)} – ${longDate(addDays(start, 6))}`}
-          action={<DFButton onClick={() => setDraft(emptyDraft(days[0]!))}>Add</DFButton>}
+          action={<DFButton onClick={() => setDraft(emptyDraft(days[0] ?? start))}>Add</DFButton>}
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -144,7 +148,8 @@ function WeekPage() {
                 {dayTasks.map((t) => (
                   <li
                     key={t.id}
-                    className={`border-l-2 pl-2.5 ${t.status === "done" ? "border-line opacity-60" : "border-olive"}`}
+                    data-colour={categories.find(t.category_key??t.category)?.colour}
+                    className={`category-chip rounded pl-2.5 ${t.status === "done" ? "border-line opacity-60" : "border-olive"}`}
                   >
                     <button
                       onClick={() => setDraft(draftFromTask(t))}
@@ -152,6 +157,7 @@ function WeekPage() {
                     >
                       {t.title}
                     </button>
+                    <div className="text-[12px] text-inksoft"><CategoryLabel categoryKey={t.category_key??t.category}/></div>
                     <p className="text-[12px] text-inksoft tnum">
                       {t.start_time ? `${fmtTime(t.start_time)} – ${fmtTime(t.end_time)}` : "anytime"}
                       {t.status === "done" ? " · done" : ""}

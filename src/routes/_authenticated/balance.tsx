@@ -5,6 +5,9 @@ import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { CATEGORIES, useGoalMutations, useGoals, useHabits, useMoods, useTasks, type Category } from "@/lib/api";
+import { Stepper } from "@/components/dayflow/Stepper";
+import { CategoryLabel, CategoryPicker } from "@/components/dayflow/Categories";
+import { useCategories, categoryPayload } from "@/lib/categories";
 import { computeBalance, neglectedNote } from "@/lib/balance";
 import { addDays, isoDate, longDate, weekStart } from "@/lib/time";
 
@@ -42,13 +45,9 @@ function BalancePage() {
       ) / 10
     : null;
 
-  const unused = CATEGORIES.filter((c) => !rows.some((r) => r.category === c));
-
-  function step(category: Category, unit: string, current: number, delta: number) {
-    const value = Math.round((current + delta) * 2) / 2;
-    if (value < 0.5 || value > 80) return;
-    goalM.upsert.mutate({ category, target_value: value, target_unit: unit });
-  }
+  const categories=useCategories();
+  const unused=categories.items.filter(c=>!rows.some(r=>r.categoryKey===c.key));
+  const [newCategory,setNewCategory]=useState("personal");
 
   return (
     <AppShell>
@@ -84,9 +83,9 @@ function BalancePage() {
           )}
           <ul className="divide-y divide-line">
             {rows.map((r) => (
-              <li key={r.category} className="py-4">
+              <li key={r.categoryKey} className="py-4">
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className="text-[16px] font-semibold capitalize">{r.category}</p>
+                  <p className="text-[16px] font-semibold"><CategoryLabel categoryKey={r.categoryKey}/></p>
                   <p className="text-[13px] text-inksoft tnum">
                     {r.actual} / {r.target} {r.unit}
                   </p>
@@ -100,33 +99,11 @@ function BalancePage() {
                   />
                 </div>
                 <div className="mt-2 flex items-center gap-3">
-                  <div className="flex items-center rounded-lg border border-line bg-cream">
-                    <button
-                      onClick={() => step(r.category, r.unit, r.target, -0.5)}
-                      disabled={r.target <= 0.5}
-                      aria-label={`Lower the weekly target for ${r.category}`}
-                      className={stepperBtn}
-                    >
-                      −
-                    </button>
-                    <span
-                      aria-live="polite"
-                      className="w-12 text-center text-[15px] font-semibold tnum"
-                    >
-                      {r.target}
-                    </span>
-                    <button
-                      onClick={() => step(r.category, r.unit, r.target, 0.5)}
-                      aria-label={`Raise the weekly target for ${r.category}`}
-                      className={stepperBtn}
-                    >
-                      +
-                    </button>
-                  </div>
+                  <Stepper label={`Target for ${categories.find(r.categoryKey)?.name ?? r.categoryKey}`} value={r.target} step={r.unit==="sessions"?1:0.5} min={r.unit==="sessions"?1:0.5} max={80} onChange={value=>goalM.upsert.mutate({...categoryPayload(r.categoryKey),target_value:value,target_unit:r.unit})}/>
                   <span className="text-[13px] text-inksoft">{r.unit} per week</span>
                   {r.goalId && (
                     <button
-                      onClick={() => goalM.remove.mutate(r.goalId!)}
+                      onClick={() => r.goalId && goalM.remove.mutate(r.goalId)}
                       className="ml-auto text-[13px] text-rose underline"
                     >
                       Remove
@@ -146,7 +123,8 @@ function BalancePage() {
               onSubmit={(e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
-                const category = String(form.get("category")) as Category;
+                const categoryKey = unused.some(c=>c.key===newCategory)?newCategory:unused[0]?.key;
+                 if(!categoryKey) return;
                 const value = Number(form.get("value"));
                 const unit = String(form.get("unit"));
                 if (!value) {
@@ -154,18 +132,13 @@ function BalancePage() {
                   return;
                 }
                 goalM.upsert.mutate(
-                  { category, target_value: value, target_unit: unit },
+                  { ...categoryPayload(categoryKey), target_value: value, target_unit: unit },
                   { onSuccess: () => toast.success("Added.") },
                 );
               }}
             >
-              <select name="category" aria-label="Area" className={smallInput}>
-                {unused.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              <CategoryPicker value={unused.some(c=>c.key===newCategory)?newCategory:unused[0]?.key??"personal"} onChange={setNewCategory} allowed={unused.map(c=>c.key)}/>
+
               <input
                 name="value"
                 type="number"

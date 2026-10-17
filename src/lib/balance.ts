@@ -3,6 +3,7 @@ import { toMinutes } from "@/lib/time";
 
 export type BalanceRow = {
   category: Category;
+  categoryKey: string;
   unit: string;
   target: number;
   actual: number;
@@ -11,6 +12,7 @@ export type BalanceRow = {
 };
 
 function taskMinutes(t: Task): number {
+  if (t.started_at) return t.elapsed_seconds / 60;
   if (!t.start_time || !t.end_time) return 60;
   return Math.max(0, toMinutes(t.end_time) - toMinutes(t.start_time));
 }
@@ -22,19 +24,20 @@ export function computeBalance(goals: Goal[], tasks: Task[], habits: Habit[]): B
     const unit = g.target_unit;
     let actual: number;
     if (unit === "sessions") {
-      const fromTasks = done.filter((t) => t.category === g.category).length;
+      const fromTasks = done.filter((t) => (t.category_key ?? t.category) === (g.category_key ?? g.category)).length;
       const fromHabits =
-        g.category === "fitness" ? habits.filter((h) => h.type === "exercise" && Number(h.value) > 0).length : 0;
+        g.category === "fitness" ? habits.filter((h) => h.type === "exercise").reduce((sum,h)=>sum+Number(h.value),0) : 0;
       actual = Math.max(fromTasks, fromHabits);
     } else {
       actual =
         Math.round(
-          (done.filter((t) => t.category === g.category).reduce((s, t) => s + taskMinutes(t), 0) / 60) * 10,
+          (done.filter((t) => (t.category_key ?? t.category) === (g.category_key ?? g.category)).reduce((s, t) => s + taskMinutes(t), 0) / 60) * 10,
         ) / 10;
     }
     const target = Number(g.target_value);
     return {
       category: g.category,
+      categoryKey: g.category_key ?? g.category,
       unit,
       target,
       actual,

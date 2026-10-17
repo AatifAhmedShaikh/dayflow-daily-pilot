@@ -1,0 +1,34 @@
+CREATE TABLE public.custom_categories (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL, name text NOT NULL, colour text NOT NULL DEFAULT 'olive', icon text, UNIQUE(user_id,name));
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.custom_categories TO authenticated;
+GRANT ALL ON public.custom_categories TO service_role;
+ALTER TABLE public.custom_categories ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_categories ON public.custom_categories FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+ALTER TABLE public.tasks ADD COLUMN category_key text;
+ALTER TABLE public.goals ADD COLUMN category_key text;
+ALTER TABLE public.ai_suggestions ADD COLUMN category_key text;
+UPDATE public.tasks SET category_key = category::text;
+UPDATE public.goals SET category_key = category::text;
+UPDATE public.ai_suggestions SET category_key = category::text;
+ALTER TABLE public.goals ADD COLUMN archived boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX goals_category_key_week ON public.goals(user_id, category_key, week_start);
+ALTER TYPE public.task_status ADD VALUE IF NOT EXISTS 'in_progress';
+ALTER TYPE public.task_status ADD VALUE IF NOT EXISTS 'paused';
+ALTER TABLE public.tasks ADD COLUMN started_at timestamptz, ADD COLUMN resumed_at timestamptz, ADD COLUMN elapsed_seconds integer NOT NULL DEFAULT 0, ADD COLUMN completed_at timestamptz;
+ALTER TABLE public.focus_sessions ADD COLUMN category_key text;
+CREATE UNIQUE INDEX focus_live_task_once ON public.focus_sessions(task_id) WHERE category_key IS NOT NULL;
+CREATE OR REPLACE FUNCTION public.validate_category_key() RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$ BEGIN
+IF NEW.category_key IS NULL THEN NEW.category_key := NEW.category::text; END IF;
+IF NEW.category_key LIKE 'custom:%' AND NOT EXISTS (SELECT 1 FROM public.custom_categories WHERE 'custom:' || id::text = NEW.category_key AND user_id = NEW.user_id) THEN RAISE EXCEPTION 'Category not available'; END IF;
+RETURN NEW; END $$;
+CREATE TRIGGER tasks_category_key BEFORE INSERT OR UPDATE ON public.tasks FOR EACH ROW EXECUTE FUNCTION public.validate_category_key();
+CREATE TRIGGER goals_category_key BEFORE INSERT OR UPDATE ON public.goals FOR EACH ROW EXECUTE FUNCTION public.validate_category_key();
+CREATE TRIGGER suggestions_category_key BEFORE INSERT OR UPDATE ON public.ai_suggestions FOR EACH ROW EXECUTE FUNCTION public.validate_category_key();
+CREATE OR REPLACE FUNCTION public.finish_live_task(task_uuid uuid) RETURNS public.tasks LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$ DECLARE t public.tasks; seconds integer; BEGIN
+SELECT * INTO t FROM public.tasks WHERE id=task_uuid AND user_id=auth.uid() FOR UPDATE;
+IF t.id IS NULL THEN RAISE EXCEPTION 'Task unavailable'; END IF;
+IF t.started_at IS NULL OR t.completed_at IS NOT NULL THEN RETURN t; END IF;
+seconds := t.elapsed_seconds + CASE WHEN t.resumed_at IS NULL THEN 0 ELSE greatest(0,extract(epoch FROM now()-t.resumed_at)::integer) END;
+UPDATE public.tasks SET status='done', end_time=localtime, completed_at=now(), resumed_at=NULL, elapsed_seconds=seconds WHERE id=t.id RETURNING * INTO t;
+INSERT INTO public.focus_sessions(user_id,task_id,label,started_at,ended_at,duration_seconds,category_key) VALUES (auth.uid(),t.id,t.title,t.started_at,now(),seconds,t.category_key) ON CONFLICT DO NOTHING;
+RETURN t; END $$;
+GRANT EXECUTE ON FUNCTION public.finish_live_task(uuid) TO authenticated;

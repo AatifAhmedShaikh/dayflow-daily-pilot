@@ -10,13 +10,14 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.17"
   }
   public: {
     Tables: {
       ai_suggestions: {
         Row: {
           category: Database["public"]["Enums"]["activity_category"]
+          category_key: string | null
           created_at: string
           date: string
           description: string | null
@@ -31,6 +32,7 @@ export type Database = {
         }
         Insert: {
           category?: Database["public"]["Enums"]["activity_category"]
+          category_key?: string | null
           created_at?: string
           date: string
           description?: string | null
@@ -45,6 +47,7 @@ export type Database = {
         }
         Update: {
           category?: Database["public"]["Enums"]["activity_category"]
+          category_key?: string | null
           created_at?: string
           date?: string
           description?: string | null
@@ -55,6 +58,30 @@ export type Database = {
           start_time?: string | null
           status?: Database["public"]["Enums"]["suggestion_status"]
           title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      custom_categories: {
+        Row: {
+          colour: string
+          icon: string | null
+          id: string
+          name: string
+          user_id: string
+        }
+        Insert: {
+          colour?: string
+          icon?: string | null
+          id?: string
+          name: string
+          user_id: string
+        }
+        Update: {
+          colour?: string
+          icon?: string | null
+          id?: string
+          name?: string
           user_id?: string
         }
         Relationships: []
@@ -91,6 +118,7 @@ export type Database = {
       }
       focus_sessions: {
         Row: {
+          category_key: string | null
           created_at: string
           duration_seconds: number
           ended_at: string | null
@@ -101,6 +129,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          category_key?: string | null
           created_at?: string
           duration_seconds?: number
           ended_at?: string | null
@@ -111,6 +140,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          category_key?: string | null
           created_at?: string
           duration_seconds?: number
           ended_at?: string | null
@@ -132,7 +162,9 @@ export type Database = {
       }
       goals: {
         Row: {
+          archived: boolean
           category: Database["public"]["Enums"]["activity_category"]
+          category_key: string | null
           created_at: string
           id: string
           target_unit: string
@@ -141,7 +173,9 @@ export type Database = {
           week_start: string
         }
         Insert: {
+          archived?: boolean
           category: Database["public"]["Enums"]["activity_category"]
+          category_key?: string | null
           created_at?: string
           id?: string
           target_unit?: string
@@ -150,7 +184,9 @@ export type Database = {
           week_start: string
         }
         Update: {
+          archived?: boolean
           category?: Database["public"]["Enums"]["activity_category"]
+          category_key?: string | null
           created_at?: string
           id?: string
           target_unit?: string
@@ -286,14 +322,19 @@ export type Database = {
       tasks: {
         Row: {
           category: Database["public"]["Enums"]["activity_category"]
+          category_key: string | null
+          completed_at: string | null
           created_at: string
           date: string
           description: string | null
+          elapsed_seconds: number
           end_time: string | null
           id: string
           priority: number
+          resumed_at: string | null
           source: Database["public"]["Enums"]["task_source"]
           start_time: string | null
+          started_at: string | null
           status: Database["public"]["Enums"]["task_status"]
           title: string
           updated_at: string
@@ -301,14 +342,19 @@ export type Database = {
         }
         Insert: {
           category?: Database["public"]["Enums"]["activity_category"]
+          category_key?: string | null
+          completed_at?: string | null
           created_at?: string
           date: string
           description?: string | null
+          elapsed_seconds?: number
           end_time?: string | null
           id?: string
           priority?: number
+          resumed_at?: string | null
           source?: Database["public"]["Enums"]["task_source"]
           start_time?: string | null
+          started_at?: string | null
           status?: Database["public"]["Enums"]["task_status"]
           title: string
           updated_at?: string
@@ -316,14 +362,19 @@ export type Database = {
         }
         Update: {
           category?: Database["public"]["Enums"]["activity_category"]
+          category_key?: string | null
+          completed_at?: string | null
           created_at?: string
           date?: string
           description?: string | null
+          elapsed_seconds?: number
           end_time?: string | null
           id?: string
           priority?: number
+          resumed_at?: string | null
           source?: Database["public"]["Enums"]["task_source"]
           start_time?: string | null
+          started_at?: string | null
           status?: Database["public"]["Enums"]["task_status"]
           title?: string
           updated_at?: string
@@ -417,7 +468,39 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      delete_custom_category: {
+        Args: { category_uuid: string }
+        Returns: undefined
+      }
+      finish_live_task: {
+        Args: { task_uuid: string }
+        Returns: {
+          category: Database["public"]["Enums"]["activity_category"]
+          category_key: string | null
+          completed_at: string | null
+          created_at: string
+          date: string
+          description: string | null
+          elapsed_seconds: number
+          end_time: string | null
+          id: string
+          priority: number
+          resumed_at: string | null
+          source: Database["public"]["Enums"]["task_source"]
+          start_time: string | null
+          started_at: string | null
+          status: Database["public"]["Enums"]["task_status"]
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "tasks"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       activity_category:
@@ -439,7 +522,7 @@ export type Database = {
       notification_status: "scheduled" | "sent" | "cancelled"
       suggestion_status: "pending" | "accepted" | "snoozed" | "dismissed"
       task_source: "manual" | "suggestion" | "exam_plan"
-      task_status: "planned" | "done" | "skipped"
+      task_status: "planned" | "done" | "skipped" | "in_progress" | "paused"
       user_role: "student" | "professional"
     }
     CompositeTypes: {
@@ -588,7 +671,7 @@ export const Constants = {
       notification_status: ["scheduled", "sent", "cancelled"],
       suggestion_status: ["pending", "accepted", "snoozed", "dismissed"],
       task_source: ["manual", "suggestion", "exam_plan"],
-      task_status: ["planned", "done", "skipped"],
+      task_status: ["planned", "done", "skipped", "in_progress", "paused"],
       user_role: ["student", "professional"],
     },
   },
