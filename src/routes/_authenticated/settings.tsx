@@ -25,8 +25,8 @@ import {
   enableNotifications,
   notificationBlocker,
   notificationPermission,
-  notify,
   pushActive,
+  showSystemNotification,
   subscribePush,
   type NotifyPermission,
 } from "@/lib/notify";
@@ -500,22 +500,36 @@ function NotificationSetup() {
   }
 
   async function test() {
-    if (pushActive()) {
-      const { error } = await supabase.from("notifications").insert({
-        user_id: await currentUserId(),
-        type: "test",
-        title: "Reminders are working",
-        message: "This is how DayFlow will nudge you.",
-        scheduled_for: new Date().toISOString(),
-      });
-      if (error) toast.error(error.message);
-      else toast("On its way. It should arrive within a minute, even if you close DayFlow.");
+    // a real system notification right away, so you can see they work on this device
+    const shown = await showSystemNotification(
+      "Reminders are working",
+      "This is how DayFlow will nudge you.",
+      "test",
+    );
+    if (!shown) {
+      toast.error(
+        "This device didn't show it. Check notifications are allowed for your browser in your computer's or phone's settings.",
+      );
       return;
     }
-    toast("Sending in 5 seconds. Switch to another app to see it as a notification.");
-    setTimeout(
-      () => void notify("Reminders are working", "This is how DayFlow will nudge you.", "test"),
-      5000,
+    if (!pushActive()) {
+      toast(
+        "Sent. If nothing popped up, check your computer's or phone's notification settings (and Do Not Disturb) for your browser.",
+      );
+      return;
+    }
+    // and one through the server, which is what reaches you when DayFlow is closed
+    const { error } = await supabase.from("notifications").insert({
+      user_id: await currentUserId(),
+      type: "test",
+      title: "Delivered from the server",
+      message: "Reminders will reach you like this even when DayFlow is closed.",
+      scheduled_for: new Date().toISOString(),
+    });
+    toast(
+      error
+        ? error.message
+        : "Sent. A second one from the server should arrive within a minute — try closing DayFlow.",
     );
   }
 
