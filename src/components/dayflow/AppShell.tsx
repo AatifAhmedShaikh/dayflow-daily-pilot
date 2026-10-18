@@ -3,6 +3,7 @@ import { CategoryLabel } from "./Categories";
 import { QuickAddButton } from "./TaskDialog";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
+  AlarmClock,
   CalendarClock,
   CalendarDays,
   CalendarRange,
@@ -14,10 +15,10 @@ import {
   NotebookPen,
   Scale,
   Settings,
-  Timer,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { ModeSwitcher } from "./ModePanel";
+import { AlarmWatcher } from "./Clock";
 import { signOut } from "@/hooks/useAuth";
 import { computeBalance } from "@/lib/balance";
 import { useFocusState } from "@/lib/focus-timer";
@@ -30,7 +31,7 @@ const NAV = [
   { to: "/today", label: "Today", short: "Today", icon: CalendarClock },
   { to: "/week", label: "Week", short: "Week", icon: CalendarRange },
   { to: "/month", label: "Month & exams", short: "Month", icon: CalendarDays },
-  { to: "/focus", label: "Focus timer", short: "Focus", icon: Timer },
+  { to: "/focus", label: "Focus & alarms", short: "Clock", icon: AlarmClock },
   { to: "/deadlines", label: "Deadlines", short: "Deadlines", icon: Hourglass },
   { to: "/checklists", label: "Checklists", short: "Checklists", icon: ListChecks },
   { to: "/academics", label: "Academics", short: "Academics", icon: GraduationCap },
@@ -215,6 +216,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <main className="px-5 pb-28 pt-5 sm:px-7 sm:pt-7 min-[900px]:p-10 min-[900px]:pb-14">
         <RunningTaskCard />
+        <AlarmWatcher />
         {children}
       </main>
 

@@ -30,6 +30,8 @@ import { callName, cheer, countPhrase, daySummary, greetingLine, streakDays } fr
 import { b64url, encryptPayload, generateVapidKeys, vapidHeader } from "@/lib/webpush.server";
 import { addDays, parseClock, toMinutes, weekdayOf } from "@/lib/time";
 import { deadlineUrgency } from "@/lib/academics";
+import { nextRing, oneOffDate, readAlarms, repeatLabel, ringTimes, type Alarm } from "@/lib/alarms";
+import { fmtStopwatch, totalMs } from "@/lib/stopwatch";
 import {
   HOLIDAY_COUNTRIES,
   detectCountry,
@@ -838,6 +840,57 @@ assert.deepEqual(holidayBriefing.attention.slice(0, 2), [
   "It's Dhanteras today.",
   "Diwali/Deepavali is on Sunday, a public holiday.",
 ]);
+
+/* alarms: repeats, one-off, snooze */
+const alarm = (over: Partial<Alarm>): Alarm => ({
+  id: "a",
+  time: "07:00",
+  label: "",
+  days: [],
+  enabled: true,
+  date: null,
+  snoozeUntil: null,
+  ...over,
+});
+const sundayMorning = new Date(2026, 9, 18, 6, 30).getTime(); // a Sunday
+const weekdays = alarm({ days: [1, 2, 3, 4, 5] });
+assert.deepEqual(
+  ringTimes(weekdays, sundayMorning, 7).map((t) => new Date(t).getDay()),
+  [1, 2, 3, 4, 5],
+);
+assert.equal(new Date(ringTimes(weekdays, sundayMorning)[0]!).getHours(), 7);
+assert.equal(oneOffDate("07:00", new Date(sundayMorning)), "2026-10-18");
+assert.equal(oneOffDate("06:00", new Date(sundayMorning)), "2026-10-19");
+const once = alarm({ date: "2026-10-18" });
+assert.deepEqual(ringTimes(once, sundayMorning), [new Date(2026, 9, 18, 7, 0).getTime()]);
+assert.deepEqual(
+  ringTimes(once, new Date(2026, 9, 18, 7, 1).getTime()),
+  [],
+  "a passed one-off is done",
+);
+assert.deepEqual(ringTimes({ ...once, enabled: false }, sundayMorning), []);
+const snoozed = alarm({ days: [0], snoozeUntil: new Date(2026, 9, 18, 6, 40).toISOString() });
+assert.equal(ringTimes(snoozed, sundayMorning)[0], new Date(2026, 9, 18, 6, 40).getTime());
+assert.equal(
+  nextRing([weekdays, once], sundayMorning)?.alarm,
+  once,
+  "the one-off this morning comes before Monday",
+);
+assert.equal(repeatLabel([1, 2, 3, 4, 5]), "Weekdays");
+assert.equal(repeatLabel([6, 0]), "Weekends");
+assert.equal(repeatLabel([0, 1, 2, 3, 4, 5, 6]), "Every day");
+assert.equal(repeatLabel([5, 1, 3]), "Mon, Wed, Fri");
+assert.equal(repeatLabel([]), "Once");
+assert.deepEqual(
+  readAlarms([{ id: "x", time: "7am" }, null, { id: "y", time: "06:15" }]).map((a) => a.id),
+  ["y"],
+);
+
+/* stopwatch */
+assert.equal(fmtStopwatch(62_345), "01:02.34");
+assert.equal(fmtStopwatch(3_723_450), "1:02:03.45");
+assert.equal(totalMs({ startedAt: 1_000, elapsed: 500, laps: [] }, 3_000), 2_500);
+assert.equal(totalMs({ startedAt: null, elapsed: 500, laps: [] }, 9_000), 500);
 
 /* push messages decrypt on the receiving phone (RFC 8291) */
 const phone = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [

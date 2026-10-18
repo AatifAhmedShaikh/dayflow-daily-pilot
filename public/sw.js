@@ -9,13 +9,18 @@ self.addEventListener("push", (event) => {
   } catch {
     data = { body: event.data && event.data.text() };
   }
+  // alarms stay on screen and buzz until dismissed
+  const alarm = (data.tag || "").startsWith("alarm:");
   event.waitUntil(
     self.registration.showNotification(data.title || "DayFlow", {
       body: data.body || undefined,
       tag: data.tag || undefined,
       icon: "/icon-192.png",
       badge: "/badge-96.png",
-      data: { url: data.url || "/today" },
+      requireInteraction: alarm,
+      renotify: alarm && !!data.tag,
+      vibrate: alarm ? [600, 300, 600, 300, 600, 300, 600] : undefined,
+      data: { url: alarm ? "/focus?tab=alarms" : data.url || "/today" },
     }),
   );
 });

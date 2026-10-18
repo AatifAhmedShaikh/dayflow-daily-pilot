@@ -9,6 +9,8 @@ import {
   useTasks,
 } from "@/lib/api";
 import { readFocus, useFocusState, writeFocus } from "@/lib/focus-timer";
+import { ringTimes } from "@/lib/alarms";
+import { readUi } from "@/lib/modes";
 import { planReminders, readReminderSettings } from "@/lib/notifications";
 import { notificationPermission, notify, subscribePush } from "@/lib/notify";
 import { callName } from "@/lib/personal";
@@ -52,22 +54,33 @@ export function useReminders() {
   const reminders = useMemo(
     () =>
       ready
-        ? Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap((date) =>
-            planReminders({
-              date,
-              blocks: blocksForDate(blocks.data ?? [], date),
-              // today's list refreshes every minute; later days come from the week query
-              tasks:
-                date === today
-                  ? (tasks.data ?? [])
-                  : (week.data ?? []).filter((t) => t.date === date),
-              deadlines: deadlines.data ?? [],
-              prefs: prefs.data,
-              sleepTime: fmtTime(profile.data?.sleep_time) || "23:00",
-              wakeTime: fmtTime(profile.data?.wake_time) || "07:00",
-              name: callName(profile.data),
-            }),
-          )
+        ? [
+            // alarms go through the server too, so they reach a closed app as notifications
+            ...readUi(prefs.data?.ui_preferences).alarms.flatMap((a) =>
+              ringTimes(a, Date.now(), 7).map((at) => ({
+                type: "alarm",
+                title: a.label || "Alarm",
+                message: `${a.time} alarm`,
+                scheduled_for: new Date(at).toISOString(),
+              })),
+            ),
+            ...Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap((date) =>
+              planReminders({
+                date,
+                blocks: blocksForDate(blocks.data ?? [], date),
+                // today's list refreshes every minute; later days come from the week query
+                tasks:
+                  date === today
+                    ? (tasks.data ?? [])
+                    : (week.data ?? []).filter((t) => t.date === date),
+                deadlines: deadlines.data ?? [],
+                prefs: prefs.data,
+                sleepTime: fmtTime(profile.data?.sleep_time) || "23:00",
+                wakeTime: fmtTime(profile.data?.wake_time) || "07:00",
+                name: callName(profile.data),
+              }),
+            ),
+          ]
         : [],
     [ready, today, blocks.data, tasks.data, week.data, deadlines.data, prefs.data, profile.data],
   );
@@ -88,7 +101,9 @@ export function useReminders() {
   }, []);
 
   useEffect(() => {
+    // alarms ring through AlarmWatcher while the app is open
     const timers = reminders.map((r) => {
+      if (r.type === "alarm") return null;
       const delay = Date.parse(r.scheduled_for) - Date.now();
       if (delay < 0 || delay > 86_400_000) return null;
       return setTimeout(() => void notify(r.title, r.message, reminderTag(r)), delay);
