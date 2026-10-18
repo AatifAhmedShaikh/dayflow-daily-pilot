@@ -238,9 +238,7 @@ function Frame({ children }: { children: React.ReactNode }) {
     <main className="min-h-screen bg-paper px-5 py-12 sm:grid sm:place-items-center">
       <div className="mx-auto w-full max-w-[26rem]">
         <div className="mb-10 flex items-center gap-2.5">
-          <div className="grid size-9 place-items-center rounded-full bg-olive font-bold leading-none text-cream">
-            D
-          </div>
+          <img src="/logo.png" alt="" width={40} height={40} className="size-10 shrink-0" />
           <div className="leading-tight">
             <p className="text-[20px] font-extrabold tracking-tight">DayFlow</p>
             <p className="text-[11px] text-inksoft">your day, planned</p>

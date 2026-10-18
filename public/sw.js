@@ -14,7 +14,7 @@ self.addEventListener("push", (event) => {
       body: data.body || undefined,
       tag: data.tag || undefined,
       icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      badge: "/badge-96.png",
       data: { url: data.url || "/today" },
     }),
   );
