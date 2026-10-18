@@ -1,4 +1,5 @@
 import type { Json } from "@/integrations/supabase/types";
+import { readAlarms, type Alarm } from "@/lib/alarms";
 import type { HeatmapActivity } from "@/lib/analytics";
 
 export type Mode = "general" | "study" | "builder" | "training" | "planning";
@@ -49,6 +50,7 @@ export type UiPrefs = {
   calendar: { url: string; name: string | null; enabled: boolean } | null;
   /** whose public holidays and festivals to show; null = detect from the device, "off" = none */
   holidays: { country: string; festivals: boolean } | null;
+  alarms: Alarm[];
   /** a line they set for the day, shown under the greeting */
   intention: { date: string; text: string } | null;
 };
@@ -66,6 +68,7 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     calendar: typeof r.calendar?.url === "string" ? r.calendar : null,
     intention: typeof r.intention?.text === "string" ? r.intention : null,
     holidays: typeof r.holidays?.country === "string" ? r.holidays : null,
+    alarms: readAlarms(r.alarms),
   };
 }
 
