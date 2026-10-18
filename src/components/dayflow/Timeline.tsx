@@ -1,4 +1,5 @@
 import { Check, Ellipsis, Play } from "lucide-react";
+import { AlertBell } from "./AlertBell";
 import { CategoryLabel } from "./Categories";
 import { useCategories } from "@/lib/categories";
 import { DFButton } from "@/components/dayflow/Button";
@@ -181,19 +182,25 @@ export function Timeline({
                         )}
                       </p>
                     </div>
-                    {badge(e) && (
-                      <span
-                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                          e.kind === "fixed"
-                            ? "bg-ink/10 text-ink"
-                            : e.status === "done"
-                              ? "text-inksoft"
-                              : "bg-olive/12 text-olive"
-                        }`}
-                      >
-                        {badge(e)}
-                      </span>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1">
+                      {badge(e) && (
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                            e.kind === "fixed"
+                              ? "bg-ink/10 text-ink"
+                              : e.status === "done"
+                                ? "text-inksoft"
+                                : "bg-olive/12 text-olive"
+                          }`}
+                        >
+                          {badge(e)}
+                        </span>
+                      )}
+                      {e.kind === "fixed" && e.block && <AlertBell block={e.block} />}
+                      {e.kind === "task" && e.task?.start_time && e.status === "planned" && (
+                        <AlertBell task={e.task} />
+                      )}
+                    </div>
                   </div>
 
                   {e.status === "skipped" && e.task && onRestoreTask && (

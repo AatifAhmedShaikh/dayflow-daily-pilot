@@ -4,7 +4,13 @@ import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
-import { DEADLINE_TYPES, useDeadlineMutations, useDeadlines, type Deadline } from "@/lib/api";
+import {
+  DEADLINE_TYPES,
+  typeLabel,
+  useDeadlineMutations,
+  useDeadlines,
+  type Deadline,
+} from "@/lib/api";
 import { deadlineUrgency } from "@/lib/academics";
 import { daysUntil, fmtTime, isoDate, longDate, parseISODate } from "@/lib/time";
 
@@ -141,11 +147,11 @@ function DeadlinesPage() {
               aria-label="Type"
               value={type}
               onChange={(e) => setType(e.target.value as Deadline["type"])}
-              className={`${input} capitalize`}
+              className={input}
             >
               {DEADLINE_TYPES.map((t) => (
                 <option key={t} value={t}>
-                  {t}
+                  {typeLabel(t)}
                 </option>
               ))}
             </select>
@@ -179,11 +185,11 @@ function DeadlinesPage() {
                 role="radio"
                 aria-checked={filter === k}
                 onClick={() => setFilter(k)}
-                className={`h-8 rounded-full px-3 text-[13px] font-semibold capitalize ${
+                className={`h-8 rounded-full px-3 text-[13px] font-semibold ${
                   filter === k ? "bg-ink text-cream" : "border border-line text-inksoft"
                 }`}
               >
-                {k === "all" ? "Everything" : k}
+                {k === "all" ? "Everything" : typeLabel(k)}
               </button>
             ))}
           </div>
@@ -206,8 +212,8 @@ function DeadlinesPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-[16px] font-extrabold">{d.title}</p>
-                      <p className="text-[12px] capitalize text-inksoft">
-                        {d.type} · {longDate(d.date)}
+                      <p className="text-[12px] text-inksoft">
+                        {typeLabel(d.type)} · {longDate(d.date)}
                         {d.due_time ? ` · ${fmtTime(d.due_time)}` : ""}
                       </p>
                     </div>

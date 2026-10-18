@@ -24,6 +24,7 @@ import {
   useUpdatePrefs,
   useUpdateProfile,
   useUpdateUi,
+  useUpdateWellness,
 } from "@/lib/api";
 import { MODES, THEMES, type ThemeName, type UiPrefs } from "@/lib/modes";
 import { ManageCategories } from "@/components/dayflow/Categories";
@@ -42,7 +43,11 @@ import { googleIcalUrl } from "@/lib/calendar";
 import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readGoogleCalendar } from "@/lib/calendar.functions";
 import { callName } from "@/lib/personal";
-import { addDays, fmtTime, isoDate, longDate } from "@/lib/time";
+import { addDays, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
+import { readWellness, wellnessPrefs, WELLNESS_DEFAULTS } from "@/lib/wellness";
+import { Stepper } from "@/components/dayflow/Stepper";
+import { Plus, X } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -138,12 +143,6 @@ function SettingsPage() {
     rest: true,
     max_per_day: 4,
     ...((prefs.data?.suggestion_preferences ?? {}) as Partial<SuggestionPrefs>),
-  };
-  const wellness = {
-    water_target_ml: 2000,
-    exercise_target_week: 4,
-    mood_checkin: true,
-    ...((prefs.data?.wellness_preferences ?? {}) as Record<string, unknown>),
   };
 
   function saveBasics() {
@@ -316,6 +315,7 @@ function SettingsPage() {
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">Reminders</h2>
           <NotificationSetup />
+          <SampleNotifications />
           <p className="mt-3 text-[14px] text-inksoft">
             Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
             minutes before bed. Those two are always on.
@@ -438,46 +438,7 @@ function SettingsPage() {
           </label>
         </section>
 
-        <section className="rounded-2xl border border-line bg-cream p-5">
-          <h2 className="text-[18px] font-extrabold">Wellness targets</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className={label}>Water each day (ml)</span>
-              <input
-                type="number"
-                min={500}
-                step={250}
-                key={`water-${prefs.data?.id}`}
-                defaultValue={Number(wellness["water_target_ml"])}
-                onBlur={(e) =>
-                  updatePrefs.mutate({
-                    wellness_preferences: { ...wellness, water_target_ml: Number(e.target.value) },
-                  })
-                }
-                className={input}
-              />
-            </label>
-            <label className="block">
-              <span className={label}>Exercise each week</span>
-              <input
-                type="number"
-                min={0}
-                max={14}
-                key={`exercise-${prefs.data?.id}`}
-                defaultValue={Number(wellness["exercise_target_week"])}
-                onBlur={(e) =>
-                  updatePrefs.mutate({
-                    wellness_preferences: {
-                      ...wellness,
-                      exercise_target_week: Number(e.target.value),
-                    },
-                  })
-                }
-                className={input}
-              />
-            </label>
-          </div>
-        </section>
+        <WellnessTargets />
 
         <ManageCategories />
 
@@ -512,6 +473,275 @@ function SettingsPage() {
 const label = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
 const input =
   "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] outline-none focus:border-ink";
+
+/** Shows what each kind of DayFlow notification looks like, on this device or from the server. */
+/** Water, exercise and sleep start on sensible defaults; change them or add your own. */
+function WellnessTargets() {
+  const prefs = usePrefs();
+  const wellness = useUpdateWellness();
+  const targets = readWellness(prefs.data?.wellness_preferences);
+  const custom = wellnessPrefs(prefs.data?.wellness_preferences).targets ?? [];
+  const [adding, setAdding] = useState(false);
+  const builtIn: Record<
+    string,
+    { field: keyof typeof WELLNESS_DEFAULTS; min: number; max: number }
+  > = {
+    water: { field: "water_target_ml", min: 250, max: 9000 },
+    exercise: { field: "exercise_target_week", min: 1, max: 14 },
+    sleep: { field: "sleep_target_hours", min: 4, max: 12 },
+  };
+  const changed = targets.some(
+    (t) => !t.custom && t.target !== WELLNESS_DEFAULTS[builtIn[t.key]!.field],
+  );
+
+  return (
+    <section id="wellness" className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[18px] font-extrabold">Wellness targets</h2>
+      <p className="mt-1 text-[14px] text-inksoft">
+        Leave these as they are to keep the defaults, or set your own. Anything you add shows up in
+        Today's quick log.
+      </p>
+      <ul className="mt-3 divide-y divide-line">
+        {targets.map((t) => {
+          const limits = builtIn[t.key];
+          return (
+            <li key={t.key} className="flex items-center gap-2 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-semibold">{t.name}</p>
+                <p className="text-[12px] text-inksoft">
+                  {t.unit} {t.key === "sleep" ? "a night" : t.per === "week" ? "a week" : "a day"}
+                  {limits && t.target === WELLNESS_DEFAULTS[limits.field] && " · default"}
+                </p>
+              </div>
+              <Stepper
+                label={`${t.name} target`}
+                hideLabel
+                value={t.target}
+                step={t.step}
+                min={limits?.min ?? t.step}
+                max={limits?.max ?? 99999}
+                onChange={(value) =>
+                  limits
+                    ? wellness.save({ [limits.field]: value })
+                    : wellness.save({
+                        targets: custom.map((c) =>
+                          `target:${c.id}` === t.key ? { ...c, target: value } : c,
+                        ),
+                      })
+                }
+              />
+              {t.custom ? (
+                <button
+                  aria-label={`Remove ${t.name}`}
+                  className="grid size-8 shrink-0 place-items-center rounded-full text-inksoft hover:bg-ink/5"
+                  onClick={() => {
+                    wellness.save({ targets: custom.filter((c) => `target:${c.id}` !== t.key) });
+                    toast(`${t.name} removed.`);
+                  }}
+                >
+                  <X size={16} aria-hidden />
+                </button>
+              ) : (
+                <span className="size-8 shrink-0" aria-hidden />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      {adding ? (
+        <form
+          className="mt-2 space-y-3 rounded-xl border border-line bg-paper p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            const name = String(form.get("name")).trim();
+            const target = Number(form.get("target"));
+            if (!name || !(target > 0)) {
+              toast.error("Give it a name and an amount.");
+              return;
+            }
+            wellness.save({
+              targets: [
+                ...custom,
+                {
+                  id: crypto.randomUUID().replace(/-/g, "").slice(0, 10),
+                  name,
+                  unit: String(form.get("unit")).trim() || "times",
+                  target,
+                  per: form.get("per") === "week" ? "week" : "day",
+                },
+              ],
+            });
+            setAdding(false);
+            toast.success(`${name} added. Log it from Today.`);
+          }}
+        >
+          <label className="block">
+            <span className={label}>What do you want to keep up?</span>
+            <input name="name" required maxLength={40} placeholder="Reading" className={input} />
+          </label>
+          <div className="grid grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)] gap-2">
+            <label className="block">
+              <span className={label}>Amount</span>
+              <input
+                name="target"
+                type="number"
+                inputMode="decimal"
+                min={0.5}
+                step="any"
+                required
+                defaultValue={20}
+                className={input}
+              />
+            </label>
+            <label className="block">
+              <span className={label}>Unit</span>
+              <input name="unit" maxLength={16} placeholder="pages" className={input} />
+            </label>
+            <label className="block">
+              <span className={label}>Every</span>
+              <select name="per" defaultValue="day" className={input}>
+                <option value="day">Day</option>
+                <option value="week">Week</option>
+              </select>
+            </label>
+          </div>
+          <div className="flex gap-2">
+            <DFButton type="submit" size="sm">
+              Add target
+            </DFButton>
+            <DFButton size="sm" variant="quiet" onClick={() => setAdding(false)}>
+              Cancel
+            </DFButton>
+          </div>
+        </form>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {custom.length < 10 && (
+            <DFButton size="sm" variant="outline" onClick={() => setAdding(true)}>
+              <Plus size={15} aria-hidden /> Add your own target
+            </DFButton>
+          )}
+          {changed && (
+            <DFButton size="sm" variant="quiet" onClick={() => wellness.save(WELLNESS_DEFAULTS)}>
+              Back to defaults
+            </DFButton>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SampleNotifications() {
+  const profile = useProfile();
+  const blocks = useBlocks();
+  const name = callName(profile.data);
+  const who = name ? `, ${name}` : "";
+  const cls = blocks.data?.[0];
+  const samples = [
+    {
+      key: "morning",
+      label: "Good morning",
+      title: `Good morning${who}`,
+      body: `Hope we have a great day ahead.${cls ? ` First up ${cls.title} at ${fmtClock(fmtTime(cls.start_time))}.` : ""}`,
+    },
+    {
+      key: "class",
+      label: "Class starting",
+      title: cls?.title ?? "Computer Networks",
+      body: cls?.location ? `Starting now · ${cls.location}` : "Starting now",
+    },
+    {
+      key: "task",
+      label: "Task reminder",
+      title: "Revise chapter 4",
+      body: `Starts at ${fmtClock("18:00")}, in 10 min`,
+    },
+    {
+      key: "deadline",
+      label: "Deadline",
+      title: "Tomorrow: Databases final",
+      body: "Your exam is tomorrow.",
+    },
+    {
+      key: "wind",
+      label: "Wind down",
+      title: `Time to wind down${who}`,
+      body: "Screens off soon. Tomorrow starts easier.",
+    },
+    { key: "alarm", label: "Alarm", title: "Wake up", body: `${fmtClock("07:00")} alarm` },
+  ];
+
+  async function ready(): Promise<boolean> {
+    let permission = notificationPermission();
+    if (permission === "default" && !notificationBlocker())
+      permission = await enableNotifications();
+    if (permission === "granted") return true;
+    toast.error(
+      notificationBlocker() === "ios-install"
+        ? "Add DayFlow to your Home Screen first, then open it from there."
+        : "Notifications are off for DayFlow. Allow them in your phone or browser settings.",
+    );
+    return false;
+  }
+
+  return (
+    <div className="mt-4 rounded-xl border border-line bg-paper p-4">
+      <p className="text-[14px] font-semibold">Try sample notifications</p>
+      <p className="mt-0.5 text-[13px] text-inksoft">Tap one to see how it looks on this device.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {samples.map((n) => (
+          <DFButton
+            key={n.key}
+            size="sm"
+            variant="quiet"
+            onClick={async () => {
+              haptic();
+              if (!(await ready())) return;
+              if (!(await showSystemNotification(n.title, n.body, `sample:${n.key}`)))
+                toast.error("This device didn't show it. Check its notification settings.");
+            }}
+          >
+            {n.label}
+          </DFButton>
+        ))}
+      </div>
+      <DFButton
+        size="sm"
+        variant="outline"
+        className="mt-3"
+        onClick={async () => {
+          haptic();
+          if (!(await ready())) return;
+          if (!pushActive() && !(await subscribePush())) {
+            toast.error("This device isn't set up to receive notifications from the server yet.");
+            return;
+          }
+          // through the server, exactly like real reminders, so you can lock your phone first
+          const at = new Date(Date.now() + 60_000).toISOString();
+          const { error } = await supabase.from("notifications").insert(
+            samples.map((n) => ({
+              user_id: profile.data!.id,
+              type: "test",
+              title: n.title,
+              message: n.body,
+              scheduled_for: at,
+            })),
+          );
+          toast(
+            error
+              ? error.message
+              : "On their way. Lock your phone and they'll arrive in about a minute.",
+          );
+        }}
+      >
+        Send them all to my phone in a minute
+      </DFButton>
+    </div>
+  );
+}
 
 /** Deletes everything you've added, after you type RESET, and starts setup again. */
 function ResetAccount() {

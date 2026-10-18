@@ -303,7 +303,7 @@ export type Database = {
           created_at: string
           date: string
           id: string
-          type: Database["public"]["Enums"]["habit_type"]
+          type: string
           user_id: string
           value: number
         }
@@ -311,7 +311,7 @@ export type Database = {
           created_at?: string
           date: string
           id?: string
-          type: Database["public"]["Enums"]["habit_type"]
+          type: string
           user_id: string
           value: number
         }
@@ -319,7 +319,7 @@ export type Database = {
           created_at?: string
           date?: string
           id?: string
-          type?: Database["public"]["Enums"]["habit_type"]
+          type?: string
           user_id?: string
           value?: number
         }

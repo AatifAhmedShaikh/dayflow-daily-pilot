@@ -341,6 +341,10 @@ export function eventsOn(events: CalendarEvent[], date: string): DayEvent[] {
 
 export const isCalendarBlock = (b: Pick<Block, "id">) => b.id.startsWith("gcal:");
 
+/** What a notify-at-start bell is saved under: the block, or a Google event's whole series. */
+export const alertKey = (b: Pick<Block, "id">) =>
+  isCalendarBlock(b) ? `gcal:${b.id.slice(5, b.id.lastIndexOf(":"))}` : `block:${b.id}`;
+
 /** Timed events as fixed blocks, so the timeline, briefing and suggestions plan around them. */
 export function asBlocks(items: DayEvent[], date: string): Block[] {
   return items.flatMap((e) =>

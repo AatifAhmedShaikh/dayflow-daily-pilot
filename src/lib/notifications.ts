@@ -1,4 +1,5 @@
-import type { Block, Prefs, Task, Deadline } from "@/lib/api";
+import type { Block, Deadline, Prefs, Task } from "@/lib/api";
+import { typeLabel } from "@/lib/planner-rules";
 import { countPhrase } from "@/lib/personal";
 import { addDays, fmtTime, fromMinutes, parseISODate, toMinutes } from "@/lib/time";
 
@@ -66,13 +67,16 @@ export function planReminders(args: {
   /** for the good-morning summary */
   wakeTime?: string;
   name?: string;
+  /** fixed blocks you asked to be told about the moment they start ("block:<id>") */
+  alerts?: string[];
 }): PlannedReminder[] {
   const s = readReminderSettings(args.prefs);
   const out: PlannedReminder[] = [];
 
-  const push = (minute: number, r: Omit<PlannedReminder, "scheduled_for">) => {
+  // `asked` reminders were switched on for that one thing, so quiet hours don't apply
+  const push = (minute: number, r: Omit<PlannedReminder, "scheduled_for">, asked = false) => {
     if (minute < 0 || minute >= 24 * 60) return;
-    if (inQuietHours(minute, args.prefs)) return;
+    if (!asked && inQuietHours(minute, args.prefs)) return;
     out.push({ ...r, scheduled_for: localStamp(args.date, minute) });
   };
 
@@ -86,20 +90,38 @@ export function planReminders(args: {
     }
   }
 
+  for (const b of args.blocks)
+    if (args.alerts?.includes(`block:${b.id}`))
+      push(
+        toMinutes(b.start_time),
+        {
+          type: "starts",
+          title: b.title,
+          message: b.location ? `Starting now · ${b.location}` : "Starting now",
+        },
+        true,
+      );
+
   for (const t of args.tasks) {
-    if (s.tasks && t.start_time && t.status === "planned") {
+    // a bell on the task itself (notify at start) works even with task reminders off
+    const asked = t.remind_before === 0;
+    if ((s.tasks || asked) && t.start_time && t.status === "planned") {
       const lead = taskLead(t, s.lead_minutes);
       if (lead !== null) {
-        push(toMinutes(t.start_time) - lead, {
-          type:
-            t.source === "suggestion"
-              ? "accepted_suggestion"
-              : t.source === "exam_plan"
-                ? "revision"
-                : "task",
-          title: t.title,
-          message: lead ? `Starts at ${fmtTime(t.start_time)}, in ${lead} min` : "Starting now",
-        });
+        push(
+          toMinutes(t.start_time) - lead,
+          {
+            type:
+              t.source === "suggestion"
+                ? "accepted_suggestion"
+                : t.source === "exam_plan"
+                  ? "revision"
+                  : "task",
+            title: t.title,
+            message: lead ? `Starts at ${fmtTime(t.start_time)}, in ${lead} min` : "Starting now",
+          },
+          asked,
+        );
       }
     }
     // a running task with a set length gets a nudge when its time is up
@@ -115,7 +137,7 @@ export function planReminders(args: {
   if (s.deadlines) {
     for (const d of args.deadlines) {
       if (d.date === args.date)
-        push(9 * 60, { type: "deadline", title: d.title, message: `${d.type} today` });
+        push(9 * 60, { type: "deadline", title: d.title, message: `${typeLabel(d.type)} today` });
       if (d.date === addDays(args.date, 1))
         push(19 * 60, {
           type: "deadline",

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
 import { CategoryPicker } from "./Categories";
 import { categoryPayload } from "@/lib/categories";
-import { useTaskMutations, type Category, type Task } from "@/lib/api";
+import { usePrefs, useTaskMutations, type Category, type Task } from "@/lib/api";
+import { readReminderSettings } from "@/lib/notifications";
 import { fmtTime, fromMinutes, isoDate, longDate, nowMinutes } from "@/lib/time";
 
 export type TaskDraft = {
@@ -87,8 +88,13 @@ export function TaskDialog({
   onDelete?: (id: string) => void;
 }) {
   const [value, setValue] = useState<TaskDraft | null>(draft);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const lead = readReminderSettings(usePrefs().data).lead_minutes;
 
-  useEffect(() => setValue(draft), [draft]);
+  useEffect(() => {
+    setValue(draft);
+    setNotesOpen(false);
+  }, [draft]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -113,10 +119,23 @@ export function TaskDialog({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border-t-[3px] border-ink bg-cream p-5 sm:rounded-3xl sm:border-2 sm:p-6">
-        <h2 className="text-[22px] font-extrabold">{value.id ? "Edit" : "Add to your day"}</h2>
+      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t-[3px] border-ink bg-cream sm:rounded-3xl sm:border-2">
+        <div className="sticky top-0 z-10 bg-cream px-5 pb-2 pt-3 sm:px-6 sm:pt-5">
+          <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden />
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[20px] font-extrabold">{value.id ? "Edit" : "Add to your day"}</h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-ink/5 text-ink transition-colors hover:bg-ink/10"
+            >
+              <X size={18} aria-hidden />
+            </button>
+          </div>
+        </div>
         <form
-          className="mt-5 space-y-4"
+          className="space-y-5 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-6"
           onSubmit={(e) => {
             e.preventDefault();
             onSave(value);
@@ -139,41 +158,40 @@ export function TaskDialog({
             <CategoryPicker
               value={value.category_key ?? value.category}
               onChange={(key) => setValue({ ...value, ...categoryPayload(key) })}
+              className="h-11 rounded-xl px-3 text-[15px]"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="col-span-2 block">
-              <span className={labelClass}>Date</span>
-              <input
-                type="date"
-                required
-                value={value.date}
-                onChange={(e) => set("date", e.target.value)}
-                className={inputClass}
-              />
-            </label>
-            <label className="block">
-              <span className={labelClass}>Starts</span>
+          <fieldset className="space-y-2">
+            <legend className={labelClass}>When</legend>
+            <input
+              type="date"
+              required
+              aria-label="Date"
+              value={value.date}
+              onChange={(e) => set("date", e.target.value)}
+              className={inputClass}
+            />
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
               <input
                 type="time"
                 required
+                aria-label="Starts"
                 value={value.start_time}
                 onChange={(e) => set("start_time", e.target.value)}
                 className={inputClass}
               />
-            </label>
-            <label className="block">
-              <span className={labelClass}>Ends</span>
+              <span className="text-[13px] text-inksoft">to</span>
               <input
                 type="time"
                 required
+                aria-label="Ends"
                 value={value.end_time}
                 onChange={(e) => set("end_time", e.target.value)}
                 className={inputClass}
               />
-            </label>
-          </div>
+            </div>
+          </fieldset>
 
           <label className="block">
             <span className={labelClass}>Remind me</span>
@@ -186,21 +204,32 @@ export function TaskDialog({
             >
               {REMINDERS.map(([text, minutes]) => (
                 <option key={text} value={String(minutes)}>
-                  {text}
+                  {minutes === null ? `${text} (${leadText(lead)})` : text}
                 </option>
               ))}
             </select>
           </label>
 
-          <label className="block">
-            <span className={labelClass}>Notes (optional)</span>
-            <textarea
-              value={value.description}
-              onChange={(e) => set("description", e.target.value)}
-              rows={2}
-              className={`${inputClass} h-auto py-2`}
-            />
-          </label>
+          {notesOpen || value.description ? (
+            <label className="block">
+              <span className={labelClass}>Notes</span>
+              <textarea
+                autoFocus={notesOpen && !value.description}
+                value={value.description}
+                onChange={(e) => set("description", e.target.value)}
+                rows={2}
+                className={`${inputClass} h-auto py-2`}
+              />
+            </label>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setNotesOpen(true)}
+              className="text-[14px] font-semibold text-inksoft underline"
+            >
+              + Add a note
+            </button>
+          )}
 
           <div className="flex items-center gap-2 pt-1">
             <DFButton type="submit" className="flex-1">
@@ -225,6 +254,9 @@ export function TaskDialog({
     </div>
   );
 }
+
+const leadText = (m: number) =>
+  m === 0 ? "at start" : m === 60 ? "1 hour before" : `${m} min before`;
 
 const labelClass =
   "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";

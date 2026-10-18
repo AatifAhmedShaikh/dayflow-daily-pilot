@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Constants, type Database } from "@/integrations/supabase/types";
+import { Constants, type Database, type Json } from "@/integrations/supabase/types";
 import { effectiveGoals } from "@/lib/planner-rules";
 import { toast } from "sonner";
 import { addDays, isoDate, parseISODate, weekStart } from "@/lib/time";
-import { readUi, type UiPrefs } from "@/lib/modes";
+import { readUi } from "@/lib/modes";
+import { wellnessPrefs } from "@/lib/wellness";
 import type { CalendarEvent } from "@/lib/calendar";
 import { readGoogleCalendar } from "@/lib/calendar.functions";
 import { detectCountry, holidayCalendarUrl, toHolidays } from "@/lib/holidays";
@@ -28,6 +29,7 @@ export type FocusSession = Row<"focus_sessions">;
 export type Category = Database["public"]["Enums"]["activity_category"];
 export type BlockType = Database["public"]["Enums"]["block_type"];
 export const DEADLINE_TYPES = Constants.public.Enums.deadline_type;
+export { typeLabel } from "@/lib/planner-rules";
 
 export const CATEGORIES: Category[] = [
   "study",
@@ -367,19 +369,26 @@ export function useGoalMutations(week: string) {
         const categoryKey = row.category_key ?? row.category;
         const current = rows?.find((g) => (g.category_key ?? g.category) === categoryKey);
         if (current && current.week_start > week) continue;
-        const rest = (rows ?? []).filter((g) => (g.category_key ?? g.category) !== categoryKey);
-        if (!row.archived)
-          rest.push({
-            ...current,
-            ...row,
-            id: current?.id ?? "optimistic",
-            user_id: current?.user_id ?? "",
-            created_at: current?.created_at ?? "",
-            category_key: categoryKey,
-            archived: false,
-            week_start: week,
-          });
-        qc.setQueryData(key, rest);
+        const next: Goal = {
+          ...current,
+          ...row,
+          id: current?.id ?? "optimistic",
+          user_id: current?.user_id ?? "",
+          created_at: current?.created_at ?? "",
+          category_key: categoryKey,
+          archived: false,
+          week_start: week,
+        };
+        // edited in place, so the list keeps its order
+        const list = rows ?? [];
+        qc.setQueryData(
+          key,
+          row.archived
+            ? list.filter((g) => g !== current)
+            : current
+              ? list.map((g) => (g === current ? next : g))
+              : [...list, next],
+        );
       }
       return { previous };
     },
@@ -478,7 +487,8 @@ export function useLogHabit() {
       value,
     }: {
       date: string;
-      type: Database["public"]["Enums"]["habit_type"];
+      /** water, exercise, sleep, or target:<id> for one you added */
+      type: string;
       value: number;
     }) => {
       const uid = await currentUserId();
@@ -823,18 +833,23 @@ export function useUi() {
   return { ...prefs, ui: readUi(prefs.data?.ui_preferences) };
 }
 
-export function useUpdateUi() {
+/** Merges a patch into one of the JSON settings, applied straight away so changes feel instant. */
+function useMergePrefs<T extends object>(
+  column: "ui_preferences" | "wellness_preferences",
+  read: (raw: Json | undefined) => T,
+) {
   const qc = useQueryClient();
   const update = useUpdatePrefs();
   return {
     ...update,
-    // applied straight away so switching mode or theme feels instant
-    save: (patch: Partial<UiPrefs>) => {
+    save: (patch: Partial<T>) => {
+      // a refetch still in flight would bring back the old values and undo this change
+      void qc.cancelQueries({ queryKey: ["prefs"] });
       const previous = qc.getQueryData<Prefs>(["prefs"]);
-      const ui = { ...readUi(previous?.ui_preferences), ...patch };
-      if (previous) qc.setQueryData<Prefs>(["prefs"], { ...previous, ui_preferences: ui });
+      const merged = { ...read(previous?.[column]), ...patch } as unknown as Json;
+      if (previous) qc.setQueryData<Prefs>(["prefs"], { ...previous, [column]: merged });
       update.mutate(
-        { ui_preferences: ui },
+        { [column]: merged },
         {
           onError: (e) => {
             if (previous) qc.setQueryData(["prefs"], previous);
@@ -845,6 +860,9 @@ export function useUpdateUi() {
     },
   };
 }
+
+export const useUpdateUi = () => useMergePrefs("ui_preferences", readUi);
+export const useUpdateWellness = () => useMergePrefs("wellness_preferences", wellnessPrefs);
 
 /* ---------------- checklists and routines ---------------- */
 

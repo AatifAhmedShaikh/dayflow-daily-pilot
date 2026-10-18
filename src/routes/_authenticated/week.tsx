@@ -21,6 +21,7 @@ import {
   useTaskMutations,
   useTasks,
 } from "@/lib/api";
+import { AlertBell } from "@/components/dayflow/AlertBell";
 import { DayChips } from "@/components/dayflow/DayChips";
 import { holidaysOn } from "@/lib/holidays";
 import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
@@ -163,35 +164,41 @@ function WeekPage() {
                     b ? (
                       <li
                         key={b.id}
-                        className={`border-l-2 pl-2.5 ${isCalendarBlock(b) ? "border-sky" : "border-ink"}`}
+                        className={`flex items-center gap-2 border-l-2 pl-2.5 ${isCalendarBlock(b) ? "border-sky" : "border-ink"}`}
                       >
-                        <p className="text-[12px] font-semibold text-inksoft tnum">
-                          {fmtTime(b.start_time)} - {fmtTime(b.end_time)}
-                          {isCalendarBlock(b) ? " · Google" : ""}
-                        </p>
-                        <p className="text-[14px] font-semibold leading-snug">{b.title}</p>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[12px] font-semibold text-inksoft tnum">
+                            {fmtTime(b.start_time)} - {fmtTime(b.end_time)}
+                            {isCalendarBlock(b) ? " · Google" : ""}
+                          </p>
+                          <p className="text-[14px] font-semibold leading-snug">{b.title}</p>
+                        </div>
+                        <AlertBell block={b} />
                       </li>
                     ) : t ? (
                       <li
                         key={t.id}
                         data-colour={categories.find(t.category_key ?? t.category)?.colour}
-                        className={`category-chip rounded pl-2.5 ${t.status === "done" ? "border-line opacity-60" : "border-olive"}`}
+                        className={`category-chip flex items-center gap-2 rounded pl-2.5 ${t.status === "done" ? "border-line opacity-60" : "border-olive"}`}
                       >
-                        <p className="text-[12px] font-semibold text-inksoft tnum">
-                          {t.start_time
-                            ? `${fmtTime(t.start_time)} - ${fmtTime(t.end_time)}`
-                            : "Any time"}
-                          {t.status === "done" ? " · done" : ""}
-                        </p>
-                        <button
-                          onClick={() => setDraft(draftFromTask(t))}
-                          className="text-left text-[14px] font-semibold leading-snug underline decoration-transparent hover:decoration-inherit"
-                        >
-                          {t.title}
-                        </button>
-                        <div className="text-[12px] text-inksoft">
-                          <CategoryLabel categoryKey={t.category_key ?? t.category} />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[12px] font-semibold text-inksoft tnum">
+                            {t.start_time
+                              ? `${fmtTime(t.start_time)} - ${fmtTime(t.end_time)}`
+                              : "Any time"}
+                            {t.status === "done" ? " · done" : ""}
+                          </p>
+                          <button
+                            onClick={() => setDraft(draftFromTask(t))}
+                            className="text-left text-[14px] font-semibold leading-snug underline decoration-transparent hover:decoration-inherit"
+                          >
+                            {t.title}
+                          </button>
+                          <div className="text-[12px] text-inksoft">
+                            <CategoryLabel categoryKey={t.category_key ?? t.category} />
+                          </div>
                         </div>
+                        {t.start_time && t.status === "planned" && <AlertBell task={t} />}
                       </li>
                     ) : null,
                   )}

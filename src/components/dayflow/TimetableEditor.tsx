@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
 import { WEEKDAY_FULL } from "@/lib/time";
-import type { BlockType } from "@/lib/api";
+import { typeLabel, type BlockType } from "@/lib/api";
 import { readDocument } from "@/lib/file-reader";
 import { readTimetable } from "@/lib/ocr.functions";
 
@@ -108,7 +108,7 @@ export function TimetableEditor({
                       >
                         {TYPES.map((t) => (
                           <option key={t} value={t}>
-                            {t.replace("_", " ")}
+                            {typeLabel(t)}
                           </option>
                         ))}
                       </select>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useBlocks,
+  useCalendarEvents,
   useDeadlines,
   usePrefs,
   useProfile,
@@ -11,11 +12,17 @@ import {
 import { readFocus, useFocusState, writeFocus } from "@/lib/focus-timer";
 import { ringTimes } from "@/lib/alarms";
 import { readUi } from "@/lib/modes";
-import { dailyGreetings, planReminders, readReminderSettings } from "@/lib/notifications";
+import { alertKey, asBlocks, eventsOn } from "@/lib/calendar";
+import {
+  dailyGreetings,
+  localStamp,
+  planReminders,
+  readReminderSettings,
+} from "@/lib/notifications";
 import { notificationPermission, notify, subscribePush } from "@/lib/notify";
 import { callName } from "@/lib/personal";
 import { blocksForDate } from "@/lib/scheduler";
-import { addDays, fmtClock, fmtTime, isoDate } from "@/lib/time";
+import { addDays, fmtClock, fmtTime, isoDate, toMinutes } from "@/lib/time";
 
 /** Same reminder, same tag, on this device and in what the server pushes. */
 export const reminderTag = (r: { type: string; title: string; scheduled_for: string }) =>
@@ -41,6 +48,7 @@ export function useReminders() {
   const tasks = useTasks(today, today, { refetchInterval: 60_000 });
   const week = useTasks(today, addDays(today, 6));
   const deadlines = useDeadlines(today);
+  const calendar = useCalendarEvents(today, addDays(today, 8));
   const sync = useSyncNotifications();
   const saveFocus = useSaveFocusSession();
 
@@ -55,6 +63,17 @@ export function useReminders() {
     () =>
       ready
         ? [
+            // Google Calendar events you put a bell on, the moment they start
+            ...Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap((date) =>
+              asBlocks(eventsOn(calendar.events, date), date)
+                .filter((b) => readUi(prefs.data?.ui_preferences).alerts.includes(alertKey(b)))
+                .map((b) => ({
+                  type: "starts",
+                  title: b.title,
+                  message: b.location ? `Starting now · ${b.location}` : "Starting now",
+                  scheduled_for: localStamp(date, toMinutes(b.start_time)),
+                })),
+            ),
             // alarms go through the server too, so they reach a closed app as notifications
             ...readUi(prefs.data?.ui_preferences).alarms.flatMap((a) =>
               ringTimes(a, Date.now(), 7).map((at) => ({
@@ -78,6 +97,7 @@ export function useReminders() {
                 sleepTime: fmtTime(profile.data?.sleep_time) || "23:00",
                 wakeTime: fmtTime(profile.data?.wake_time) || "07:00",
                 name: callName(profile.data),
+                alerts: readUi(prefs.data?.ui_preferences).alerts,
               }),
             ),
             // good morning and wind down go a month ahead, so they keep coming on days
@@ -92,7 +112,17 @@ export function useReminders() {
             ),
           ]
         : [],
-    [ready, today, blocks.data, tasks.data, week.data, deadlines.data, prefs.data, profile.data],
+    [
+      ready,
+      today,
+      blocks.data,
+      tasks.data,
+      week.data,
+      deadlines.data,
+      prefs.data,
+      profile.data,
+      calendar.events,
+    ],
   );
   const signature = JSON.stringify(reminders);
 
