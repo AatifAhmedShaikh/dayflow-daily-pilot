@@ -5,7 +5,14 @@ import type { MoodReport } from "@/lib/mood";
 import { freeGaps, nextFreeSlot, taskSpan, type Gap } from "@/lib/scheduler";
 import { WEEKDAY_FULL, daysUntil, fmtDuration, toMinutes, weekdayOf } from "@/lib/time";
 
-export type Mission = { key: string; title: string; why: string; task: Task | null };
+export type Mission = {
+  key: string;
+  title: string;
+  why: string;
+  task: Task | null;
+  /** for an intention you're behind on, so planning it lands in the right category */
+  categoryKey?: string;
+};
 export type PlanBlock = {
   key: string;
   title: string;
@@ -139,6 +146,7 @@ export function buildBriefing(a: {
       title: `${a.name(r.categoryKey)}: about ${amount} today`,
       why: `${r.actual} of ${r.target} ${r.unit} so far this week`,
       task: null,
+      categoryKey: r.categoryKey,
     });
   }
 

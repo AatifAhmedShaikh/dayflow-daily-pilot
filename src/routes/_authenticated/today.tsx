@@ -49,6 +49,7 @@ import { computeBalance } from "@/lib/balance";
 import { buildBriefing, type Mission } from "@/lib/briefing";
 import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
 import { holidaysOn } from "@/lib/holidays";
+import { readWellness, targetProgress } from "@/lib/wellness";
 import { categoryPayload, useCategories } from "@/lib/categories";
 import { shows } from "@/lib/modes";
 import { analyzeMood, type MoodAction } from "@/lib/mood";
@@ -397,7 +398,12 @@ function TodayPage() {
       busyFromSuggestions(),
     );
     const d = emptyDraft(date, slot?.start, slot?.end);
-    setDraft({ ...d, title: m.title, priority: 1 });
+    setDraft({
+      ...d,
+      ...(m.categoryKey ? categoryPayload(m.categoryKey) : {}),
+      title: m.title,
+      priority: 1,
+    });
   }
 
   function addMoodAction(a: MoodAction) {
@@ -456,12 +462,9 @@ function TodayPage() {
     taskM.update.mutate({ id: t.id, end_time: fromMinutes(end) });
   }
 
-  const habit = (type: "water" | "exercise" | "sleep") =>
+  const habit = (type: string) =>
     Number((habits.data ?? []).find((h) => h.date === date && h.type === type)?.value ?? 0);
-  const waterTarget = Number(
-    ((prefs.data?.wellness_preferences ?? {}) as Record<string, unknown>)["water_target_ml"] ??
-      2000,
-  );
+  const targets = readWellness(prefs.data?.wellness_preferences);
 
   const exam =
     (deadlines.data ?? []).find((d) => d.type === "exam" && daysUntil(d.date, date) <= 14) ??
@@ -783,49 +786,50 @@ function TodayPage() {
 
           {shows(mode, "log") && (
             <div className="rounded-2xl border border-line bg-cream p-5">
-              <h2 className="text-[16px] font-extrabold">Quick log</h2>
-              <div className="mt-3 space-y-3">
-                <Stepper
-                  label="Water"
-                  value={habit("water")}
-                  step={250}
-                  max={9000}
-                  unit="ml"
-                  onChange={(value) => logHabit.mutate({ date, type: "water", value })}
-                />
-                <div
-                  role="progressbar"
-                  aria-label="Water target progress"
-                  aria-valuenow={habit("water")}
-                  aria-valuemax={waterTarget}
-                  className="h-2 overflow-hidden rounded-full bg-line"
-                >
-                  <div
-                    className="h-full rounded-full bg-olive"
-                    style={{
-                      width: `${Math.min(100, (habit("water") / Math.max(1, waterTarget)) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <p className="text-[12px] text-inksoft">
-                  {habit("water")} / {waterTarget} ml
-                </p>
-                <Stepper
-                  label="Exercise"
-                  value={habit("exercise")}
-                  max={10}
-                  unit="sessions"
-                  onChange={(value) => logHabit.mutate({ date, type: "exercise", value })}
-                />
-                <Stepper
-                  label="Sleep last night"
-                  value={habit("sleep")}
-                  step={0.5}
-                  max={16}
-                  unit="hours"
-                  onChange={(value) => logHabit.mutate({ date, type: "sleep", value })}
-                />
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-[16px] font-extrabold">Quick log</h2>
+                <Link to="/settings" hash="wellness" className="text-[12px] text-inksoft underline">
+                  Edit targets
+                </Link>
               </div>
+              <ul className="mt-3 space-y-4">
+                {targets.map((t) => {
+                  const done = targetProgress(t, weekHabits.data ?? [], date, week);
+                  return (
+                    <li key={t.key}>
+                      <Stepper
+                        label={t.key === "sleep" ? "Sleep last night" : t.name}
+                        value={habit(t.key)}
+                        step={t.step}
+                        max={t.max}
+                        unit={t.unit}
+                        onChange={(value) => logHabit.mutate({ date, type: t.key, value })}
+                      />
+                      <div
+                        role="progressbar"
+                        aria-label={`${t.name} target progress`}
+                        aria-valuenow={done}
+                        aria-valuemax={t.target}
+                        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"
+                      >
+                        <div
+                          className="h-full rounded-full bg-olive transition-[width]"
+                          style={{ width: `${Math.min(100, (done / t.target) * 100)}%` }}
+                        />
+                      </div>
+                      <p className="mt-1 text-[12px] text-inksoft tnum">
+                        {done} / {t.target} {t.unit}{" "}
+                        {t.per === "week"
+                          ? "this week"
+                          : t.key === "sleep"
+                            ? "last night"
+                            : "today"}
+                        {done >= t.target && " ✓"}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           )}
         </section>

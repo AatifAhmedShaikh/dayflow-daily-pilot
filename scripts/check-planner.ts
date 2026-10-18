@@ -5,7 +5,8 @@ import { computeBalance, balanceInsights } from "@/lib/balance";
 import { analyzeMood } from "@/lib/mood";
 import { dailyGreetings, planReminders } from "@/lib/notifications";
 import { normalizeBlocks, normalizeTopics } from "@/lib/ocr-parse";
-import { stepValue } from "@/lib/planner-rules";
+import { effectiveGoals, stepValue } from "@/lib/planner-rules";
+import { readWellness, stepFor, targetProgress } from "@/lib/wellness";
 import {
   blocksForDate,
   buildTimeline,
@@ -411,13 +412,13 @@ assert.equal(stepValue(0, -1, 250), 0);
 assert.equal(stepValue(7.5, 1, 0.5, 0, 8), 8);
 
 /* personal touches */
-assert.equal(callName({ name: "Priya Ahmed Shaikh", preferred_name: null }), "Priya");
-assert.equal(callName({ name: "Priya Shaikh", preferred_name: "  Ace " }), "Ace");
+assert.equal(callName({ name: "Aatif Ahmed Shaikh", preferred_name: null }), "Aatif");
+assert.equal(callName({ name: "Aatif Shaikh", preferred_name: "  Ace " }), "Ace");
 assert.equal(callName(null), "");
-assert.equal(greetingLine(8 * 60, "Priya"), "Good morning, Priya");
-assert.equal(greetingLine(14 * 60, "Priya"), "Good afternoon, Priya");
+assert.equal(greetingLine(8 * 60, "Aatif"), "Good morning, Aatif");
+assert.equal(greetingLine(14 * 60, "Aatif"), "Good afternoon, Aatif");
 assert.equal(greetingLine(19 * 60, ""), "Good evening");
-assert.equal(greetingLine(60, "Priya"), "Still up, Priya?");
+assert.equal(greetingLine(60, "Aatif"), "Still up, Aatif?");
 const dayEntries = buildTimeline(
   blocksForDate(blocks, MON),
   [
@@ -455,8 +456,8 @@ assert.equal(
   daySummary({ entries: [], now: 600, date: addDays(MON, 5), deadlines: [] }),
   "No classes today. Enjoy your Saturday.",
 );
-assert.equal(cheer(1, 3, "Priya"), "First one done, Priya. 2 to go.");
-assert.equal(cheer(3, 3, "Priya"), "That's everything for today, Priya. Well done.");
+assert.equal(cheer(1, 3, "Aatif"), "First one done, Aatif. 2 to go.");
+assert.equal(cheer(3, 3, "Aatif"), "That's everything for today, Aatif. Well done.");
 const morning = planReminders({
   date: MON,
   blocks: blocksForDate(blocks, MON),
@@ -465,9 +466,9 @@ const morning = planReminders({
   prefs,
   sleepTime: "23:00",
   wakeTime: "07:30",
-  name: "Priya",
+  name: "Aatif",
 }).find((r) => r.type === "morning");
-assert.equal(morning?.title, "Good morning, Priya");
+assert.equal(morning?.title, "Good morning, Aatif");
 assert.equal(
   morning?.message,
   "Hope we have a great day ahead. 1 class today, first up Class at 09:00.",
@@ -486,13 +487,13 @@ const always = planReminders({
   },
   sleepTime: "23:00",
   wakeTime: "06:30",
-  name: "Priya",
+  name: "Aatif",
 });
 assert.deepEqual(
   always.map((r) => [r.type, r.title, new Date(r.scheduled_for).getHours()]),
   [
-    ["morning", "Good morning, Priya", 6],
-    ["wind_down", "Time to wind down, Priya", 22],
+    ["morning", "Good morning, Aatif", 6],
+    ["wind_down", "Time to wind down, Aatif", 22],
   ],
 );
 assert.equal(always[0]!.message, "Hope we have a great day ahead.");
@@ -655,7 +656,7 @@ assert.ok(shows("training", "log") && !shows("study", "log"));
 const ICS = [
   "BEGIN:VCALENDAR",
   "PRODID:-//Google Inc//Google Calendar 70.9054//EN",
-  "X-WR-CALNAME:Priya Nair",
+  "X-WR-CALNAME:Aatif Ahmed Shaikh",
   "X-WR-TIMEZONE:Asia/Kolkata",
   "BEGIN:VTIMEZONE",
   "TZID:Asia/Kolkata",
@@ -712,7 +713,7 @@ const ICS = [
 ].join("\r\n");
 const cal = expandEvents(ICS, Date.UTC(2026, 9, 12), Date.UTC(2026, 9, 25));
 const startsOf = (title: string) => cal.events.filter((e) => e.title === title).map((e) => e.start);
-assert.equal(cal.name, "Priya Nair");
+assert.equal(cal.name, "Aatif Ahmed Shaikh");
 assert.deepEqual(startsOf("Team standup"), [
   "2026-10-12T03:30:00.000Z",
   "2026-10-14T03:30:00.000Z",
@@ -1039,5 +1040,72 @@ assert.match(
   ),
   /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}$/,
 );
+
+// intentions keep the order they were added in, whatever gets edited
+{
+  const g = (key: string, week: string, created: string, archived = false) => ({
+    category: key,
+    category_key: key,
+    week_start: week,
+    created_at: created,
+    archived,
+  });
+  const order = effectiveGoals(
+    [
+      g("fitness", "2026-10-12", "2026-10-12T09:00:03Z"),
+      g("study", "2026-10-12", "2026-10-12T09:00:01Z"),
+      // study edited this week: a newer row, same place
+      g("study", "2026-10-19", "2026-10-19T08:00:00Z"),
+      g("friends", "2026-10-12", "2026-10-12T09:00:02Z"),
+      g("music", "2026-10-12", "2026-10-12T09:00:04Z", true),
+    ],
+    "2026-10-19",
+  ).map((r) => r.category_key);
+  assert.deepEqual(order, ["study", "friends", "fitness"]);
+}
+
+// wellness targets: defaults until you change them, then yours, plus any you add
+{
+  const defaults = readWellness(null);
+  assert.deepEqual(
+    defaults.map((t) => [t.key, t.target, t.per]),
+    [
+      ["water", 2000, "day"],
+      ["exercise", 4, "week"],
+      ["sleep", 8, "day"],
+    ],
+  );
+  const mine = readWellness({
+    water_target_ml: 3000,
+    exercise_target_week: 0,
+    targets: [
+      { id: "abc", name: "Reading", unit: "pages", target: 20, per: "day" },
+      { id: "def", name: "Meditate", unit: "", target: 60, per: "week" },
+      { id: "bad", name: "Broken", unit: "x", target: -1, per: "day" },
+    ],
+  });
+  assert.deepEqual(
+    mine.map((t) => [t.key, t.target, t.unit, t.step]),
+    [
+      ["water", 3000, "ml", 250],
+      ["exercise", 4, "sessions", 1],
+      ["sleep", 8, "hours", 0.5],
+      ["target:abc", 20, "pages", 1],
+      ["target:def", 60, "times", 5],
+    ],
+  );
+  assert.equal(stepFor(2000), 250);
+  assert.equal(stepFor(150), 10);
+  assert.equal(stepFor(1.5), 0.5);
+  const logs = [
+    { date: "2026-10-19", type: "target:def", value: 20 },
+    { date: "2026-10-20", type: "target:def", value: 15 },
+    { date: "2026-10-18", type: "target:def", value: 40 },
+    { date: "2026-10-20", type: "target:abc", value: 12 },
+  ];
+  assert.equal(targetProgress(mine[4]!, logs, "2026-10-20", "2026-10-19"), 35);
+  assert.equal(targetProgress(mine[3]!, logs, "2026-10-20", "2026-10-19"), 12);
+  assert.equal(targetProgress(mine[3]!, logs, "2026-10-19", "2026-10-19"), 0);
+}
 
 console.log("planner checks passed");

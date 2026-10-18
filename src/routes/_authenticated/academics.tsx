@@ -1,10 +1,18 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
-import { useAllDeadlines, useBlocks, useCourseMutations, useCourses, type Course } from "@/lib/api";
+import {
+  typeLabel,
+  useAllDeadlines,
+  useBlocks,
+  useCourseMutations,
+  useCourses,
+  type Course,
+} from "@/lib/api";
 import {
   attendance,
   gradeScenario,
@@ -12,7 +20,7 @@ import {
   workloadWeeks,
   type Assessment,
 } from "@/lib/academics";
-import { isoDate, shortDate, weekStart } from "@/lib/time";
+import { isoDate, parseISODate, shortDate, weekStart } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/academics")({
   head: () => ({
@@ -36,6 +44,13 @@ export const Route = createFileRoute("/_authenticated/academics")({
 
 const input =
   "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+
+const loadLabel = (load: number) =>
+  load === 0 ? "Free" : load >= 5 ? "Heavy" : load >= 3 ? "Busy" : "Light";
+const loadTone = (load: number) =>
+  load === 0 ? "bg-line" : load >= 5 ? "bg-rose" : load >= 3 ? "bg-amber" : "bg-olive";
+const monthOf = (iso: string) =>
+  parseISODate(iso).toLocaleDateString(undefined, { month: "short" });
 
 function readAssessments(raw: Course["assessments"]): Assessment[] {
   if (!Array.isArray(raw)) return [];
@@ -75,6 +90,7 @@ function AcademicsPage() {
     16,
   );
   const peak = Math.max(1, ...weeks.map((w) => w.load));
+  const busy = weeks.filter((w) => w.load > 0);
 
   return (
     <AppShell>
@@ -88,7 +104,7 @@ function AcademicsPage() {
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[16px] font-extrabold">Add a course</h2>
           <form
-            className="mt-3 flex flex-wrap gap-2"
+            className="mt-3 flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               if (!name.trim()) return;
@@ -106,27 +122,47 @@ function AcademicsPage() {
               onChange={(e) => setName(e.target.value)}
               placeholder="Data structures"
               aria-label="Course name"
-              className={`${input} min-w-[200px] flex-1`}
+              className={`${input} h-11 min-w-0 flex-1`}
             />
-            <DFButton type="submit" size="sm" disabled={!name.trim()}>
+            <DFButton type="submit" disabled={!name.trim()}>
               Add
             </DFButton>
           </form>
           {fromTimetable.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-inksoft">
-              From your timetable:
-              <DFButton
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  m.create.mutate(fromTimetable, {
-                    onSuccess: () => toast.success(`Added ${fromTimetable.length} courses.`),
-                  })
-                }
-              >
-                Add {fromTimetable.slice(0, 3).join(", ")}
-                {fromTimetable.length > 3 ? ` +${fromTimetable.length - 3}` : ""}
-              </DFButton>
+            <div className="mt-4 border-t border-line pt-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[13px] font-semibold text-inksoft">From your timetable</p>
+                {fromTimetable.length > 1 && (
+                  <DFButton
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      m.create.mutate(fromTimetable, {
+                        onSuccess: () => toast.success(`Added ${fromTimetable.length} courses.`),
+                      })
+                    }
+                  >
+                    Add all {fromTimetable.length}
+                  </DFButton>
+                )}
+              </div>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {fromTimetable.map((course) => (
+                  <li key={course} className="min-w-0 max-w-full">
+                    <button
+                      onClick={() =>
+                        m.create.mutate([course], {
+                          onSuccess: () => toast.success(`${course} added.`),
+                        })
+                      }
+                      className="flex max-w-full items-start gap-1 rounded-full border border-line bg-paper px-3 py-1.5 text-left text-[13px] leading-snug transition-colors hover:border-ink"
+                    >
+                      <Plus size={14} className="mt-0.5 shrink-0" aria-hidden />
+                      <span className="min-w-0">{course}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </section>
@@ -150,47 +186,97 @@ function AcademicsPage() {
             Semester workload map
           </h2>
           <p className="mt-1 text-[14px] text-inksoft">
-            The next 16 weeks. Exams weigh most, then submissions and presentations.
+            The next 16 weeks at a glance. Exams weigh most, then submissions and presentations.
           </p>
-          <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {weeks.map((w) => {
-              const level = w.load / peak;
-              return (
+          <div className="mt-3 rounded-2xl border border-line bg-cream p-4">
+            <ol
+              className="flex h-20 items-end gap-1"
+              aria-label="Load for each of the next 16 weeks"
+            >
+              {weeks.map((w, i) => (
                 <li
                   key={w.week}
-                  className="min-h-[92px] rounded-xl border border-line p-2.5"
-                  style={{
-                    background: w.load
-                      ? `color-mix(in oklch, var(--${w.load >= 5 ? "rose" : "olive"}) ${Math.round(12 + level * 38)}%, var(--cream))`
-                      : "var(--cream)",
-                  }}
+                  title={`Week of ${shortDate(w.week)}: ${loadLabel(w.load)}`}
+                  className={`flex-1 rounded-t-md ${loadTone(w.load)}`}
+                  style={{ height: w.load ? `${Math.max(18, (w.load / peak) * 100)}%` : "8%" }}
                 >
-                  <p className="flex justify-between text-[12px] font-bold">
-                    <span>{shortDate(w.week)}</span>
-                    <span className="text-inksoft">
-                      {w.load === 0
-                        ? "Free"
-                        : w.load >= 5
-                          ? "Heavy"
-                          : w.load >= 3
-                            ? "Busy"
-                            : "Light"}
-                    </span>
-                  </p>
-                  <ul className="mt-1 space-y-0.5 text-[12px] leading-snug">
-                    {w.items.slice(0, 3).map((d) => (
-                      <li key={d.id} className="truncate">
-                        {d.title}
-                      </li>
-                    ))}
-                    {w.items.length > 3 && (
-                      <li className="text-inksoft">+{w.items.length - 3} more</li>
-                    )}
-                  </ul>
+                  <span className="sr-only">
+                    Week of {shortDate(w.week)}: {loadLabel(w.load)}
+                  </span>
                 </li>
-              );
-            })}
-          </ol>
+              ))}
+            </ol>
+            <div className="mt-1 flex gap-1" aria-hidden>
+              {weeks.map((w, i) => (
+                <span key={w.week} className="flex flex-1 justify-center">
+                  {i === 0 && <span className="size-1.5 rounded-full bg-ink" />}
+                </span>
+              ))}
+            </div>
+            <div
+              className="mt-0.5 flex gap-1 text-[10px] font-semibold uppercase tracking-wider text-inksoft"
+              aria-hidden
+            >
+              {weeks.map((w, i) => {
+                const month = monthOf(w.week);
+                return (
+                  <span key={w.week} className="flex-1 overflow-visible whitespace-nowrap">
+                    {i === 0 || month !== monthOf(weeks[i - 1]!.week) ? month : ""}
+                  </span>
+                );
+              })}
+            </div>
+            <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-inksoft">
+              {(["Light", "Busy", "Heavy"] as const).map((l, i) => (
+                <span key={l} className="inline-flex items-center gap-1.5">
+                  <span className={`size-2.5 rounded-sm ${loadTone([1, 3, 5][i]!)}`} aria-hidden />
+                  {l}
+                </span>
+              ))}
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-1.5 rounded-full bg-ink" aria-hidden />
+                This week
+              </span>
+            </p>
+          </div>
+
+          {busy.length ? (
+            <ul className="mt-3 space-y-2">
+              {busy.map((w) => (
+                <li key={w.week} className="flex gap-3 rounded-xl border border-line bg-cream p-3">
+                  <span
+                    className={`mt-1.5 size-2.5 shrink-0 rounded-full ${loadTone(w.load)}`}
+                    aria-hidden
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-baseline justify-between gap-2">
+                      <span className="text-[14px] font-semibold">
+                        {w.week === weeks[0]!.week ? "This week" : `Week of ${shortDate(w.week)}`}
+                      </span>
+                      <span className="text-[12px] font-semibold text-inksoft">
+                        {loadLabel(w.load)}
+                      </span>
+                    </p>
+                    <ul className="mt-1 space-y-0.5 text-[13px] text-inksoft">
+                      {w.items.map((d) => (
+                        <li key={d.id} className="truncate">
+                          {d.title} · {typeLabel(d.type)}, {shortDate(d.date)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-[14px] text-inksoft">
+              Nothing due in the next 16 weeks.{" "}
+              <Link to="/deadlines" className="font-semibold text-ink underline">
+                Add your exams and deadlines
+              </Link>{" "}
+              and the busy weeks show up here.
+            </p>
+          )}
         </section>
       </div>
     </AppShell>

@@ -177,6 +177,18 @@
     outline: 2px solid var(--color-olive);
     outline-offset: 2px;
   }
+
+  /* iOS sizes date and time fields by their text, so they spill out of narrow rows */
+  @supports (-webkit-touch-callout: none) {
+    input[type="date"],
+    input[type="time"] {
+      -webkit-appearance: none;
+      min-width: 0;
+    }
+    input::-webkit-date-and-time-value {
+      text-align: left;
+    }
+  }
 }
 
 @utility tnum {
