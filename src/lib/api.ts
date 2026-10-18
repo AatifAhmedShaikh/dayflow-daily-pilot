@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Constants, type Database } from "@/integrations/supabase/types";
 import { effectiveGoals } from "@/lib/planner-rules";
@@ -7,6 +8,7 @@ import { addDays, isoDate, parseISODate, weekStart } from "@/lib/time";
 import { readUi, type UiPrefs } from "@/lib/modes";
 import type { CalendarEvent } from "@/lib/calendar";
 import { readGoogleCalendar } from "@/lib/calendar.functions";
+import { detectCountry, holidayCalendarUrl, toHolidays } from "@/lib/holidays";
 
 type Tables = Database["public"]["Tables"];
 export type Row<T extends keyof Tables> = Tables[T]["Row"];
@@ -1015,3 +1017,24 @@ export function useCalendarEvents(from: string, to: string) {
   return { ...query, on: !!url, events: query.data?.events ?? NO_EVENTS };
 }
 const NO_EVENTS: CalendarEvent[] = [];
+
+/** Public holidays (and festivals, unless switched off) where this person is. */
+export function useHolidays(from: string, to: string) {
+  const { ui } = useUi();
+  const chosen = ui.holidays?.country;
+  const country = chosen === "off" ? null : (chosen ?? detectCountry());
+  const festivals = ui.holidays?.festivals ?? true;
+  const url = country ? holidayCalendarUrl(country) : null;
+  const query = useQuery({
+    queryKey: ["holidays", url, from, to],
+    enabled: !!url,
+    staleTime: 12 * 3600_000,
+    retry: 1,
+    queryFn: () => readGoogleCalendar({ data: { url: url!, from, to } }),
+  });
+  const holidays = useMemo(
+    () => toHolidays(query.data?.events ?? [], festivals),
+    [query.data, festivals],
+  );
+  return { ...query, country, holidays };
+}

@@ -13,7 +13,16 @@ import {
 } from "@/components/dayflow/TaskDialog";
 import { CategoryLabel } from "@/components/dayflow/Categories";
 import { useCategories } from "@/lib/categories";
-import { useBlocks, useCalendarEvents, useProfile, useTaskMutations, useTasks } from "@/lib/api";
+import {
+  useBlocks,
+  useCalendarEvents,
+  useHolidays,
+  useProfile,
+  useTaskMutations,
+  useTasks,
+} from "@/lib/api";
+import { DayChips } from "@/components/dayflow/DayChips";
+import { holidaysOn } from "@/lib/holidays";
 import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
 import { blocksForDate, freeGaps } from "@/lib/scheduler";
 import {
@@ -56,6 +65,7 @@ function WeekPage() {
   const blocks = useBlocks();
   const tasks = useTasks(start, addDays(start, 6));
   const calendar = useCalendarEvents(start, addDays(start, 7));
+  const holidays = useHolidays(start, addDays(start, 7));
   const taskM = useTaskMutations();
 
   const wake = fmtTime(profile.data?.wake_time) || "07:00";
@@ -136,18 +146,9 @@ function WeekPage() {
                 </span>
               </div>
 
-              {allDay.length > 0 && (
-                <p className="mt-2 flex flex-wrap gap-1">
-                  {allDay.map((e) => (
-                    <span
-                      key={e.id}
-                      className="rounded-full bg-sky/15 px-2 py-0.5 text-[12px] font-semibold"
-                    >
-                      {e.title}
-                    </span>
-                  ))}
-                </p>
-              )}
+              <div className="mt-2">
+                <DayChips holidays={holidaysOn(holidays.holidays, date)} allDay={allDay} />
+              </div>
               <ul className="mt-3 space-y-2">
                 {[
                   ...dayBlocks.map((b) => ({ at: toMinutes(b.start_time), block: b, task: null })),

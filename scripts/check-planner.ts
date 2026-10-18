@@ -30,6 +30,13 @@ import { callName, cheer, countPhrase, daySummary, greetingLine, streakDays } fr
 import { b64url, encryptPayload, generateVapidKeys, vapidHeader } from "@/lib/webpush.server";
 import { addDays, parseClock, toMinutes, weekdayOf } from "@/lib/time";
 import { deadlineUrgency } from "@/lib/academics";
+import {
+  HOLIDAY_COUNTRIES,
+  detectCountry,
+  holidayCalendarUrl,
+  holidaysOn,
+  toHolidays,
+} from "@/lib/holidays";
 import { asBlocks, eventsOn, expandEvents, googleIcalUrl, isCalendarBlock } from "@/lib/calendar";
 
 const MON = "2026-10-19";
@@ -700,6 +707,7 @@ const sample = [
     id: "a",
     title: "Lecture",
     location: null,
+    note: null,
     allDay: false,
     start: localIso(20, 9),
     end: localIso(20, 10, 30),
@@ -708,11 +716,20 @@ const sample = [
     id: "b",
     title: "Late",
     location: null,
+    note: null,
     allDay: false,
     start: localIso(20, 23),
     end: localIso(21, 1),
   },
-  { id: "c", title: "Trip", location: null, allDay: true, start: "2026-10-20", end: "2026-10-22" },
+  {
+    id: "c",
+    title: "Trip",
+    location: null,
+    note: null,
+    allDay: true,
+    start: "2026-10-20",
+    end: "2026-10-22",
+  },
 ];
 const row = (d: ReturnType<typeof eventsOn>[number]) => [d.title, d.start, d.end];
 assert.deepEqual(eventsOn(sample, "2026-10-20").map(row), [
@@ -750,6 +767,77 @@ assert.equal(
 );
 assert.equal(countPhrase(2, 1, 1), "2 classes, 1 event and 1 task");
 assert.equal(countPhrase(0, 3), "3 tasks");
+
+/* public holidays and festivals for the country you're in */
+assert.equal(
+  holidayCalendarUrl("in"),
+  "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics",
+);
+assert.ok(holidayCalendarUrl("za").includes("en.sa%23holiday"));
+assert.ok(holidayCalendarUrl("pk").includes("en.pk%23holiday"));
+for (const c of HOLIDAY_COUNTRIES) assert.ok(googleIcalUrl(holidayCalendarUrl(c)), c);
+if (Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Kolkata")
+  assert.equal(detectCountry(), "in");
+const HOLIDAY_ICS = [
+  "BEGIN:VCALENDAR",
+  "X-WR-CALNAME:Holidays in India",
+  "BEGIN:VEVENT",
+  "DTSTART;VALUE=DATE:20261108",
+  "DTEND;VALUE=DATE:20261109",
+  "UID:20261108_diwali@google.com",
+  "DESCRIPTION:Public holiday",
+  "SUMMARY:Diwali/Deepavali",
+  "TRANSP:TRANSPARENT",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "DTSTART;VALUE=DATE:20261106",
+  "DTEND;VALUE=DATE:20261107",
+  "UID:20261106_dhanteras@google.com",
+  "DESCRIPTION:Observance\\nTo hide observances\\, go to Google Calendar Settings > Holidays in India",
+  "SUMMARY:Dhanteras",
+  "END:VEVENT",
+  "END:VCALENDAR",
+].join("\r\n");
+const holidayEvents = expandEvents(
+  HOLIDAY_ICS,
+  Date.UTC(2026, 10, 1),
+  Date.UTC(2026, 10, 30),
+).events;
+assert.equal(holidayEvents.find((e) => e.title === "Dhanteras")?.note, "Observance");
+const allHolidays = toHolidays(holidayEvents, true);
+assert.deepEqual(
+  allHolidays.map((h) => [h.title, h.kind]),
+  [
+    ["Dhanteras", "festival"],
+    ["Diwali/Deepavali", "public"],
+  ],
+);
+assert.deepEqual(
+  toHolidays(holidayEvents, false).map((h) => h.title),
+  ["Diwali/Deepavali"],
+);
+assert.deepEqual(
+  holidaysOn(allHolidays, "2026-11-08").map((h) => h.title),
+  ["Diwali/Deepavali"],
+);
+assert.deepEqual(holidaysOn(allHolidays, "2026-11-09"), []);
+const holidayBriefing = buildBriefing({
+  date: "2026-11-06",
+  now: 8 * 60,
+  tasks: [],
+  overdue: [],
+  dayBlocks: [],
+  deadlines: [],
+  balance: [],
+  holidays: allHolidays,
+  wake: "08:00",
+  sleep: "22:00",
+  name: (k) => k,
+});
+assert.deepEqual(holidayBriefing.attention.slice(0, 2), [
+  "It's Dhanteras today.",
+  "Diwali/Deepavali is on Sunday, a public holiday.",
+]);
 
 /* push messages decrypt on the receiving phone (RFC 8291) */
 const phone = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [

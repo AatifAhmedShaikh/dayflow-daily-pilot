@@ -11,6 +11,8 @@ export type CalendarEvent = {
   id: string;
   title: string;
   location: string | null;
+  /** first line of the description, e.g. "Public holiday" in holiday calendars */
+  note: string | null;
   allDay: boolean;
   start: string;
   end: string;
@@ -59,6 +61,9 @@ const text = (p?: Prop) =>
   p
     ? p.value.replace(/\\([\\;,nN])/g, (_, c: string) => (c.toLowerCase() === "n" ? " " : c)).trim()
     : "";
+
+const firstLine = (p?: Prop) =>
+  p ? text({ ...p, value: p.value.split(/\\n/i)[0] ?? "" }).slice(0, 120) || null : null;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /** Minutes a zone is ahead of UTC at a given instant. */
@@ -240,6 +245,7 @@ export function expandEvents(
     const base = {
       title: text(e["SUMMARY"]?.[0]) || "Busy",
       location: text(e["LOCATION"]?.[0]) || null,
+      note: firstLine(e["DESCRIPTION"]?.[0]),
       allDay: start.allDay,
     };
     const push = (at: number) => {

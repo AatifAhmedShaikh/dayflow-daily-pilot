@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
@@ -18,6 +18,7 @@ import {
   useBlocks,
   usePrefs,
   useProfile,
+  useHolidays,
   useUi,
   useUpdatePrefs,
   useUpdateProfile,
@@ -37,9 +38,10 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserId } from "@/lib/api";
 import { googleIcalUrl } from "@/lib/calendar";
+import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readGoogleCalendar } from "@/lib/calendar.functions";
 import { callName } from "@/lib/personal";
-import { addDays, fmtTime, isoDate } from "@/lib/time";
+import { addDays, fmtTime, isoDate, longDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -307,6 +309,8 @@ function SettingsPage() {
         </section>
 
         <GoogleCalendarSettings />
+
+        <HolidaySettings />
 
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">Reminders</h2>
@@ -602,6 +606,95 @@ function GoogleCalendarSettings() {
           <p className="mt-2 text-[12px] text-inksoft">
             Keep that address private: anyone who has it can see your calendar.
           </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Government holidays and festivals for the country they're in, detected from the device. */
+function HolidaySettings() {
+  const { ui } = useUi();
+  const update = useUpdateUi();
+  const today = isoDate();
+  const upcoming = useHolidays(today, addDays(today, 60));
+  const [detected, setDetected] = useState<string | null>(null);
+  useEffect(() => setDetected(detectCountry()), []);
+  const countries = useMemo(
+    () =>
+      HOLIDAY_COUNTRIES.map((c) => ({ code: c, name: countryName(c) })).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    [],
+  );
+  const festivals = ui.holidays?.festivals ?? true;
+  const country = ui.holidays?.country ?? detected ?? "off";
+  const save = (patch: { country?: string; festivals?: boolean }) =>
+    update.save({ holidays: { country, festivals, ...patch } });
+
+  return (
+    <section className="rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[18px] font-extrabold">Holidays and festivals</h2>
+      <p className="mt-1 text-[14px] text-inksoft">
+        Government holidays and festivals for where you are, on Today, This week and the month
+        calendar.
+      </p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className={label}>Country</span>
+          <select
+            value={country}
+            onChange={(e) => save({ country: e.target.value })}
+            className={input}
+          >
+            <option value="off">Don't show holidays</option>
+            {countries.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+                {c.code === detected ? " (where you are)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {country !== "off" && (
+        <>
+          <label className="mt-3 flex items-center gap-3 text-[15px]">
+            <input
+              type="checkbox"
+              checked={festivals}
+              onChange={(e) => save({ festivals: e.target.checked })}
+              className="h-4 w-4 accent-[var(--olive)]"
+            />
+            Include festivals and observances, not just public holidays
+          </label>
+          <div className="mt-3 text-[14px]">
+            {upcoming.isLoading ? (
+              <p className="text-inksoft">Looking up holidays…</p>
+            ) : upcoming.error ? (
+              <p className="text-rose">
+                Couldn't load holidays for {countryName(country)}. {upcoming.error.message}
+              </p>
+            ) : upcoming.holidays.length ? (
+              <>
+                <p className={label}>Coming up</p>
+                <ul className="space-y-1">
+                  {upcoming.holidays.slice(0, 4).map((h) => (
+                    <li key={h.id}>
+                      <span className="font-semibold">{h.title}</span>
+                      <span className="text-inksoft">
+                        {" "}
+                        · {longDate(h.date)} ·{" "}
+                        {h.kind === "public" ? "public holiday" : "festival or observance"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="text-inksoft">No holidays in the next two months.</p>
+            )}
+          </div>
         </>
       )}
     </section>

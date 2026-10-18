@@ -47,6 +47,8 @@ export type UiPrefs = {
   heatmaps: HeatmapConfig[];
   /** someone's own Google Calendar, read through its private iCal address */
   calendar: { url: string; name: string | null; enabled: boolean } | null;
+  /** whose public holidays and festivals to show; null = detect from the device, "off" = none */
+  holidays: { country: string; festivals: boolean } | null;
   /** a line they set for the day, shown under the greeting */
   intention: { date: string; text: string } | null;
 };
@@ -63,6 +65,7 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     heatmaps: Array.isArray(r.heatmaps) ? r.heatmaps : [],
     calendar: typeof r.calendar?.url === "string" ? r.calendar : null,
     intention: typeof r.intention?.text === "string" ? r.intention : null,
+    holidays: typeof r.holidays?.country === "string" ? r.holidays : null,
   };
 }
 

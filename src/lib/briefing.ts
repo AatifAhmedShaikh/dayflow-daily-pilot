@@ -1,5 +1,6 @@
 import type { Block, Deadline, Task } from "@/lib/api";
 import type { BalanceRow } from "@/lib/balance";
+import type { Holiday } from "@/lib/holidays";
 import type { MoodReport } from "@/lib/mood";
 import { freeGaps, nextFreeSlot, taskSpan, type Gap } from "@/lib/scheduler";
 import { WEEKDAY_FULL, daysUntil, fmtDuration, toMinutes, weekdayOf } from "@/lib/time";
@@ -86,6 +87,8 @@ export function buildBriefing(a: {
   deadlines: Deadline[];
   balance: BalanceRow[];
   mood?: MoodReport | null;
+  /** public holidays and festivals around today */
+  holidays?: Holiday[];
   wake: string;
   sleep: string;
   name: (key: string) => string;
@@ -140,9 +143,24 @@ export function buildBriefing(a: {
   }
 
   const attention: string[] = [];
+  const holidays = a.holidays ?? [];
+  for (const h of holidays.filter((h) => h.date <= a.date && a.date < h.end))
+    attention.push(
+      h.kind === "public" ? `Today is ${h.title}, a public holiday.` : `It's ${h.title} today.`,
+    );
+  const nextHoliday = holidays.find(
+    (h) => h.kind === "public" && h.date > a.date && daysUntil(h.date, a.date) <= 6,
+  );
+  if (nextHoliday) {
+    const away = daysUntil(nextHoliday.date, a.date);
+    attention.push(
+      `${nextHoliday.title} is ${away === 1 ? "tomorrow" : `on ${WEEKDAY_FULL[weekdayOf(nextHoliday.date)]}`}, a public holiday.`,
+    );
+  }
+  const holidayLines = attention.length;
   for (const d of a.deadlines) {
     const away = daysUntil(d.date, a.date);
-    if (away >= 0 && away <= Math.max(1, d.warn_days) && attention.length < 3)
+    if (away >= 0 && away <= Math.max(1, d.warn_days) && attention.length - holidayLines < 3)
       attention.push(
         away === 0
           ? `${d.title} is due today.`

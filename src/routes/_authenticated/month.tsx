@@ -5,11 +5,15 @@ import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { ExamPlanner } from "@/components/dayflow/ExamPlanner";
+import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
+import { holidaysOn } from "@/lib/holidays";
 import {
   DEADLINE_TYPES,
   useAllDeadlines,
   useBlocks,
+  useCalendarEvents,
   useDeadlineMutations,
+  useHolidays,
   usePlanTasks,
   useTaskMutations,
   useTasks,
@@ -26,7 +30,15 @@ import {
 import { CategoryLabel } from "@/components/dayflow/Categories";
 import { useCategories } from "@/lib/categories";
 import { blocksForDate } from "@/lib/scheduler";
-import { daysUntil, fmtTime, isoDate, longDate, parseISODate, toMinutes } from "@/lib/time";
+import {
+  addDays,
+  daysUntil,
+  fmtTime,
+  isoDate,
+  longDate,
+  parseISODate,
+  toMinutes,
+} from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/month")({
   validateSearch: (search: Record<string, unknown>): { plan?: string } =>
@@ -71,6 +83,8 @@ function MonthPage() {
   const monthFirst = isoDate(new Date(monthDate.getFullYear(), monthDate.getMonth(), 1));
   const monthLast = isoDate(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0));
   const monthTasks = useTasks(monthFirst, monthLast);
+  const holidays = useHolidays(monthFirst, addDays(monthLast, 1));
+  const calendar = useCalendarEvents(monthFirst, addDays(monthLast, 1));
   const blocks = useBlocks();
   const deadlines = useAllDeadlines();
   const deadlineM = useDeadlineMutations();
@@ -121,6 +135,18 @@ function MonthPage() {
   }
 
   const chipsFor = (date: string): Chip[] => [
+    ...holidaysOn(holidays.holidays, date).map((h) => ({
+      id: h.id,
+      title: h.title,
+      colour: h.kind === "public" ? "amber" : "sky",
+      done: false,
+    })),
+    ...eventsOn(calendar.events, date).map((e) => ({
+      id: e.id,
+      title: e.title,
+      colour: "inksoft",
+      done: false,
+    })),
     ...(deadlinesByDate[date] ?? []).map((d) => ({
       id: d.id,
       title: d.title,
@@ -178,6 +204,7 @@ function MonthPage() {
             {grid.map((date, i) => {
               if (date === null) return <span key={`pad-${i}`} />;
               const chips = chipsFor(date);
+              const holiday = holidaysOn(holidays.holidays, date)[0];
               const isToday = date === isoDate();
               return (
                 <button
@@ -193,6 +220,13 @@ function MonthPage() {
                   <span className="text-[12px] font-semibold tnum">
                     {parseISODate(date).getDate()}
                   </span>
+                  {holiday && (
+                    <span
+                      className={`mt-0.5 truncate rounded px-0.5 text-[9px] font-semibold leading-tight text-ink sm:hidden ${holiday.kind === "public" ? "bg-amber/30" : "bg-sky/20"}`}
+                    >
+                      {holiday.title}
+                    </span>
+                  )}
                   {/* phones: a dot per item; wider screens: the titles */}
                   <span className="mt-1 flex flex-wrap gap-0.5 sm:hidden" aria-hidden>
                     {chips.slice(0, 6).map((c) => (
@@ -363,13 +397,31 @@ function MonthPage() {
               </DFButton>
             </div>
             <ul className="mt-4 divide-y divide-line">
+              {holidaysOn(holidays.holidays, selected).map((h) => (
+                <li key={h.id} className="py-3">
+                  <p className="font-semibold">{h.title}</p>
+                  <p className="text-[13px] text-inksoft">
+                    {h.kind === "public" ? "Public holiday" : "Festival or observance"}
+                  </p>
+                </li>
+              ))}
+              {eventsOn(calendar.events, selected)
+                .filter((e) => e.start === null)
+                .map((e) => (
+                  <li key={e.id} className="py-3 font-semibold">
+                    {e.title} · Google, all day
+                  </li>
+                ))}
               {(deadlinesByDate[selected] ?? []).map((d) => (
                 <li key={d.id} className="py-3 font-semibold text-rose">
                   {d.title} · {d.type}
                 </li>
               ))}
               {[
-                ...blocksForDate(blocks.data ?? [], selected).map((b) => ({
+                ...[
+                  ...blocksForDate(blocks.data ?? [], selected),
+                  ...asBlocks(eventsOn(calendar.events, selected), selected),
+                ].map((b) => ({
                   at: toMinutes(b.start_time),
                   block: b,
                   task: null,
@@ -387,7 +439,9 @@ function MonthPage() {
                       <p className="text-[13px] font-semibold text-inksoft tnum">
                         {fmtTime(b.start_time)} - {fmtTime(b.end_time)}
                       </p>
-                      <p className="font-semibold">{b.title} · Fixed</p>
+                      <p className="font-semibold">
+                        {b.title} · {isCalendarBlock(b) ? "Google" : "Fixed"}
+                      </p>
                     </li>
                   ) : t ? (
                     <li key={t.id} className={`py-3 ${t.status === "done" ? "opacity-60" : ""}`}>

@@ -9,6 +9,7 @@ import { Launchpad } from "@/components/dayflow/Launchpad";
 import { ModePanel, ModeSwitcher } from "@/components/dayflow/ModePanel";
 import { MoodCard } from "@/components/dayflow/MoodCard";
 import { PersonalStrip } from "@/components/dayflow/PersonalStrip";
+import { DayChips } from "@/components/dayflow/DayChips";
 import { Shutdown, closedKey } from "@/components/dayflow/Shutdown";
 import { useRunningTask, useLiveActions } from "@/lib/live-tasks";
 import { Stepper } from "@/components/dayflow/Stepper";
@@ -26,6 +27,7 @@ import {
   useDeadlines,
   useFocusRange,
   useGoals,
+  useHolidays,
   useHabits,
   useLogHabit,
   useMoods,
@@ -44,6 +46,7 @@ import {
 import { computeBalance } from "@/lib/balance";
 import { buildBriefing, type Mission } from "@/lib/briefing";
 import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
+import { holidaysOn } from "@/lib/holidays";
 import { categoryPayload, useCategories } from "@/lib/categories";
 import { shows } from "@/lib/modes";
 import { analyzeMood, type MoodAction } from "@/lib/mood";
@@ -111,6 +114,11 @@ function TodayPage() {
   const prefs = usePrefs();
   const blocks = useBlocks();
   const calendar = useCalendarEvents(date, addDays(date, 2));
+  const holidayQ = useHolidays(date, addDays(date, 8));
+  const holidaysToday = useMemo(
+    () => holidaysOn(holidayQ.holidays, date),
+    [holidayQ.holidays, date],
+  );
   const tasks = useTasks(date);
   const recentTasks = useTasks(addDays(date, -13), date);
   const suggestions = useSuggestions(date);
@@ -207,6 +215,7 @@ function TodayPage() {
             deadlines: deadlines.data ?? [],
             balance,
             mood,
+            holidays: holidayQ.holidays,
             wake,
             sleep,
             name: (k) => categories.find(k).name,
@@ -226,6 +235,7 @@ function TodayPage() {
       wake,
       sleep,
       categories.items,
+      holidayQ.holidays,
     ],
   );
 
@@ -479,6 +489,7 @@ function TodayPage() {
             freeToday={freeGaps(dayBlocks, tasks.data ?? [], wake, sleep, 60, { after: now })}
             balance={balance}
             allDay={calendarToday.filter((e) => e.start === null)}
+            holidays={holidaysToday}
             onProtect={(start, end) =>
               setDraft({
                 ...emptyDraft(date, fromMinutes(start), fromMinutes(end)),
@@ -490,14 +501,11 @@ function TodayPage() {
             }
           />
         )}
-        {!isToday && calendarToday.some((e) => e.start === null) && (
-          <p className="text-[13px] text-inksoft">
-            All day:{" "}
-            {calendarToday
-              .filter((e) => e.start === null)
-              .map((e) => e.title)
-              .join(", ")}
-          </p>
+        {!isToday && (
+          <DayChips
+            holidays={holidaysToday}
+            allDay={calendarToday.filter((e) => e.start === null)}
+          />
         )}
         {calendar.error && (
           <p className="rounded-xl bg-rose/10 px-3 py-2 text-[13px]">

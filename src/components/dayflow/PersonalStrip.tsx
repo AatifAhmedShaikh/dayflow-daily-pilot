@@ -1,4 +1,5 @@
-import { CalendarDays, Flame, Sparkles, Target, Zap } from "lucide-react";
+import { Flame, Sparkles, Target, Zap } from "lucide-react";
+import { DayChips } from "./DayChips";
 import { useState, type ReactNode } from "react";
 
 import { useUi, useUpdateUi, type FocusSession, type Task } from "@/lib/api";
@@ -6,6 +7,7 @@ import { bestWindow, workRhythm } from "@/lib/analytics";
 import { useCategories } from "@/lib/categories";
 import type { BalanceRow } from "@/lib/balance";
 import type { DayEvent } from "@/lib/calendar";
+import type { Holiday } from "@/lib/holidays";
 import { streakDays } from "@/lib/personal";
 import { addDays, toMinutes } from "@/lib/time";
 import type { Gap } from "@/lib/scheduler";
@@ -43,6 +45,7 @@ export function PersonalStrip({
   freeToday,
   balance,
   allDay,
+  holidays,
   onProtect,
 }: {
   name: string;
@@ -55,6 +58,8 @@ export function PersonalStrip({
   freeToday: Gap[];
   balance: BalanceRow[];
   allDay: DayEvent[];
+  /** today's public holidays and festivals */
+  holidays: Holiday[];
   onProtect: (start: number, end: number) => void;
 }) {
   const streak = streakDays(recent, date);
@@ -73,17 +78,7 @@ export function PersonalStrip({
   return (
     <div className="space-y-3">
       <Intention date={date} name={name} />
-      {allDay.length > 0 && (
-        <p className="flex flex-wrap items-center gap-1.5 text-[13px]">
-          <CalendarDays size={15} className="text-sky" aria-hidden />
-          <span className="text-inksoft">All day:</span>
-          {allDay.map((e) => (
-            <span key={e.id} className="rounded-full bg-sky/15 px-2.5 py-0.5 font-semibold">
-              {e.title}
-            </span>
-          ))}
-        </p>
-      )}
+      <DayChips holidays={holidays} allDay={allDay} />
       <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="About your days">
         <Tile
           icon={<Flame size={18} className={streak ? "text-rose" : "text-inksoft"} aria-hidden />}
