@@ -227,26 +227,35 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               key={item.to}
               to={item.to}
-              className="relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium text-inksoft"
-              activeProps={{ className: "text-ink font-bold" }}
+              className="relative flex flex-1 flex-col items-center gap-1 pb-2 pt-1.5 text-[11px] font-medium text-inksoft"
+              activeProps={{ className: "font-bold !text-ink" }}
             >
-              <item.icon size={21} aria-hidden />
-              {item.short}
-              {item.to === "/today" && pending > 0 && (
-                <span
-                  className="absolute right-[calc(50%-18px)] top-1.5 h-2 w-2 rounded-full bg-amber"
-                  aria-label={`${pending} suggestions`}
-                />
+              {({ isActive }) => (
+                <>
+                  <TabIcon active={isActive}>
+                    <item.icon size={20} aria-hidden />
+                  </TabIcon>
+                  {item.short}
+                  {item.to === "/today" && pending > 0 && (
+                    <span
+                      className="absolute right-[calc(50%-26px)] top-1 h-2.5 w-2.5 rounded-full border-2 border-cream bg-amber"
+                      aria-label={`${pending} suggestions`}
+                    />
+                  )}
+                </>
               )}
             </Link>
           ))}
           <details className="relative flex flex-1">
             <summary
-              className={`flex flex-1 cursor-pointer list-none flex-col items-center gap-0.5 py-2 text-[11px] [&::-webkit-details-marker]:hidden ${
+              aria-current={inMore ? "page" : undefined}
+              className={`flex flex-1 cursor-pointer list-none flex-col items-center gap-1 pb-2 pt-1.5 text-[11px] [&::-webkit-details-marker]:hidden ${
                 inMore ? "font-bold text-ink" : "font-medium text-inksoft"
               }`}
             >
-              <Ellipsis size={21} aria-hidden />
+              <TabIcon active={inMore}>
+                <Ellipsis size={20} aria-hidden />
+              </TabIcon>
               More
             </summary>
             <div className="absolute bottom-full right-2 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-2xl border-2 border-ink bg-cream p-2">
@@ -275,6 +284,19 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </nav>
     </div>
+  );
+}
+
+/** The selected tab gets a filled pill behind its icon, so it reads at a glance in every theme. */
+function TabIcon({ active, children }: { active: boolean; children: ReactNode }) {
+  return (
+    <span
+      className={`grid h-8 w-14 place-items-center rounded-full transition-colors ${
+        active ? "bg-ink text-cream" : ""
+      }`}
+    >
+      {children}
+    </span>
   );
 }
 
