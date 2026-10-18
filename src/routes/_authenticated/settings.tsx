@@ -32,6 +32,7 @@ import {
 } from "@/lib/notify";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserId } from "@/lib/api";
+import { callName } from "@/lib/personal";
 import { fmtTime } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -60,6 +61,7 @@ type Reminders = {
   deadlines: boolean;
   focus: boolean;
   wind_down: boolean;
+  morning: boolean;
   lead_minutes: number;
 };
 
@@ -81,6 +83,7 @@ function SettingsPage() {
   const blockM = useBlockMutations();
 
   const [name, setName] = useState("");
+  const [preferred, setPreferred] = useState("");
   const [wake, setWake] = useState("07:00");
   const [sleep, setSleep] = useState("23:00");
   const [drafts, setDrafts] = useState<BlockDraft[]>([]);
@@ -89,6 +92,7 @@ function SettingsPage() {
   useEffect(() => {
     if (!profile.data) return;
     setName(profile.data.name);
+    setPreferred(profile.data.preferred_name ?? "");
     setWake(fmtTime(profile.data.wake_time) || "07:00");
     setSleep(fmtTime(profile.data.sleep_time) || "23:00");
   }, [profile.data]);
@@ -114,6 +118,7 @@ function SettingsPage() {
     deadlines: true,
     focus: true,
     wind_down: true,
+    morning: true,
     lead_minutes: 10,
     ...((prefs.data?.reminder_settings ?? {}) as Partial<Reminders>),
   };
@@ -134,8 +139,18 @@ function SettingsPage() {
 
   function saveBasics() {
     updateProfile.mutate(
-      { name: name.trim(), wake_time: wake, sleep_time: sleep },
-      { onSuccess: () => toast.success("Saved.") },
+      {
+        name: name.trim(),
+        preferred_name: preferred.trim() || null,
+        wake_time: wake,
+        sleep_time: sleep,
+      },
+      {
+        onSuccess: () => {
+          const n = callName({ name, preferred_name: preferred });
+          toast.success(n ? `Got it, ${n}.` : "Saved.");
+        },
+      },
     );
   }
 
@@ -195,6 +210,16 @@ function SettingsPage() {
             <label className="block">
               <span className={label}>Name</span>
               <input value={name} onChange={(e) => setName(e.target.value)} className={input} />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className={label}>What should DayFlow call you?</span>
+              <input
+                value={preferred}
+                maxLength={40}
+                onChange={(e) => setPreferred(e.target.value)}
+                placeholder={name.trim().split(/\s+/)[0] || "A nickname"}
+                className={input}
+              />
             </label>
             <label className="block">
               <span className={label}>Wake</span>
@@ -283,6 +308,7 @@ function SettingsPage() {
                 ["tasks", "Before things you planned"],
                 ["deadlines", "The evening before and the morning of a deadline"],
                 ["focus", "When a focus session or timed task ends"],
+                ["morning", "A good-morning summary when you wake up"],
                 ["wind_down", "A wind-down nudge before bed"],
               ] as const
             ).map(([key, text]) => (

@@ -289,6 +289,7 @@ export type Database = {
           id: string
           name: string
           onboarded: boolean
+          preferred_name: string | null
           priorities: string[]
           role: Database["public"]["Enums"]["user_role"]
           sleep_time: string
@@ -300,6 +301,7 @@ export type Database = {
           id: string
           name?: string
           onboarded?: boolean
+          preferred_name?: string | null
           priorities?: string[]
           role?: Database["public"]["Enums"]["user_role"]
           sleep_time?: string
@@ -311,6 +313,7 @@ export type Database = {
           id?: string
           name?: string
           onboarded?: boolean
+          preferred_name?: string | null
           priorities?: string[]
           role?: Database["public"]["Enums"]["user_role"]
           sleep_time?: string

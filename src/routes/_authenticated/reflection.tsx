@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
-import { useBlocks, useHabits, useMoods, useTasks } from "@/lib/api";
+import { useBlocks, useHabits, useMoods, useProfile, useTasks } from "@/lib/api";
+import { callName } from "@/lib/personal";
 import { weeklyReflection } from "@/lib/scheduler";
 import { addDays, isoDate, longDate, weekDates, weekStart } from "@/lib/time";
 
@@ -26,6 +27,7 @@ function ReflectionPage() {
   const days = useMemo(() => weekDates(start), [start]);
   const tasks = useTasks(start, addDays(start, 6));
   const blocks = useBlocks();
+  const name = callName(useProfile().data);
   const moods = useMoods(start, addDays(start, 6));
   const habits = useHabits(start, addDays(start, 6));
 
@@ -44,7 +46,7 @@ function ReflectionPage() {
     <AppShell>
       <div className="space-y-7">
         <PageHeader
-          eyebrow="Looking back"
+          eyebrow={name ? `Looking back, ${name}` : "Looking back"}
           title={`${longDate(start)} – ${longDate(addDays(start, 6))}`}
         />
 

@@ -34,6 +34,7 @@ import {
 } from "@/lib/api";
 import { categoryPayload } from "@/lib/categories";
 import { analyzeMood, type MoodAction } from "@/lib/mood";
+import { callName, cheer, daySummary, greetingLine } from "@/lib/personal";
 import { planDay } from "@/lib/suggestions.functions";
 import {
   blocksForDate,
@@ -48,7 +49,6 @@ import {
   fmtDuration,
   fmtTime,
   fromMinutes,
-  greeting,
   isoDate,
   longDate,
   nowMinutes,
@@ -108,6 +108,7 @@ function TodayPage() {
   const logHabit = useLogHabit();
 
   const isToday = date === isoDate();
+  const name = callName(profile.data);
   const wake = fmtTime(profile.data?.wake_time) || "07:00";
   const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
 
@@ -208,6 +209,21 @@ function TodayPage() {
       );
     }
     setDraft(null);
+  }
+
+  function toggleDone(t: Task) {
+    const finishing = t.status !== "done";
+    taskM.update.mutate(
+      { id: t.id, status: finishing ? "done" : "planned" },
+      {
+        onSuccess: () => {
+          if (!finishing) return;
+          const all = tasks.data ?? [];
+          const done = all.filter((x) => x.status === "done" || x.id === t.id).length;
+          toast.success(cheer(done, all.length, name));
+        },
+      },
+    );
   }
 
   function accept(s: Suggestion) {
@@ -335,12 +351,13 @@ function TodayPage() {
     <AppShell>
       <div className="space-y-8">
         <PageHeader
-          eyebrow={
-            isToday
-              ? `${greeting(now ?? 9 * 60)}, ${profile.data?.name?.split(" ")[0] || "there"}`
-              : "Planning ahead"
+          eyebrow={isToday ? longDate(date) : "Planning ahead"}
+          title={isToday ? greetingLine(now ?? 9 * 60, name) : longDate(date)}
+          subtitle={
+            isToday && now !== null && !tasks.isLoading && !blocks.isLoading
+              ? daySummary({ entries, now, date, deadlines: deadlines.data ?? [] })
+              : undefined
           }
-          title={longDate(date)}
         />
 
         <div className="flex items-center gap-2">
@@ -436,9 +453,7 @@ function TodayPage() {
             <Timeline
               entries={entries}
               now={isToday ? now : null}
-              onToggleDone={(t) =>
-                taskM.update.mutate({ id: t.id, status: t.status === "done" ? "planned" : "done" })
-              }
+              onToggleDone={toggleDone}
               onEditTask={(t) => setDraft(draftFromTask(t))}
               onNudgeTask={nudge}
               onResizeTask={resize}
@@ -509,6 +524,7 @@ function TodayPage() {
 
         <section className="grid gap-4 sm:grid-cols-2">
           <MoodCard
+            name={name}
             date={date}
             today={(moods.data ?? []).find((m) => m.date === date)}
             report={mood}

@@ -92,12 +92,6 @@ export function nowMinutes(): number {
   return n.getHours() * 60 + n.getMinutes();
 }
 
-export function greeting(mins: number = nowMinutes()): string {
-  if (mins < 12 * 60) return "Good morning";
-  if (mins < 17 * 60) return "Good afternoon";
-  return "Good evening";
-}
-
 export function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
   return aStart < bEnd && bStart < aEnd;
 }
