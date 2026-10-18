@@ -11,6 +11,7 @@ import { CategoryLabel, CategoryPicker } from "@/components/dayflow/Categories";
 import { secondsLeft, useFocusState, writeFocus } from "@/lib/focus-timer";
 import { enableNotifications, notificationPermission } from "@/lib/notify";
 import { isoDate } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 const TABS = [
   { key: "focus", label: "Focus timer" },
@@ -61,6 +62,7 @@ function FocusPage() {
   const left = timer ? secondsLeft(timer) : minutes * 60;
 
   function start() {
+    haptic();
     writeFocus({
       label: chosen?.title ?? "Focus session",
       taskId: chosen?.id ?? null,
@@ -75,6 +77,7 @@ function FocusPage() {
 
   function stop() {
     if (!timer) return;
+    haptic([12, 50, 20]);
     const done = timer.minutes * 60 - secondsLeft(timer);
     writeFocus(null);
     if (done < 60) return;
@@ -203,13 +206,14 @@ function FocusPage() {
                   <>
                     <DFButton
                       variant="outline"
-                      onClick={() =>
+                      onClick={() => {
+                        haptic(10);
                         writeFocus(
                           timer.endsAt === null
                             ? { ...timer, endsAt: Date.now() + timer.remaining * 1000 }
                             : { ...timer, endsAt: null, remaining: secondsLeft(timer) },
-                        )
-                      }
+                        );
+                      }}
                     >
                       {timer.endsAt === null ? "Resume" : "Pause"}
                     </DFButton>

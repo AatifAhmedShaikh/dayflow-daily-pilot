@@ -1,5 +1,5 @@
 import type { Block, Prefs, Task, Deadline } from "@/lib/api";
-import { countPhrase, greetingLine } from "@/lib/personal";
+import { countPhrase } from "@/lib/personal";
 import { addDays, fmtTime, fromMinutes, parseISODate, toMinutes } from "@/lib/time";
 
 type ReminderSettings = {
@@ -125,31 +125,54 @@ export function planReminders(args: {
     }
   }
 
-  if (s.morning && args.wakeTime) {
-    const wake = toMinutes(args.wakeTime);
-    const planned = args.tasks.filter((t) => t.start_time && t.status === "planned");
-    const first = [
-      ...args.blocks.map((b) => ({ title: b.title, at: toMinutes(b.start_time) })),
-      ...planned.map((t) => ({ title: t.title, at: toMinutes(t.start_time) })),
-    ]
-      .filter((x) => x.at >= wake)
-      .sort((a, b) => a.at - b.at)[0];
-    push(wake, {
-      type: "morning",
-      title: greetingLine(wake, args.name ?? ""),
-      message: first
-        ? `${countPhrase(args.blocks.length, planned.length)} today. First up: ${first.title} at ${fromMinutes(first.at)}.`
-        : "Nothing fixed today. The day is yours to shape.",
-    });
-  }
-
-  if (s.wind_down) {
-    push(toMinutes(args.sleepTime) - 45, {
-      type: "wind_down",
-      title: args.name ? `Time to wind down, ${args.name}` : "Time to wind down",
-      message: "Screens off soon. Tomorrow starts easier.",
-    });
-  }
+  // the good-morning hello and the wind-down nudge always come, whatever the toggles
+  // and quiet hours say: they follow your own wake and sleep times
+  const wake = toMinutes(args.wakeTime || "07:00");
+  const planned = args.tasks.filter((t) => t.start_time && t.status === "planned");
+  const first = [
+    ...args.blocks.map((b) => ({ title: b.title, at: toMinutes(b.start_time) })),
+    ...planned.map((t) => ({ title: t.title, at: toMinutes(t.start_time) })),
+  ]
+    .filter((x) => x.at >= wake)
+    .sort((a, b) => a.at - b.at)[0];
+  out.push(
+    ...dailyGreetings({
+      date: args.date,
+      wakeTime: args.wakeTime || "07:00",
+      sleepTime: args.sleepTime,
+      name: args.name,
+      firstUp: first
+        ? `${countPhrase(args.blocks.length, planned.length)} today, first up ${first.title} at ${fromMinutes(first.at)}.`
+        : null,
+    }),
+  );
 
   return out.sort((a, b) => a.scheduled_for.localeCompare(b.scheduled_for));
+}
+
+/** The two notifications everyone gets every day: good morning at wake time, wind down before sleep. */
+export function dailyGreetings(args: {
+  date: string;
+  wakeTime: string;
+  sleepTime: string;
+  name?: string | undefined;
+  /** a line about the day, when we know it */
+  firstUp?: string | null;
+}): PlannedReminder[] {
+  const who = args.name ? `, ${args.name}` : "";
+  const windDown = (toMinutes(args.sleepTime) - 45 + 24 * 60) % (24 * 60);
+  return [
+    {
+      type: "morning",
+      title: `Good morning${who}`,
+      message: `Hope we have a great day ahead.${args.firstUp ? ` ${args.firstUp}` : ""}`,
+      scheduled_for: localStamp(args.date, toMinutes(args.wakeTime)),
+    },
+    {
+      type: "wind_down",
+      title: `Time to wind down${who}`,
+      message: "Screens off soon. Tomorrow starts easier.",
+      scheduled_for: localStamp(args.date, windDown),
+    },
+  ];
 }

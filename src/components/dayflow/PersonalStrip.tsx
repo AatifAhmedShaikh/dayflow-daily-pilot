@@ -24,7 +24,7 @@ function Tile({
   action?: ReactNode;
 }) {
   return (
-    <li className="flex min-w-0 items-start gap-2.5 rounded-2xl border border-line bg-cream p-3">
+    <li className="flex w-[168px] shrink-0 snap-start items-start gap-2.5 rounded-2xl border border-line bg-cream p-3 sm:w-auto sm:min-w-0">
       <span className="mt-0.5 shrink-0">{icon}</span>
       <span className="min-w-0">
         <span className="block text-[14px] font-bold leading-snug">{title}</span>
@@ -79,7 +79,10 @@ export function PersonalStrip({
     <div className="space-y-3">
       <Intention date={date} name={name} />
       <DayChips holidays={holidays} allDay={allDay} />
-      <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="About your days">
+      <ul
+        className="-mx-5 flex snap-x gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:px-0 lg:grid-cols-4"
+        aria-label="About your days"
+      >
         <Tile
           icon={<Flame size={18} className={streak ? "text-rose" : "text-inksoft"} aria-hidden />}
           title={

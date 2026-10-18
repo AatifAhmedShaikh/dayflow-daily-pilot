@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Block, Goal, Habit, Mood, Prefs, Task } from "@/lib/api";
 import { computeBalance, balanceInsights } from "@/lib/balance";
 import { analyzeMood } from "@/lib/mood";
-import { planReminders } from "@/lib/notifications";
+import { dailyGreetings, planReminders } from "@/lib/notifications";
 import { normalizeBlocks, normalizeTopics } from "@/lib/ocr-parse";
 import { stepValue } from "@/lib/planner-rules";
 import {
@@ -460,7 +460,41 @@ const morning = planReminders({
   name: "Priya",
 }).find((r) => r.type === "morning");
 assert.equal(morning?.title, "Good morning, Priya");
-assert.equal(morning?.message, "1 class today. First up: Class at 09:00.");
+assert.equal(
+  morning?.message,
+  "Hope we have a great day ahead. 1 class today, first up Class at 09:00.",
+);
+// the hello and the wind-down nudge come even with every toggle off and quiet hours over them
+const always = planReminders({
+  date: MON,
+  blocks: [],
+  tasks: [],
+  deadlines: [],
+  prefs: {
+    ...prefs,
+    reminder_settings: { morning: false, wind_down: false, classes: false, tasks: false },
+    quiet_hours_start: "21:00:00",
+    quiet_hours_end: "08:00:00",
+  },
+  sleepTime: "23:00",
+  wakeTime: "06:30",
+  name: "Priya",
+});
+assert.deepEqual(
+  always.map((r) => [r.type, r.title, new Date(r.scheduled_for).getHours()]),
+  [
+    ["morning", "Good morning, Priya", 6],
+    ["wind_down", "Time to wind down, Priya", 22],
+  ],
+);
+assert.equal(always[0]!.message, "Hope we have a great day ahead.");
+assert.equal(
+  new Date(
+    dailyGreetings({ date: MON, wakeTime: "07:00", sleepTime: "00:30" })[1]!.scheduled_for,
+  ).getHours(),
+  23,
+  "a past-midnight bedtime winds down the evening before",
+);
 
 /* morning briefing: missions, drop list, attention, a plan that avoids fixed blocks */
 const exam = {

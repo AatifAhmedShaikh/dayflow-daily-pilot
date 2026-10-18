@@ -26,6 +26,7 @@ import { resolveTheme } from "@/lib/modes";
 import { REMEMBERED_NAME, callName } from "@/lib/personal";
 import { useGoals, useHabits, useProfile, useSuggestions, useTasks, useUi } from "@/lib/api";
 import { isoDate, weekStart, addDays, nowMinutes } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 const NAV = [
   { to: "/today", label: "Today", short: "Today", icon: CalendarClock },
@@ -229,6 +230,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               key={item.to}
               to={item.to}
+              onClick={() => haptic(8)}
               className="relative flex flex-1 flex-col items-center gap-1 pb-2 pt-1.5 text-[11px] font-medium text-inksoft"
               activeProps={{ className: "font-bold !text-ink" }}
             >

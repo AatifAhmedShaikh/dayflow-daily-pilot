@@ -57,7 +57,11 @@ export function ModeSwitcher({ compact = false }: { compact?: boolean }) {
       </select>
     );
   return (
-    <div role="radiogroup" aria-label="Mode" className="flex flex-wrap gap-1.5">
+    <div
+      role="radiogroup"
+      aria-label="Mode"
+      className="-mx-5 flex gap-1.5 overflow-x-auto px-5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0"
+    >
       {MODES.map((m) => (
         <button
           key={m.key}
@@ -65,7 +69,7 @@ export function ModeSwitcher({ compact = false }: { compact?: boolean }) {
           aria-checked={ui.mode === m.key}
           title={m.blurb}
           onClick={() => update.save({ mode: m.key })}
-          className={`h-8 rounded-full px-3 text-[13px] font-semibold transition-colors ${
+          className={`h-8 shrink-0 rounded-full px-3 text-[13px] font-semibold transition-colors ${
             ui.mode === m.key
               ? "bg-ink text-cream"
               : "border border-line text-inksoft hover:bg-ink/5"

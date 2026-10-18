@@ -19,6 +19,7 @@ import {
   usePrefs,
   useProfile,
   useHolidays,
+  useResetAccount,
   useUi,
   useUpdatePrefs,
   useUpdateProfile,
@@ -315,6 +316,10 @@ function SettingsPage() {
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">Reminders</h2>
           <NotificationSetup />
+          <p className="mt-3 text-[14px] text-inksoft">
+            Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
+            minutes before bed. Those two are always on.
+          </p>
           <div className="mt-3 space-y-2">
             {(
               [
@@ -322,8 +327,6 @@ function SettingsPage() {
                 ["tasks", "Before things you planned"],
                 ["deadlines", "The evening before and the morning of a deadline"],
                 ["focus", "When a focus session or timed task ends"],
-                ["morning", "A good-morning summary when you wake up"],
-                ["wind_down", "A wind-down nudge before bed"],
               ] as const
             ).map(([key, text]) => (
               <label key={key} className="flex items-center gap-3 text-[15px]">
@@ -480,10 +483,15 @@ function SettingsPage() {
 
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">Account</h2>
+          <p className="mt-1 text-[14px] text-inksoft">
+            Redo setup walks you through your basics, fixed week and priorities again, starting from
+            what you have now.
+          </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <DFButton variant="outline" size="sm" onClick={() => navigate({ to: "/onboarding" })}>
               Redo setup
             </DFButton>
+            <ResetAccount />
             <DFButton
               variant="quiet"
               size="sm"
@@ -504,6 +512,77 @@ function SettingsPage() {
 const label = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
 const input =
   "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] outline-none focus:border-ink";
+
+/** Deletes everything you've added, after you type RESET, and starts setup again. */
+function ResetAccount() {
+  const reset = useResetAccount();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const confirmed = typed.trim().toUpperCase() === "RESET";
+  return (
+    <>
+      <DFButton
+        variant="danger"
+        size="sm"
+        onClick={() => {
+          setTyped("");
+          setOpen(true);
+        }}
+      >
+        Reset DayFlow
+      </DFButton>
+      {open && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reset DayFlow"
+          className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 sm:items-center sm:p-6"
+          onClick={(e) => e.target === e.currentTarget && setOpen(false)}
+        >
+          <div className="w-full max-w-md rounded-t-3xl border-t-[3px] border-ink bg-cream p-5 sm:rounded-3xl sm:border-2 sm:p-6">
+            <h2 className="text-[22px] font-extrabold">Start over?</h2>
+            <p className="mt-2 text-[14px] leading-snug text-inksoft">
+              This deletes your timetable, tasks, goals, deadlines, moods, habits, focus sessions,
+              checklists, courses, categories and alarms, and resets your settings. Your account and
+              name stay. This can't be undone.
+            </p>
+            <label className="mt-4 block text-[13px] font-semibold">
+              Type RESET to confirm
+              <input
+                value={typed}
+                autoCapitalize="characters"
+                autoComplete="off"
+                onChange={(e) => setTyped(e.target.value)}
+                className={`${input} mt-1`}
+              />
+            </label>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <DFButton
+                className="flex-1 bg-rose text-cream hover:bg-rose/90"
+                disabled={!confirmed || reset.isPending}
+                onClick={() =>
+                  reset.mutate(undefined, {
+                    onSuccess: () => {
+                      toast.success("DayFlow is reset. Let's set it up again.");
+                      navigate({ to: "/onboarding", replace: true });
+                    },
+                    onError: (e) => toast.error(e.message),
+                  })
+                }
+              >
+                {reset.isPending ? "Resetting…" : "Delete everything"}
+              </DFButton>
+              <DFButton variant="quiet" onClick={() => setOpen(false)}>
+                Cancel
+              </DFButton>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
 
 /** Each person connects their own Google Calendar with its private iCal address. */
 function GoogleCalendarSettings() {

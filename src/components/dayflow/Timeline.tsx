@@ -1,3 +1,4 @@
+import { Check, Ellipsis, Play } from "lucide-react";
 import { CategoryLabel } from "./Categories";
 import { useCategories } from "@/lib/categories";
 import { DFButton } from "@/components/dayflow/Button";
@@ -5,6 +6,7 @@ import type { Suggestion, Task } from "@/lib/api";
 import { isCalendarBlock } from "@/lib/calendar";
 import type { TimelineEntry } from "@/lib/scheduler";
 import { fmtDuration, fmtTime, fromMinutes } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 type Props = {
   entries: TimelineEntry[];
@@ -27,7 +29,7 @@ function badge(e: TimelineEntry): string {
   if (e.status === "skipped") return "Dropped";
   if (e.status === "in_progress") return "Running";
   if (e.status === "paused") return "Paused";
-  return e.task?.source === "exam_plan" ? "Revision" : "Flexible";
+  return e.task?.source === "exam_plan" ? "Revision" : "";
 }
 
 export function Timeline({
@@ -99,8 +101,8 @@ export function Timeline({
               </span>
 
               {e.kind === "free" ? (
-                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-ink/25 px-3 py-2">
-                  <span className="text-[14px] text-inksoft">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-ink/20 px-3 py-1.5">
+                  <span className="text-[13px] text-inksoft">
                     {fmtDuration(e.end - freeFrom)} free
                   </span>
                   <button
@@ -179,17 +181,19 @@ export function Timeline({
                         )}
                       </p>
                     </div>
-                    <span
-                      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                        e.kind === "fixed"
-                          ? "bg-ink/10 text-ink"
-                          : e.status === "done"
-                            ? "text-inksoft"
-                            : "bg-olive/12 text-olive"
-                      }`}
-                    >
-                      {badge(e)}
-                    </span>
+                    {badge(e) && (
+                      <span
+                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          e.kind === "fixed"
+                            ? "bg-ink/10 text-ink"
+                            : e.status === "done"
+                              ? "text-inksoft"
+                              : "bg-olive/12 text-olive"
+                        }`}
+                      >
+                        {badge(e)}
+                      </span>
+                    )}
                   </div>
 
                   {e.status === "skipped" && e.task && onRestoreTask && (
@@ -201,48 +205,71 @@ export function Timeline({
                     </button>
                   )}
                   {e.kind === "task" && e.task && !e.task.started_at && e.status !== "skipped" && (
-                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
-                      {onStartTask && e.status === "planned" && (
-                        <button
-                          onClick={() => e.task && onStartTask(e.task)}
-                          className="font-semibold text-ink underline"
-                        >
-                          Start now
-                        </button>
-                      )}
+                    <div className="mt-2 flex items-center gap-1.5">
                       <button
                         onClick={() => e.task && onToggleDone(e.task)}
-                        className="font-semibold text-olive underline"
+                        aria-label={e.status === "done" ? "Not done" : "Mark done"}
+                        className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-semibold ${
+                          e.status === "done"
+                            ? "border-line text-inksoft"
+                            : "border-olive/40 text-olive"
+                        }`}
                       >
-                        {e.status === "done" ? "Not done" : "Mark done"}
+                        <Check size={14} aria-hidden />
+                        {e.status === "done" ? "Undo" : "Done"}
                       </button>
-                      <button
-                        onClick={() => e.task && onEditTask(e.task)}
-                        className="text-inksoft underline"
-                      >
-                        Edit
-                      </button>
-                      <details className="text-inksoft">
-                        <summary className="cursor-pointer underline">Move or resize</summary>
-                        <span className="mt-1.5 flex flex-wrap gap-1">
-                          {(
-                            [
-                              ["−30m", "30 minutes earlier", onNudgeTask, -30],
-                              ["+30m", "30 minutes later", onNudgeTask, 30],
-                              ["shorter", "15 minutes shorter", onResizeTask, -15],
-                              ["longer", "15 minutes longer", onResizeTask, 15],
-                            ] as const
-                          ).map(([text, label, change, minutes]) => (
-                            <button
-                              key={text}
-                              aria-label={`Make ${e.title} ${label}`}
-                              onClick={() => e.task && change(e.task, minutes)}
-                              className="rounded-md border border-line px-2 py-0.5"
-                            >
-                              {text}
-                            </button>
-                          ))}
-                        </span>
+                      {onStartTask && e.status === "planned" && (
+                        <button
+                          onClick={() => {
+                            haptic();
+                            if (e.task) onStartTask(e.task);
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-semibold"
+                        >
+                          <Play size={12} aria-hidden />
+                          Start
+                        </button>
+                      )}
+                      <details className="relative ml-auto">
+                        <summary
+                          aria-label={`More for ${e.title}`}
+                          className="grid size-8 cursor-pointer list-none place-items-center rounded-full text-inksoft hover:bg-ink/5 [&::-webkit-details-marker]:hidden"
+                        >
+                          <Ellipsis size={16} aria-hidden />
+                        </summary>
+                        <div className="absolute right-0 z-10 mt-1 w-52 rounded-xl border border-line bg-cream p-2 shadow-lg">
+                          <button
+                            onClick={(ev) => {
+                              ev.currentTarget.closest("details")?.removeAttribute("open");
+                              if (e.task) onEditTask(e.task);
+                            }}
+                            className="block w-full rounded-lg px-2 py-1.5 text-left text-[14px] font-semibold hover:bg-ink/5"
+                          >
+                            Edit
+                          </button>
+                          <p className="mt-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-inksoft">
+                            Move or resize
+                          </p>
+                          <div className="mt-1 grid grid-cols-2 gap-1">
+                            {(
+                              [
+                                ["30 min earlier", "30 minutes earlier", onNudgeTask, -30],
+                                ["30 min later", "30 minutes later", onNudgeTask, 30],
+                                ["Shorter", "15 minutes shorter", onResizeTask, -15],
+                                ["Longer", "15 minutes longer", onResizeTask, 15],
+                              ] as const
+                            ).map(([text, label, change, minutes]) => (
+                              <button
+                                key={text}
+                                aria-label={`Make ${e.title} ${label}`}
+                                onClick={() => e.task && change(e.task, minutes)}
+                                className="rounded-lg border border-line px-2 py-1 text-[12px]"
+                              >
+                                {text}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                       </details>
                     </div>
                   )}

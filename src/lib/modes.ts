@@ -18,7 +18,6 @@ const SECTIONS = {
   exam: ["study"],
   mood: ["training", "planning"],
   log: ["training"],
-  soon: [],
 } satisfies Record<string, Mode[]>;
 
 export const shows = (mode: Mode, section: keyof typeof SECTIONS) =>

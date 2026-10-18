@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
@@ -8,6 +9,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import { Launchpad } from "@/components/dayflow/Launchpad";
 import { ModePanel, ModeSwitcher } from "@/components/dayflow/ModePanel";
 import { MoodCard } from "@/components/dayflow/MoodCard";
+import { NotificationNudge } from "@/components/dayflow/NotificationNudge";
 import { PersonalStrip } from "@/components/dayflow/PersonalStrip";
 import { DayChips } from "@/components/dayflow/DayChips";
 import { Shutdown, closedKey } from "@/components/dayflow/Shutdown";
@@ -72,6 +74,7 @@ import {
   toMinutes,
   weekStart,
 } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 export const Route = createFileRoute("/_authenticated/today")({
   validateSearch: (search: Record<string, unknown>): { date?: string } =>
@@ -181,7 +184,7 @@ function TodayPage() {
   const comingUp = entries
     .filter((e) => (e.kind === "fixed" || e.kind === "task") && e.status !== "done")
     .filter((e) => now !== null && !e.anytime && e.start > now)
-    .slice(0, 4);
+    .slice(0, 3);
   const mood = useMemo(
     () =>
       analyzeMood({
@@ -318,6 +321,7 @@ function TodayPage() {
 
   function toggleDone(t: Task) {
     const finishing = t.status !== "done";
+    haptic(finishing ? [12, 50, 20] : 10);
     taskM.update.mutate(
       { id: t.id, status: finishing ? "done" : "planned" },
       {
@@ -458,7 +462,6 @@ function TodayPage() {
     ((prefs.data?.wellness_preferences ?? {}) as Record<string, unknown>)["water_target_ml"] ??
       2000,
   );
-  const soon = (deadlines.data ?? []).slice(0, 3);
 
   const exam =
     (deadlines.data ?? []).find((d) => d.type === "exam" && daysUntil(d.date, date) <= 14) ??
@@ -468,7 +471,7 @@ function TodayPage() {
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow={isToday ? longDate(date) : "Planning ahead"}
           title={isToday ? greetingLine(now ?? 9 * 60, name) : longDate(date)}
@@ -478,6 +481,8 @@ function TodayPage() {
               : undefined
           }
         />
+
+        {isToday && <NotificationNudge name={name} />}
 
         {isToday && now !== null && !recentTasks.isLoading && (
           <PersonalStrip
@@ -518,17 +523,27 @@ function TodayPage() {
 
         <ModeSwitcher />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <DFButton variant="quiet" size="sm" onClick={() => setDate(addDays(date, -1))}>
-            ← Previous
+        <div className="flex items-center gap-2">
+          <DFButton
+            variant="quiet"
+            size="icon"
+            aria-label="Previous day"
+            onClick={() => setDate(addDays(date, -1))}
+          >
+            <ChevronLeft size={18} aria-hidden />
           </DFButton>
           {!isToday && (
             <DFButton variant="quiet" size="sm" onClick={() => setDate(isoDate())}>
               Today
             </DFButton>
           )}
-          <DFButton variant="quiet" size="sm" onClick={() => setDate(addDays(date, 1))}>
-            Next →
+          <DFButton
+            variant="quiet"
+            size="icon"
+            aria-label="Next day"
+            onClick={() => setDate(addDays(date, 1))}
+          >
+            <ChevronRight size={18} aria-hidden />
           </DFButton>
           {isToday && (
             <DFButton
@@ -541,6 +556,64 @@ function TodayPage() {
             </DFButton>
           )}
         </div>
+
+        {isToday && now !== null && (!runningTask.data || comingUp.length > 0) && (
+          <section
+            aria-label="Your schedule"
+            className="rounded-2xl border-2 border-ink bg-olive/8 p-5"
+          >
+            {!runningTask.data && (
+              <>
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
+                  Right now
+                </p>
+                <p className="mt-1.5 text-[20px] font-extrabold leading-snug">
+                  {current
+                    ? current.title
+                    : comingUp.length
+                      ? "Free time"
+                      : "The rest of today is yours"}
+                </p>
+                <p className="mt-0.5 text-[14px] text-inksoft tnum">
+                  {current
+                    ? `Until ${fromMinutes(current.end)} · ${fmtDuration(current.end - now)} left`
+                    : next
+                      ? `${fmtDuration(next.start - now)} until ${next.title}`
+                      : "Nothing else is scheduled."}
+                </p>
+              </>
+            )}
+            {comingUp.length > 0 && (
+              <div>
+                <p
+                  className={`text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft ${runningTask.data ? "" : "mt-4"}`}
+                >
+                  Coming up today
+                </p>
+                <ol className="mt-1 divide-y divide-ink/10">
+                  {comingUp.map((e) => (
+                    <li key={e.id} className="flex items-baseline gap-3 py-2">
+                      <span className="w-[46px] shrink-0 text-[14px] font-bold tnum">
+                        {fromMinutes(e.start)}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+                        {e.title}
+                        {e.kind === "fixed" && (
+                          <span className="ml-1.5 text-[12px] font-normal text-inksoft">
+                            {e.block && isCalendarBlock(e.block) ? "Google" : "fixed"}
+                          </span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-[12px] text-inksoft tnum">
+                        in {fmtDuration(e.start - now)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </section>
+        )}
 
         {isToday &&
           now !== null &&
@@ -598,64 +671,6 @@ function TodayPage() {
           balance={balance}
           onToggleDone={toggleDone}
         />
-
-        {isToday && now !== null && (!runningTask.data || comingUp.length > 0) && (
-          <section
-            aria-label="Your schedule"
-            className="rounded-2xl border-2 border-ink bg-olive/8 p-5"
-          >
-            {!runningTask.data && (
-              <>
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
-                  Right now
-                </p>
-                <p className="mt-1.5 text-[20px] font-extrabold leading-snug">
-                  {current
-                    ? current.title
-                    : comingUp.length
-                      ? "Free time"
-                      : "The rest of today is yours"}
-                </p>
-                <p className="mt-0.5 text-[14px] text-inksoft tnum">
-                  {current
-                    ? `Until ${fromMinutes(current.end)} · ${fmtDuration(current.end - now)} left`
-                    : next
-                      ? `${fmtDuration(next.start - now)} until ${next.title}`
-                      : "Nothing else is scheduled."}
-                </p>
-              </>
-            )}
-            {comingUp.length > 0 && (
-              <>
-                <p
-                  className={`text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft ${runningTask.data ? "" : "mt-4"}`}
-                >
-                  Coming up today
-                </p>
-                <ol className="mt-1 divide-y divide-ink/10">
-                  {comingUp.map((e) => (
-                    <li key={e.id} className="flex items-baseline gap-3 py-2">
-                      <span className="w-[46px] shrink-0 text-[14px] font-bold tnum">
-                        {fromMinutes(e.start)}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-                        {e.title}
-                        {e.kind === "fixed" && (
-                          <span className="ml-1.5 text-[12px] font-normal text-inksoft">
-                            {e.block && isCalendarBlock(e.block) ? "Google" : "fixed"}
-                          </span>
-                        )}
-                      </span>
-                      <span className="shrink-0 text-[12px] text-inksoft tnum">
-                        in {fmtDuration(e.start - now)}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            )}
-          </section>
-        )}
 
         <section>
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -814,32 +829,6 @@ function TodayPage() {
             </div>
           )}
         </section>
-
-        {soon.length > 0 && shows(mode, "soon") && (
-          <section>
-            <div className="mb-2 flex items-baseline justify-between">
-              <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-                Coming up
-              </h2>
-              <Link to="/deadlines" className="text-[13px] font-semibold text-olive underline">
-                All deadlines
-              </Link>
-            </div>
-            <ul className="divide-y divide-line">
-              {soon.map((d) => {
-                const away = daysUntil(d.date, date);
-                return (
-                  <li key={d.id} className="flex items-center justify-between py-2.5">
-                    <span className="text-[15px] font-semibold">{d.title}</span>
-                    <span className="text-[13px] text-inksoft">
-                      {away === 0 ? "today" : away === 1 ? "tomorrow" : `in ${away} days`}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
       </div>
 
       <Shutdown

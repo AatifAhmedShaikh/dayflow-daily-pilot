@@ -1,4 +1,4 @@
-import { Sunrise } from "lucide-react";
+import { Check, Sunrise } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -6,6 +6,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import { useTaskMutations, type Task } from "@/lib/api";
 import type { Briefing, Mission } from "@/lib/briefing";
 import { addDays, fromMinutes, longDate } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 const KIND_LABEL = { fixed: "fixed", task: "planned", proposed: "suggested" } as const;
 const heading = "text-[11px] font-bold uppercase tracking-[0.16em]";
@@ -33,6 +34,7 @@ export function Launchpad({
 }) {
   const key = `dayflow:launchpad:${date}`;
   const [open, setOpen] = useState(false);
+  const [allAttention, setAllAttention] = useState(false);
   const taskM = useTaskMutations();
 
   useEffect(() => {
@@ -123,45 +125,54 @@ export function Launchpad({
             {briefing.missions.length ? (
               <ol className="mt-2 space-y-2.5">
                 {briefing.missions.map((m, i) => (
-                  <li key={m.key} className="flex flex-wrap items-start gap-3">
+                  <li key={m.key} className="flex items-center gap-3">
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-bold text-cream">
                       {i + 1}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span
-                        className={`block text-[15px] font-semibold ${m.task?.status === "done" ? "text-inksoft line-through" : ""}`}
-                      >
+                      <span className="block text-[15px] font-semibold leading-snug">
                         {m.title}
                       </span>
-                      <span className="block text-[13px] text-inksoft">{m.why}</span>
+                      <span className="block text-[12px] text-inksoft">{m.why}</span>
                     </span>
-                    <span className="flex w-full gap-1.5 pl-10 sm:w-auto sm:pl-0">
-                      {m.task ? (
-                        <>
-                          {onStart && m.task.date === date && m.task.status === "planned" && (
-                            <DFButton size="sm" variant="olive" onClick={() => onStart(m.task!)}>
-                              Start
-                            </DFButton>
-                          )}
-                          {m.task.date < date && (
-                            <DFButton
-                              size="sm"
-                              variant="outline"
-                              onClick={() => move(m.task!, date, "Brought into today.")}
-                            >
-                              Bring to today
-                            </DFButton>
-                          )}
-                          <DFButton size="sm" variant="quiet" onClick={() => onToggleDone(m.task!)}>
-                            Done
-                          </DFButton>
-                        </>
-                      ) : (
-                        <DFButton size="sm" variant="outline" onClick={() => onPlanMission(m)}>
-                          Plan it
+                    {!m.task ? (
+                      <DFButton size="sm" variant="outline" onClick={() => onPlanMission(m)}>
+                        Plan it
+                      </DFButton>
+                    ) : m.task.date < date ? (
+                      <DFButton
+                        size="sm"
+                        variant="outline"
+                        onClick={() => move(m.task!, date, "Brought into today.")}
+                      >
+                        Today
+                      </DFButton>
+                    ) : (
+                      onStart &&
+                      m.task.status === "planned" && (
+                        <DFButton
+                          size="sm"
+                          variant="olive"
+                          onClick={() => {
+                            haptic();
+                            onStart(m.task!);
+                          }}
+                        >
+                          Start
                         </DFButton>
-                      )}
-                    </span>
+                      )
+                    )}
+                    {m.task && (
+                      <DFButton
+                        size="icon"
+                        variant="quiet"
+                        aria-label={`Mark ${m.title} done`}
+                        title="Done"
+                        onClick={() => onToggleDone(m.task!)}
+                      >
+                        <Check size={16} aria-hidden />
+                      </DFButton>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -176,10 +187,18 @@ export function Launchpad({
             <div>
               <p className={`${heading} text-rose`}>What deserves attention</p>
               <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[14px]">
-                {briefing.attention.map((a) => (
+                {(allAttention ? briefing.attention : briefing.attention.slice(0, 3)).map((a) => (
                   <li key={a}>{a}</li>
                 ))}
               </ul>
+              {briefing.attention.length > 3 && (
+                <button
+                  onClick={() => setAllAttention(!allAttention)}
+                  className="mt-1 text-[13px] font-semibold text-inksoft underline"
+                >
+                  {allAttention ? "Show less" : `${briefing.attention.length - 3} more`}
+                </button>
+              )}
             </div>
           )}
 

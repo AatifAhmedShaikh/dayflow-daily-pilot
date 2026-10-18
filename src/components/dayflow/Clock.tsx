@@ -16,6 +16,8 @@ import {
 } from "@/lib/alarms";
 import { notificationPermission, notify } from "@/lib/notify";
 import { STOPPED, fmtStopwatch, totalMs, useStopwatch, writeStopwatch } from "@/lib/stopwatch";
+import { fmtClock } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 /* ---------------- sound ---------------- */
 
@@ -107,12 +109,18 @@ export function StopwatchPanel() {
             <>
               <DFButton
                 variant="outline"
-                onClick={() => writeStopwatch({ ...sw, laps: [...sw.laps, totalMs(sw)] })}
+                onClick={() => {
+                  haptic(10);
+                  writeStopwatch({ ...sw, laps: [...sw.laps, totalMs(sw)] });
+                }}
               >
                 Lap
               </DFButton>
               <DFButton
-                onClick={() => writeStopwatch({ ...sw, startedAt: null, elapsed: totalMs(sw) })}
+                onClick={() => {
+                  haptic(10);
+                  writeStopwatch({ ...sw, startedAt: null, elapsed: totalMs(sw) });
+                }}
               >
                 Pause
               </DFButton>
@@ -120,13 +128,22 @@ export function StopwatchPanel() {
           ) : (
             <>
               {total > 0 && (
-                <DFButton variant="outline" onClick={() => writeStopwatch(STOPPED)}>
+                <DFButton
+                  variant="outline"
+                  onClick={() => {
+                    haptic(10);
+                    writeStopwatch(STOPPED);
+                  }}
+                >
                   Reset
                 </DFButton>
               )}
               <DFButton
                 variant="olive"
-                onClick={() => writeStopwatch({ ...sw, startedAt: Date.now() })}
+                onClick={() => {
+                  haptic();
+                  writeStopwatch({ ...sw, startedAt: Date.now() });
+                }}
               >
                 {total ? "Resume" : "Start"}
               </DFButton>
@@ -295,7 +312,7 @@ export function AlarmsPanel() {
     save(id ? ui.alarms.map((x) => (x.id === id ? fresh : x)) : [...ui.alarms, fresh]);
     setEditing(null);
     const at = ringTimes(fresh, Date.now())[0];
-    if (at) toast.success(`Alarm set for ${a.time}, ${ringsIn(at)}.`);
+    if (at) toast.success(`Alarm set for ${fmtClock(a.time)}, ${ringsIn(at)}.`);
   };
 
   return (
@@ -305,7 +322,7 @@ export function AlarmsPanel() {
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">Next alarm</p>
           <p className="mt-1 text-[20px] font-extrabold">
             {next
-              ? `${next.alarm.label || "Alarm"} at ${new Date(next.at).toTimeString().slice(0, 5)}, ${ringsIn(next.at, now)}`
+              ? `${next.alarm.label || "Alarm"} at ${fmtClock(new Date(next.at).toTimeString().slice(0, 5))}, ${ringsIn(next.at, now)}`
               : "No alarms on"}
           </p>
         </div>
@@ -361,12 +378,12 @@ export function AlarmsPanel() {
               <button
                 onClick={() => setEditing(a.id)}
                 className="min-w-0 flex-1 text-left"
-                aria-label={`Edit ${a.label || "alarm"} at ${a.time}`}
+                aria-label={`Edit ${a.label || "alarm"} at ${fmtClock(a.time)}`}
               >
                 <span
                   className={`block text-[34px] font-extrabold leading-none tnum ${ringTimes(a, now).length ? "" : "text-inksoft"}`}
                 >
-                  {a.time}
+                  {fmtClock(a.time)}
                 </span>
                 <span className="mt-1 block truncate text-[14px] text-inksoft">
                   {[a.label || "Alarm", repeatLabel(a.days)].join(" · ")}
@@ -378,7 +395,7 @@ export function AlarmsPanel() {
                 <input
                   type="checkbox"
                   className="peer sr-only"
-                  aria-label={`${a.label || "Alarm"} at ${a.time} on`}
+                  aria-label={`${a.label || "Alarm"} at ${fmtClock(a.time)} on`}
                   checked={ringTimes(a, now).length > 0}
                   onChange={(e) =>
                     save(
@@ -458,7 +475,7 @@ export function AlarmWatcher() {
       if (document.visibilityState !== "visible")
         void notify(
           due.alarm.label || "Alarm",
-          `${due.alarm.time} alarm`,
+          `${fmtClock(due.alarm.time)} alarm`,
           `alarm:${due.alarm.label || "Alarm"}:${Math.floor(due.at / 60_000)}`,
         );
     };
@@ -480,6 +497,7 @@ export function AlarmWatcher() {
   if (!ringing) return null;
   const { alarm } = ringing;
   const finish = (snooze: boolean) => {
+    haptic(snooze ? 10 : [12, 50, 20]);
     update.save({
       alarms: ui.alarms.map((x) =>
         x.id === alarm.id
@@ -505,7 +523,7 @@ export function AlarmWatcher() {
       className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-ink p-6 text-center text-cream"
     >
       <AlarmClock size={56} className="animate-pulse text-amber" aria-hidden />
-      <p className="text-[72px] font-extrabold leading-none tnum">{alarm.time}</p>
+      <p className="text-[64px] font-extrabold leading-none tnum">{fmtClock(alarm.time)}</p>
       <p className="text-[22px] font-semibold">{alarm.label || "Alarm"}</p>
       <div className="flex w-full max-w-xs flex-col gap-3">
         <DFButton size="lg" variant="accent" onClick={() => finish(true)}>
