@@ -56,7 +56,7 @@ export async function aiJson(
       continue;
     }
     if (res.status === 429)
-      throw new AiError("Too many requests right now — try again in a minute.");
+      throw new AiError("Too many requests right now. Try again in a minute.");
     if (res.status === 402)
       throw new AiError(
         "The app's AI credits are used up. Top them up in Lovable to keep using AI features.",

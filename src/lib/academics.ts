@@ -48,6 +48,12 @@ export function neededOnRemaining(items: Assessment[], targetPct: number): numbe
   return round1(((targetPct - s.final) * totalWeight) / s.remainingWeight);
 }
 
+/** Red when it's close (two days, or the last third of its warning window), amber inside the window. */
+export function deadlineUrgency(daysAway: number, warnDays: number): "urgent" | "soon" | "later" {
+  if (daysAway <= Math.max(2, warnDays / 3)) return "urgent";
+  return daysAway <= warnDays ? "soon" : "later";
+}
+
 const LOAD: Partial<Record<Deadline["type"], number>> = {
   exam: 3,
   submission: 2,

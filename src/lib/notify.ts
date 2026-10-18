@@ -121,7 +121,7 @@ export async function showSystemNotification(
 
 /**
  * While you're looking at DayFlow: an in-app banner. Otherwise (another tab, another
- * window, phone locked): a system notification — unless the server is already
+ * window, phone locked): a system notification, unless the server is already
  * pushing this reminder to the device. The tag stops the same reminder showing twice.
  */
 export async function notify(title: string, body: string | null, tag: string) {

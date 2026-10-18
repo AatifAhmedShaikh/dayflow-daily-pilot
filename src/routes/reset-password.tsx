@@ -8,9 +8,9 @@ export const Route = createFileRoute("/reset-password")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Choose a new password — DayFlow" },
+      { title: "Choose a new password | DayFlow" },
       { name: "description", content: "Set a new password for your DayFlow account." },
-      { property: "og:title", content: "Choose a new password — DayFlow" },
+      { property: "og:title", content: "Choose a new password | DayFlow" },
       { property: "og:description", content: "Set a new password for your DayFlow account." },
     ],
   }),
@@ -40,7 +40,7 @@ function ResetPassword() {
       <div className="mx-auto w-full max-w-[26rem]">
         <h1 className="text-[30px] font-extrabold leading-tight">Choose a new password</h1>
         <p className="mt-2 text-[15px] text-inksoft">
-          Pick something you'll remember — at least 6 characters.
+          Pick something you'll remember, at least 6 characters.
         </p>
         <form onSubmit={submit} className="mt-8 space-y-4">
           <label className="block">

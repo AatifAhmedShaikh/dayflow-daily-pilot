@@ -16,12 +16,12 @@ import { isoDate, shortDate } from "@/lib/time";
 export const Route = createFileRoute("/_authenticated/checklists")({
   head: () => ({
     meta: [
-      { title: "Checklists — DayFlow" },
+      { title: "Checklists | DayFlow" },
       {
         name: "description",
         content: "Reusable checklists and routines, with every version kept.",
       },
-      { property: "og:title", content: "Checklists — DayFlow" },
+      { property: "og:title", content: "Checklists | DayFlow" },
       {
         property: "og:description",
         content: "Reusable checklists and routines, with every version kept.",

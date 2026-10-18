@@ -98,7 +98,7 @@ export function planReminders(args: {
                 ? "revision"
                 : "task",
           title: t.title,
-          message: lead ? `Starts at ${fmtTime(t.start_time)} — in ${lead} min` : "Starting now",
+          message: lead ? `Starts at ${fmtTime(t.start_time)}, in ${lead} min` : "Starting now",
         });
       }
     }
@@ -147,7 +147,7 @@ export function planReminders(args: {
     push(toMinutes(args.sleepTime) - 45, {
       type: "wind_down",
       title: args.name ? `Time to wind down, ${args.name}` : "Time to wind down",
-      message: "Screens off soon — tomorrow starts easier.",
+      message: "Screens off soon. Tomorrow starts easier.",
     });
   }
 

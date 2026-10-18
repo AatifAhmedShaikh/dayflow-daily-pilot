@@ -15,7 +15,7 @@ import { callName } from "@/lib/personal";
 import { blocksForDate } from "@/lib/scheduler";
 import { addDays, fmtTime, isoDate } from "@/lib/time";
 
-/** Same reminder, same tag — on this device and in what the server pushes. */
+/** Same reminder, same tag, on this device and in what the server pushes. */
 export const reminderTag = (r: { type: string; title: string; scheduled_for: string }) =>
   `${r.type}:${r.title}:${Math.floor(Date.parse(r.scheduled_for) / 60_000)}`;
 

@@ -26,9 +26,18 @@ import {
 } from "@/lib/analytics";
 import { buildBriefing } from "@/lib/briefing";
 import { readUi, resolveTheme, shows } from "@/lib/modes";
-import { callName, cheer, daySummary, greetingLine } from "@/lib/personal";
+import { callName, cheer, countPhrase, daySummary, greetingLine, streakDays } from "@/lib/personal";
 import { b64url, encryptPayload, generateVapidKeys, vapidHeader } from "@/lib/webpush.server";
 import { addDays, parseClock, toMinutes, weekdayOf } from "@/lib/time";
+import { deadlineUrgency } from "@/lib/academics";
+import {
+  HOLIDAY_COUNTRIES,
+  detectCountry,
+  holidayCalendarUrl,
+  holidaysOn,
+  toHolidays,
+} from "@/lib/holidays";
+import { asBlocks, eventsOn, expandEvents, googleIcalUrl, isCalendarBlock } from "@/lib/calendar";
 
 const MON = "2026-10-19";
 const block = (weekday: number, start: string, end: string, title = "Class"): Block => ({
@@ -170,7 +179,7 @@ assert.ok(drafts.length >= 2, "expected several suggestions on a mostly free Mon
 for (const d of drafts) {
   const s = toMinutes(d.start_time),
     e = toMinutes(d.end_time);
-  assert.ok(!(s < 12 * 60 && e > 9 * 60), `${d.title} overlaps the 9–12 class`);
+  assert.ok(!(s < 12 * 60 && e > 9 * 60), `${d.title} overlaps the 9-12 class`);
 }
 assert.ok(drafts.some((d) => d.rule_key === "revision-d1"));
 
@@ -392,13 +401,13 @@ assert.equal(stepValue(0, -1, 250), 0);
 assert.equal(stepValue(7.5, 1, 0.5, 0, 8), 8);
 
 /* personal touches */
-assert.equal(callName({ name: "Aatif Ahmed Shaikh", preferred_name: null }), "Aatif");
-assert.equal(callName({ name: "Aatif Shaikh", preferred_name: "  Ace " }), "Ace");
+assert.equal(callName({ name: "Priya Ahmed Shaikh", preferred_name: null }), "Priya");
+assert.equal(callName({ name: "Priya Shaikh", preferred_name: "  Ace " }), "Ace");
 assert.equal(callName(null), "");
-assert.equal(greetingLine(8 * 60, "Aatif"), "Good morning, Aatif");
-assert.equal(greetingLine(14 * 60, "Aatif"), "Good afternoon, Aatif");
+assert.equal(greetingLine(8 * 60, "Priya"), "Good morning, Priya");
+assert.equal(greetingLine(14 * 60, "Priya"), "Good afternoon, Priya");
 assert.equal(greetingLine(19 * 60, ""), "Good evening");
-assert.equal(greetingLine(60, "Aatif"), "Still up, Aatif?");
+assert.equal(greetingLine(60, "Priya"), "Still up, Priya?");
 const dayEntries = buildTimeline(
   blocksForDate(blocks, MON),
   [
@@ -411,7 +420,7 @@ const dayEntries = buildTimeline(
 );
 assert.equal(
   daySummary({ entries: dayEntries, now: 8 * 60, date: MON, deadlines: [] }),
-  "1 class and 1 task left today — next up: Class at 09:00. You've already finished 1 thing.",
+  "1 class and 1 task left today. Next up: Class at 09:00. You've already finished 1 thing.",
 );
 assert.equal(
   daySummary({
@@ -436,8 +445,8 @@ assert.equal(
   daySummary({ entries: [], now: 600, date: addDays(MON, 5), deadlines: [] }),
   "No classes today. Enjoy your Saturday.",
 );
-assert.equal(cheer(1, 3, "Aatif"), "First one done, Aatif. 2 to go.");
-assert.equal(cheer(3, 3, "Aatif"), "That's everything for today, Aatif. Well done.");
+assert.equal(cheer(1, 3, "Priya"), "First one done, Priya. 2 to go.");
+assert.equal(cheer(3, 3, "Priya"), "That's everything for today, Priya. Well done.");
 const morning = planReminders({
   date: MON,
   blocks: blocksForDate(blocks, MON),
@@ -446,9 +455,9 @@ const morning = planReminders({
   prefs,
   sleepTime: "23:00",
   wakeTime: "07:30",
-  name: "Aatif",
+  name: "Priya",
 }).find((r) => r.type === "morning");
-assert.equal(morning?.title, "Good morning, Aatif");
+assert.equal(morning?.title, "Good morning, Priya");
 assert.equal(morning?.message, "1 class today. First up: Class at 09:00.");
 
 /* morning briefing: missions, drop list, attention, a plan that avoids fixed blocks */
@@ -505,6 +514,43 @@ for (const p of briefing.plan.filter((p) => p.kind === "proposed")) {
 assert.equal(briefing.plan.find((p) => p.title === "Gym")?.kind, "task");
 assert.ok(briefing.plan.some((p) => p.title === "Write report" && p.kind === "proposed"));
 
+const repeats = buildBriefing({
+  date: MON,
+  now: 8 * 60,
+  tasks: [
+    task(MON, "13:00", "14:00", { title: "Revision: Databases", priority: 1 }),
+    task(MON, "15:00", "16:00", { title: "Revision: Databases", priority: 1 }),
+    task(MON, null, null, { title: "Call home", priority: 2 }),
+  ],
+  overdue: [],
+  dayBlocks: [],
+  deadlines: [],
+  balance: [
+    {
+      categoryKey: "study",
+      category: "study",
+      unit: "hours",
+      target: 10,
+      actual: 0,
+      planned: 0,
+      pct: 0,
+      plannedPct: 0,
+      expected: 9,
+      remaining: 10,
+      status: "behind",
+      perDay: 10,
+      daysLeft: 1,
+    },
+  ],
+  wake: "08:00",
+  sleep: "22:00",
+  name: (k) => k,
+});
+assert.deepEqual(
+  repeats.missions.map((m) => m.title),
+  ["Revision: Databases", "Call home", "study: about 3h today"],
+);
+
 /* analytics */
 const history = [
   task(MON, "09:00", "10:00", { status: "done" }),
@@ -560,6 +606,238 @@ assert.equal(
 assert.equal(readUi({ mode: "nonsense" }).mode, "general");
 assert.ok(shows("general", "exam") && shows("study", "exam") && !shows("builder", "exam"));
 assert.ok(shows("training", "log") && !shows("study", "log"));
+
+/* Google Calendar through its iCal link: repeats, moved and cancelled instances, zones, all-day */
+const ICS = [
+  "BEGIN:VCALENDAR",
+  "PRODID:-//Google Inc//Google Calendar 70.9054//EN",
+  "X-WR-CALNAME:Priya Nair",
+  "X-WR-TIMEZONE:Asia/Kolkata",
+  "BEGIN:VTIMEZONE",
+  "TZID:Asia/Kolkata",
+  "END:VTIMEZONE",
+  "BEGIN:VEVENT",
+  "DTSTART;TZID=Asia/Kolkata:20261005T090000",
+  "DTEND;TZID=Asia/Kolkata:20261005T100000",
+  "RRULE:FREQ=WEEKLY;BYDAY=MO,WE",
+  "EXDATE;TZID=Asia/Kolkata:20261021T090000",
+  "UID:standup@google.com",
+  "SUMMARY:Team standup",
+  "LOCATION:Room 3\\, Block B",
+  "BEGIN:VALARM",
+  "ACTION:DISPLAY",
+  "SUMMARY:This is an event reminder",
+  "TRIGGER:-P0DT0H10M0S",
+  "END:VALARM",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "DTSTART;TZID=Asia/Kolkata:20261019T110000",
+  "DTEND;TZID=Asia/Kolkata:20261019T120000",
+  "RECURRENCE-ID;TZID=Asia/Kolkata:20261019T090000",
+  "UID:standup@google.com",
+  "SUMMARY:Team standup (moved)",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "DTSTART;VALUE=DATE:20261020",
+  "DTEND;VALUE=DATE:20261022",
+  "UID:trip",
+  "SUMMARY:Field trip",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "DTSTART:20261020T120000Z",
+  "DTEND:20261020T130000Z",
+  "UID:call",
+  "SUMMARY:Call with ",
+  " mentor",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "DTSTART:20261020T150000Z",
+  "DTEND:20261020T160000Z",
+  "STATUS:CANCELLED",
+  "UID:gone",
+  "SUMMARY:Cancelled thing",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "DTSTART;TZID=America/New_York:20260310T180000",
+  "DURATION:PT1H30M",
+  "RRULE:FREQ=MONTHLY;BYDAY=2TU;COUNT=12",
+  "UID:club",
+  "SUMMARY:Book club",
+  "END:VEVENT",
+  "END:VCALENDAR",
+].join("\r\n");
+const cal = expandEvents(ICS, Date.UTC(2026, 9, 12), Date.UTC(2026, 9, 25));
+const startsOf = (title: string) => cal.events.filter((e) => e.title === title).map((e) => e.start);
+assert.equal(cal.name, "Priya Nair");
+assert.deepEqual(startsOf("Team standup"), [
+  "2026-10-12T03:30:00.000Z",
+  "2026-10-14T03:30:00.000Z",
+]);
+assert.deepEqual(startsOf("Team standup (moved)"), ["2026-10-19T05:30:00.000Z"]);
+assert.equal(cal.events.find((e) => e.title === "Team standup")?.location, "Room 3, Block B");
+assert.deepEqual(startsOf("Call with mentor"), ["2026-10-20T12:00:00.000Z"]);
+assert.ok(!cal.events.some((e) => /reminder|Cancelled/.test(e.title)));
+const trip = cal.events.find((e) => e.title === "Field trip")!;
+assert.deepEqual([trip.allDay, trip.start, trip.end], [true, "2026-10-20", "2026-10-22"]);
+assert.deepEqual(startsOf("Book club"), ["2026-10-13T22:00:00.000Z"]); // New York summer time
+assert.equal(cal.events.find((e) => e.title === "Book club")?.end, "2026-10-13T23:30:00.000Z");
+const nov = expandEvents(ICS, Date.UTC(2026, 10, 1), Date.UTC(2026, 11, 1)).events;
+assert.equal(nov.find((e) => e.title === "Book club")?.start, "2026-11-10T23:00:00.000Z"); // winter time
+assert.ok(
+  !expandEvents(ICS, Date.UTC(2027, 2, 1), Date.UTC(2027, 3, 1)).events.some(
+    (e) => e.title === "Book club",
+  ),
+  "COUNT=12 ends in February",
+);
+assert.equal(
+  googleIcalUrl(" webcal://calendar.google.com/calendar/ical/a%40gmail.com/private-x/basic.ics "),
+  "https://calendar.google.com/calendar/ical/a%40gmail.com/private-x/basic.ics",
+);
+for (const bad of [
+  "https://evil.com/calendar/ical/x",
+  "https://calendar.google.com.evil.com/calendar/ical/x",
+  "http://calendar.google.com/calendar/ical/x",
+  "https://calendar.google.com/calendar/u/0/r",
+  "not a link",
+])
+  assert.equal(googleIcalUrl(bad), null, bad);
+const localIso = (d: number, h: number, m = 0) => new Date(2026, 9, d, h, m).toISOString();
+const sample = [
+  {
+    id: "a",
+    title: "Lecture",
+    location: null,
+    note: null,
+    allDay: false,
+    start: localIso(20, 9),
+    end: localIso(20, 10, 30),
+  },
+  {
+    id: "b",
+    title: "Late",
+    location: null,
+    note: null,
+    allDay: false,
+    start: localIso(20, 23),
+    end: localIso(21, 1),
+  },
+  {
+    id: "c",
+    title: "Trip",
+    location: null,
+    note: null,
+    allDay: true,
+    start: "2026-10-20",
+    end: "2026-10-22",
+  },
+];
+const row = (d: ReturnType<typeof eventsOn>[number]) => [d.title, d.start, d.end];
+assert.deepEqual(eventsOn(sample, "2026-10-20").map(row), [
+  ["Trip", null, null],
+  ["Lecture", 540, 630],
+  ["Late", 1380, 1439],
+]);
+assert.deepEqual(eventsOn(sample, "2026-10-21").map(row), [
+  ["Trip", null, null],
+  ["Late", 0, 60],
+]);
+assert.deepEqual(eventsOn(sample, "2026-10-22"), []);
+const calBlock = asBlocks(eventsOn(sample, "2026-10-20"), "2026-10-20")[0]!;
+assert.ok(isCalendarBlock(calBlock) && calBlock.start_time === "09:00" && calBlock.weekday === 2);
+assert.equal(
+  asBlocks(eventsOn(sample, "2026-10-20"), "2026-10-20").length,
+  2,
+  "all-day events are not blocks",
+);
+
+/* deadline colours: sooner is never calmer */
+assert.equal(deadlineUrgency(1.9, 5), "urgent");
+assert.equal(deadlineUrgency(2.5, 10), "urgent");
+assert.equal(deadlineUrgency(6, 14), "soon");
+assert.equal(deadlineUrgency(20, 7), "later");
+
+/* streaks and counts on the home screen */
+const doneOn = (...days: number[]) =>
+  days.map((n) => ({ date: addDays("2026-10-18", -n), status: "done" }));
+assert.equal(streakDays([...doneOn(0, 1, 2, 4)], "2026-10-18"), 3);
+assert.equal(streakDays([...doneOn(1, 2)], "2026-10-18"), 2, "today hasn't broken it yet");
+assert.equal(
+  streakDays([...doneOn(2, 3), { date: "2026-10-17", status: "planned" }], "2026-10-18"),
+  0,
+);
+assert.equal(countPhrase(2, 1, 1), "2 classes, 1 event and 1 task");
+assert.equal(countPhrase(0, 3), "3 tasks");
+
+/* public holidays and festivals for the country you're in */
+assert.equal(
+  holidayCalendarUrl("in"),
+  "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics",
+);
+assert.ok(holidayCalendarUrl("za").includes("en.sa%23holiday"));
+assert.ok(holidayCalendarUrl("pk").includes("en.pk%23holiday"));
+for (const c of HOLIDAY_COUNTRIES) assert.ok(googleIcalUrl(holidayCalendarUrl(c)), c);
+if (Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Kolkata")
+  assert.equal(detectCountry(), "in");
+const HOLIDAY_ICS = [
+  "BEGIN:VCALENDAR",
+  "X-WR-CALNAME:Holidays in India",
+  "BEGIN:VEVENT",
+  "DTSTART;VALUE=DATE:20261108",
+  "DTEND;VALUE=DATE:20261109",
+  "UID:20261108_diwali@google.com",
+  "DESCRIPTION:Public holiday",
+  "SUMMARY:Diwali/Deepavali",
+  "TRANSP:TRANSPARENT",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "DTSTART;VALUE=DATE:20261106",
+  "DTEND;VALUE=DATE:20261107",
+  "UID:20261106_dhanteras@google.com",
+  "DESCRIPTION:Observance\\nTo hide observances\\, go to Google Calendar Settings > Holidays in India",
+  "SUMMARY:Dhanteras",
+  "END:VEVENT",
+  "END:VCALENDAR",
+].join("\r\n");
+const holidayEvents = expandEvents(
+  HOLIDAY_ICS,
+  Date.UTC(2026, 10, 1),
+  Date.UTC(2026, 10, 30),
+).events;
+assert.equal(holidayEvents.find((e) => e.title === "Dhanteras")?.note, "Observance");
+const allHolidays = toHolidays(holidayEvents, true);
+assert.deepEqual(
+  allHolidays.map((h) => [h.title, h.kind]),
+  [
+    ["Dhanteras", "festival"],
+    ["Diwali/Deepavali", "public"],
+  ],
+);
+assert.deepEqual(
+  toHolidays(holidayEvents, false).map((h) => h.title),
+  ["Diwali/Deepavali"],
+);
+assert.deepEqual(
+  holidaysOn(allHolidays, "2026-11-08").map((h) => h.title),
+  ["Diwali/Deepavali"],
+);
+assert.deepEqual(holidaysOn(allHolidays, "2026-11-09"), []);
+const holidayBriefing = buildBriefing({
+  date: "2026-11-06",
+  now: 8 * 60,
+  tasks: [],
+  overdue: [],
+  dayBlocks: [],
+  deadlines: [],
+  balance: [],
+  holidays: allHolidays,
+  wake: "08:00",
+  sleep: "22:00",
+  name: (k) => k,
+});
+assert.deepEqual(holidayBriefing.attention.slice(0, 2), [
+  "It's Dhanteras today.",
+  "Diwali/Deepavali is on Sunday, a public holiday.",
+]);
 
 /* push messages decrypt on the receiving phone (RFC 8291) */
 const phone = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [

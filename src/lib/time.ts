@@ -31,7 +31,7 @@ export function fmtTime(time: string | null | undefined): string {
 
 export function fmtRange(start?: string | null, end?: string | null): string {
   if (!start) return "Anytime";
-  return end ? `${fmtTime(start)} – ${fmtTime(end)}` : fmtTime(start);
+  return end ? `${fmtTime(start)} - ${fmtTime(end)}` : fmtTime(start);
 }
 
 export function fmtDuration(minutes: number): string {

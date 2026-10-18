@@ -23,9 +23,9 @@ import { WEEKDAY_LABELS, addDays, isoDate, longDate, shortDate, weekStart } from
 export const Route = createFileRoute("/_authenticated/insights")({
   head: () => ({
     meta: [
-      { title: "Insights — DayFlow" },
+      { title: "Insights | DayFlow" },
       { name: "description", content: "How you actually spend your time, and what to change." },
-      { property: "og:title", content: "Insights — DayFlow" },
+      { property: "og:title", content: "Insights | DayFlow" },
       {
         property: "og:description",
         content: "How you actually spend your time, and what to change.",
@@ -163,7 +163,7 @@ function InsightsPage() {
               <section className="rounded-2xl border border-line bg-cream p-5">
                 <h2 className={heading}>When you do your best work</h2>
                 <p className="mt-1.5 text-[18px] font-extrabold">
-                  {best ? `${best.start}–${best.end}` : "Still learning your rhythm"}
+                  {best ? `${best.start}-${best.end}` : "Still learning your rhythm"}
                 </p>
                 <p className="text-[13px] text-inksoft">
                   {best

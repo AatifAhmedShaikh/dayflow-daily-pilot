@@ -5,14 +5,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { DFButton } from "@/components/dayflow/Button";
 import { useAuth } from "@/hooks/useAuth";
+import { REMEMBERED_NAME } from "@/lib/personal";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Sign in — DayFlow" },
+      { title: "Sign in | DayFlow" },
       { name: "description", content: "Sign in to DayFlow to see your day." },
-      { property: "og:title", content: "Sign in — DayFlow" },
+      { property: "og:title", content: "Sign in | DayFlow" },
       { property: "og:description", content: "Sign in to DayFlow to see your day." },
     ],
   }),
@@ -34,7 +35,7 @@ function AuthPage() {
   const [known, setKnown] = useState("");
   useEffect(() => {
     try {
-      setKnown(localStorage.getItem("dayflow:name") ?? "");
+      setKnown(localStorage.getItem(REMEMBERED_NAME) ?? "");
     } catch {
       /* private mode */
     }

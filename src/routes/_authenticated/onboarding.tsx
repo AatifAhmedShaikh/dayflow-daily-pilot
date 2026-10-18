@@ -252,7 +252,7 @@ function Onboarding() {
             What matters to you right now?
           </h1>
           <p className="mt-3 text-[16px] text-inksoft">
-            Pick a few. DayFlow uses these to decide what to suggest in your free time — and to tell
+            Pick a few. DayFlow uses these to decide what to suggest in your free time, and to tell
             you when one is being squeezed out.
           </p>
 

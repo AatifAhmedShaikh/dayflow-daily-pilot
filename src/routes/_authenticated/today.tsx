@@ -8,6 +8,8 @@ import { DFButton } from "@/components/dayflow/Button";
 import { Launchpad } from "@/components/dayflow/Launchpad";
 import { ModePanel, ModeSwitcher } from "@/components/dayflow/ModePanel";
 import { MoodCard } from "@/components/dayflow/MoodCard";
+import { PersonalStrip } from "@/components/dayflow/PersonalStrip";
+import { DayChips } from "@/components/dayflow/DayChips";
 import { Shutdown, closedKey } from "@/components/dayflow/Shutdown";
 import { useRunningTask, useLiveActions } from "@/lib/live-tasks";
 import { Stepper } from "@/components/dayflow/Stepper";
@@ -21,9 +23,11 @@ import {
 } from "@/components/dayflow/TaskDialog";
 import {
   useBlocks,
+  useCalendarEvents,
   useDeadlines,
   useFocusRange,
   useGoals,
+  useHolidays,
   useHabits,
   useLogHabit,
   useMoods,
@@ -41,6 +45,8 @@ import {
 } from "@/lib/api";
 import { computeBalance } from "@/lib/balance";
 import { buildBriefing, type Mission } from "@/lib/briefing";
+import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
+import { holidaysOn } from "@/lib/holidays";
 import { categoryPayload, useCategories } from "@/lib/categories";
 import { shows } from "@/lib/modes";
 import { analyzeMood, type MoodAction } from "@/lib/mood";
@@ -50,6 +56,7 @@ import {
   blocksForDate,
   buildTimeline,
   currentAndNext,
+  freeGaps,
   nextFreeSlot,
   type Gap,
 } from "@/lib/scheduler";
@@ -73,9 +80,9 @@ export const Route = createFileRoute("/_authenticated/today")({
       : {},
   head: () => ({
     meta: [
-      { title: "Today — DayFlow" },
+      { title: "Today | DayFlow" },
       { name: "description", content: "Your day, planned around the things you can't move." },
-      { property: "og:title", content: "Today — DayFlow" },
+      { property: "og:title", content: "Today | DayFlow" },
       {
         property: "og:description",
         content: "Your day, planned around the things you can't move.",
@@ -106,6 +113,12 @@ function TodayPage() {
   const profile = useProfile();
   const prefs = usePrefs();
   const blocks = useBlocks();
+  const calendar = useCalendarEvents(date, addDays(date, 2));
+  const holidayQ = useHolidays(date, addDays(date, 8));
+  const holidaysToday = useMemo(
+    () => holidaysOn(holidayQ.holidays, date),
+    [holidayQ.holidays, date],
+  );
   const tasks = useTasks(date);
   const recentTasks = useTasks(addDays(date, -13), date);
   const suggestions = useSuggestions(date);
@@ -143,7 +156,19 @@ function TodayPage() {
   const wake = fmtTime(profile.data?.wake_time) || "07:00";
   const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
 
-  const dayBlocks = useMemo(() => blocksForDate(blocks.data ?? [], date), [blocks.data, date]);
+  // the timetable plus their own Google Calendar, if they've switched it on
+  const calendarToday = useMemo(() => eventsOn(calendar.events, date), [calendar.events, date]);
+  const dayBlocks = useMemo(
+    () =>
+      [...blocksForDate(blocks.data ?? [], date), ...asBlocks(calendarToday, date)].sort(
+        (a, b) => toMinutes(a.start_time) - toMinutes(b.start_time),
+      ),
+    [blocks.data, calendarToday, date],
+  );
+  const tomorrowBlocks = useMemo(() => {
+    const d = addDays(date, 1);
+    return [...blocksForDate(blocks.data ?? [], d), ...asBlocks(eventsOn(calendar.events, d), d)];
+  }, [blocks.data, calendar.events, date]);
   const pendingSuggestions = useMemo(
     () => (suggestions.data ?? []).filter((s) => s.status === "pending"),
     [suggestions.data],
@@ -155,7 +180,7 @@ function TodayPage() {
   const { current, next } = useMemo(() => currentAndNext(entries, now ?? 0), [entries, now]);
   const comingUp = entries
     .filter((e) => (e.kind === "fixed" || e.kind === "task") && e.status !== "done")
-    .filter((e) => now !== null && e.start > now)
+    .filter((e) => now !== null && !e.anytime && e.start > now)
     .slice(0, 4);
   const mood = useMemo(
     () =>
@@ -190,6 +215,7 @@ function TodayPage() {
             deadlines: deadlines.data ?? [],
             balance,
             mood,
+            holidays: holidayQ.holidays,
             wake,
             sleep,
             name: (k) => categories.find(k).name,
@@ -209,6 +235,7 @@ function TodayPage() {
       wake,
       sleep,
       categories.items,
+      holidayQ.holidays,
     ],
   );
 
@@ -221,6 +248,9 @@ function TodayPage() {
           now: date === isoDate() ? nowMinutes() : null,
           tz: new Date().getTimezoneOffset(),
           fresh,
+          busy: calendarToday.flatMap((e) =>
+            e.start === null || e.end === null ? [] : [{ ...e, start: e.start, end: e.end }],
+          ),
         },
       }),
     onSuccess: (res, fresh) => {
@@ -230,7 +260,7 @@ function TodayPage() {
         toast.success(
           res.count
             ? "Fresh suggestions are on your timeline."
-            : "Your day looks full — nothing new to suggest.",
+            : "Your day looks full. Nothing new to suggest.",
         );
     },
     onError: (e, fresh) => {
@@ -244,13 +274,14 @@ function TodayPage() {
       !profile.data?.onboarded ||
       date < isoDate() ||
       date > addDays(isoDate(), 7) ||
-      planned.current.has(date)
+      planned.current.has(date) ||
+      calendar.isLoading
     )
       return;
     planned.current.add(date);
     engine.mutate(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, profile.data?.onboarded]);
+  }, [date, profile.data?.onboarded, calendar.isLoading]);
 
   /* ---------------- actions ---------------- */
 
@@ -448,11 +479,48 @@ function TodayPage() {
           }
         />
 
+        {isToday && now !== null && !recentTasks.isLoading && (
+          <PersonalStrip
+            name={name}
+            date={date}
+            now={now}
+            recent={recentTasks.data ?? []}
+            focus={weekFocus.data ?? []}
+            freeToday={freeGaps(dayBlocks, tasks.data ?? [], wake, sleep, 60, { after: now })}
+            balance={balance}
+            allDay={calendarToday.filter((e) => e.start === null)}
+            holidays={holidaysToday}
+            onProtect={(start, end) =>
+              setDraft({
+                ...emptyDraft(date, fromMinutes(start), fromMinutes(end)),
+                title: "Focus block",
+                category: "study",
+                category_key: "study",
+                priority: 1,
+              })
+            }
+          />
+        )}
+        {!isToday && (
+          <DayChips
+            holidays={holidaysToday}
+            allDay={calendarToday.filter((e) => e.start === null)}
+          />
+        )}
+        {calendar.error && (
+          <p className="rounded-xl bg-rose/10 px-3 py-2 text-[13px]">
+            Couldn't read your Google Calendar: {calendar.error.message}{" "}
+            <Link to="/settings" className="underline">
+              Check the link
+            </Link>
+          </p>
+        )}
+
         <ModeSwitcher />
 
         <div className="flex flex-wrap items-center gap-2">
           <DFButton variant="quiet" size="sm" onClick={() => setDate(addDays(date, -1))}>
-            ← Previous day
+            ← Previous
           </DFButton>
           {!isToday && (
             <DFButton variant="quiet" size="sm" onClick={() => setDate(isoDate())}>
@@ -460,7 +528,7 @@ function TodayPage() {
             </DFButton>
           )}
           <DFButton variant="quiet" size="sm" onClick={() => setDate(addDays(date, 1))}>
-            Next day →
+            Next →
           </DFButton>
           {isToday && (
             <DFButton
@@ -473,6 +541,33 @@ function TodayPage() {
             </DFButton>
           )}
         </div>
+
+        {isToday &&
+          now !== null &&
+          now >= 18 * 60 &&
+          !closed &&
+          (tasks.data ?? []).some((t) => t.status !== "skipped") && (
+            <section
+              aria-label="Evening wrap-up"
+              className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-ink bg-sky/10 p-5"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[17px] font-extrabold">
+                  Ready to wrap up{name ? `, ${name}` : ""}?
+                </span>
+                <span className="block text-[14px] text-inksoft">
+                  {(() => {
+                    const list = (tasks.data ?? []).filter((t) => t.status !== "skipped");
+                    const done = list.filter((t) => t.status === "done").length;
+                    return done === list.length
+                      ? `Everything's done today. Set tomorrow's priorities and switch off.`
+                      : `You finished ${done} of ${list.length} today. Two minutes to close the day and you're free.`;
+                  })()}
+                </span>
+              </span>
+              <DFButton onClick={() => setShutdownOpen(true)}>Close the day</DFButton>
+            </section>
+          )}
 
         {briefing && !tasks.isLoading && !blocks.isLoading && (
           <Launchpad
@@ -546,7 +641,9 @@ function TodayPage() {
                       <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
                         {e.title}
                         {e.kind === "fixed" && (
-                          <span className="ml-1.5 text-[12px] font-normal text-inksoft">fixed</span>
+                          <span className="ml-1.5 text-[12px] font-normal text-inksoft">
+                            {e.block && isCalendarBlock(e.block) ? "Google" : "fixed"}
+                          </span>
                         )}
                       </span>
                       <span className="shrink-0 text-[12px] text-inksoft tnum">
@@ -590,6 +687,12 @@ function TodayPage() {
               onAccept={accept}
               onSnooze={snooze}
               onDismiss={(s) => sugM.setStatus.mutate({ id: s.id, status: "dismissed" })}
+              onRestoreTask={(t) =>
+                taskM.update.mutate(
+                  { id: t.id, status: "planned" },
+                  { onSuccess: () => toast(`${t.title} is back on today.`) },
+                )
+              }
               onPlanGap={(start, end) =>
                 setDraft(
                   emptyDraft(date, fromMinutes(start + 10), fromMinutes(Math.min(end, start + 70))),
@@ -714,9 +817,14 @@ function TodayPage() {
 
         {soon.length > 0 && shows(mode, "soon") && (
           <section>
-            <h2 className="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-              Coming up
-            </h2>
+            <div className="mb-2 flex items-baseline justify-between">
+              <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
+                Coming up
+              </h2>
+              <Link to="/deadlines" className="text-[13px] font-semibold text-olive underline">
+                All deadlines
+              </Link>
+            </div>
             <ul className="divide-y divide-line">
               {soon.map((d) => {
                 const away = daysUntil(d.date, date);
@@ -740,7 +848,7 @@ function TodayPage() {
         date={date}
         name={name}
         tasks={tasks.data ?? []}
-        tomorrowBlocks={blocksForDate(blocks.data ?? [], addDays(date, 1))}
+        tomorrowBlocks={tomorrowBlocks}
         tomorrowTasks={tomorrowTasks.data ?? []}
         wake={wake}
         sleep={sleep}

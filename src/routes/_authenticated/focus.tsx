@@ -14,9 +14,9 @@ import { isoDate } from "@/lib/time";
 export const Route = createFileRoute("/_authenticated/focus")({
   head: () => ({
     meta: [
-      { title: "Focus — DayFlow" },
+      { title: "Focus | DayFlow" },
       { name: "description", content: "One thing at a time, for a set stretch." },
-      { property: "og:title", content: "Focus — DayFlow" },
+      { property: "og:title", content: "Focus | DayFlow" },
       { property: "og:description", content: "One thing at a time, for a set stretch." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

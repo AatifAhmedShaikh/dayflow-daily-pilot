@@ -5,17 +5,18 @@ import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { DEADLINE_TYPES, useDeadlineMutations, useDeadlines, type Deadline } from "@/lib/api";
+import { deadlineUrgency } from "@/lib/academics";
 import { daysUntil, fmtTime, isoDate, longDate, parseISODate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/deadlines")({
   head: () => ({
     meta: [
-      { title: "Deadlines — DayFlow" },
+      { title: "Deadlines | DayFlow" },
       {
         name: "description",
         content: "Every exam, submission, interview and bill, counting down.",
       },
-      { property: "og:title", content: "Deadlines — DayFlow" },
+      { property: "og:title", content: "Deadlines | DayFlow" },
       {
         property: "og:description",
         content: "Every exam, submission, interview and bill, counting down.",
@@ -55,17 +56,16 @@ function countdown(ms: number): string {
   const mins = Math.floor(ms / 60_000);
   const days = Math.floor(mins / 1440);
   const hours = Math.floor((mins % 1440) / 60);
-  if (days >= 2) return `${days}d ${hours}h`;
-  return `${days * 24 + hours}h ${mins % 60}m`;
+  if (days) return `${days}d ${hours}h`;
+  return hours ? `${hours}h ${mins % 60}m` : `${mins}m`;
 }
 
-function tone(d: Deadline, ms: number) {
-  const days = ms / 86_400_000;
-  if (days <= Math.max(1, d.warn_days / 3))
-    return { bar: "bg-rose", text: "text-rose", label: "Urgent" };
-  if (days <= d.warn_days) return { bar: "bg-amber", text: "text-ink", label: "Coming up" };
-  return { bar: "bg-olive", text: "text-olive", label: "On the horizon" };
-}
+const TONE = {
+  urgent: { bar: "bg-rose", text: "text-rose", label: "Urgent" },
+  soon: { bar: "bg-amber", text: "text-ink", label: "Coming up" },
+  later: { bar: "bg-olive", text: "text-olive", label: "On the horizon" },
+};
+const tone = (d: Deadline, ms: number) => TONE[deadlineUrgency(ms / 86_400_000, d.warn_days)];
 
 function DeadlinesPage() {
   const today = isoDate();

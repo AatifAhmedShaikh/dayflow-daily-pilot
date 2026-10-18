@@ -211,7 +211,7 @@ export function TimetableUpload({ onBlocks }: { onBlocks: (blocks: BlockDraft[])
         {reading ?? "Upload a photo, screenshot or PDF"}
       </span>
       <span className="mt-1 block text-[13px] text-inksoft">
-        DayFlow reads it and fills the week in — several screenshots at once is fine. You can fix
+        DayFlow reads it and fills the week in. Several screenshots at once is fine. You can fix
         anything it gets wrong.
       </span>
     </label>

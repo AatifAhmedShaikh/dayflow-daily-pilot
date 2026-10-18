@@ -34,7 +34,7 @@ const HEADLINES: Record<MoodState, string> = {
   steady: "A steady stretch so far.",
   improving: "Things look a little brighter than earlier in the week.",
   dipping: "The last few days have been harder. Suggestions will stay lighter for now.",
-  low: "It's been a tough stretch. Go easy on yourself — today's suggestions are trimmed back.",
+  low: "It's been a tough stretch. Go easy on yourself. Today's suggestions are trimmed back.",
 };
 
 const ACTIONS: Record<string, MoodAction> = {

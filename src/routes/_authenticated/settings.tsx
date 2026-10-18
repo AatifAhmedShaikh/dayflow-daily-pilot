@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
@@ -18,6 +18,7 @@ import {
   useBlocks,
   usePrefs,
   useProfile,
+  useHolidays,
   useUi,
   useUpdatePrefs,
   useUpdateProfile,
@@ -36,18 +37,21 @@ import {
 } from "@/lib/notify";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserId } from "@/lib/api";
+import { googleIcalUrl } from "@/lib/calendar";
+import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
+import { readGoogleCalendar } from "@/lib/calendar.functions";
 import { callName } from "@/lib/personal";
-import { fmtTime } from "@/lib/time";
+import { addDays, fmtTime, isoDate, longDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
     meta: [
-      { title: "Settings — DayFlow" },
+      { title: "Settings | DayFlow" },
       {
         name: "description",
         content: "Your timetable, reminders, quiet hours and wellness targets.",
       },
-      { property: "og:title", content: "Settings — DayFlow" },
+      { property: "og:title", content: "Settings | DayFlow" },
       {
         property: "og:description",
         content: "Your timetable, reminders, quiet hours and wellness targets.",
@@ -304,6 +308,10 @@ function SettingsPage() {
           </DFButton>
         </section>
 
+        <GoogleCalendarSettings />
+
+        <HolidaySettings />
+
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">Reminders</h2>
           <NotificationSetup />
@@ -497,6 +505,202 @@ const label = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em
 const input =
   "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] outline-none focus:border-ink";
 
+/** Each person connects their own Google Calendar with its private iCal address. */
+function GoogleCalendarSettings() {
+  const { ui } = useUi();
+  const update = useUpdateUi();
+  const [link, setLink] = useState("");
+  const [checking, setChecking] = useState(false);
+  const cal = ui.calendar;
+
+  async function connect() {
+    const url = googleIcalUrl(link);
+    if (!url) {
+      toast.error(
+        "Paste the secret address in iCal format. It starts with https://calendar.google.com/calendar/ical/",
+      );
+      return;
+    }
+    setChecking(true);
+    try {
+      const today = isoDate();
+      const res = await readGoogleCalendar({ data: { url, from: today, to: addDays(today, 14) } });
+      update.save({ calendar: { url, name: res.name, enabled: true } });
+      setLink("");
+      const n = res.events.length;
+      toast.success(
+        `Connected${res.name ? ` ${res.name}` : ""}. ${n} event${n === 1 ? "" : "s"} in the next two weeks.`,
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[18px] font-extrabold">Google Calendar</h2>
+      {cal ? (
+        <>
+          <p className="mt-1 text-[14px] text-inksoft">
+            Connected{cal.name ? `: ${cal.name}` : ""}. DayFlow only reads it, shows your events on
+            Today and This week, and keeps suggestions out of their way.
+          </p>
+          <label className="mt-3 flex items-center gap-3 text-[15px]">
+            <input
+              type="checkbox"
+              checked={cal.enabled}
+              onChange={(e) => update.save({ calendar: { ...cal, enabled: e.target.checked } })}
+              className="h-4 w-4 accent-[var(--olive)]"
+            />
+            Include my Google Calendar in DayFlow
+          </label>
+          <DFButton
+            size="sm"
+            variant="danger"
+            className="mt-4"
+            onClick={() => {
+              update.save({ calendar: null });
+              toast("Google Calendar disconnected.");
+            }}
+          >
+            Disconnect
+          </DFButton>
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-[14px] text-inksoft">
+            See your Google Calendar events alongside your plan, and let DayFlow schedule around
+            them. Only you can see them.
+          </p>
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-[14px]">
+            <li>
+              Open{" "}
+              <a
+                href="https://calendar.google.com/calendar/r/settings"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                Google Calendar settings
+              </a>{" "}
+              on a computer.
+            </li>
+            <li>Under "Settings for my calendars", pick your calendar.</li>
+            <li>In "Integrate calendar", copy the "Secret address in iCal format".</li>
+          </ol>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <input
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && connect()}
+              placeholder="https://calendar.google.com/calendar/ical/..."
+              aria-label="Secret address in iCal format"
+              className={`${input} min-w-[220px] flex-1`}
+            />
+            <DFButton disabled={!link.trim() || checking} onClick={connect}>
+              {checking ? "Checking…" : "Connect"}
+            </DFButton>
+          </div>
+          <p className="mt-2 text-[12px] text-inksoft">
+            Keep that address private: anyone who has it can see your calendar.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Government holidays and festivals for the country they're in, detected from the device. */
+function HolidaySettings() {
+  const { ui } = useUi();
+  const update = useUpdateUi();
+  const today = isoDate();
+  const upcoming = useHolidays(today, addDays(today, 60));
+  const [detected, setDetected] = useState<string | null>(null);
+  useEffect(() => setDetected(detectCountry()), []);
+  const countries = useMemo(
+    () =>
+      HOLIDAY_COUNTRIES.map((c) => ({ code: c, name: countryName(c) })).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    [],
+  );
+  const festivals = ui.holidays?.festivals ?? true;
+  const country = ui.holidays?.country ?? detected ?? "off";
+  const save = (patch: { country?: string; festivals?: boolean }) =>
+    update.save({ holidays: { country, festivals, ...patch } });
+
+  return (
+    <section className="rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[18px] font-extrabold">Holidays and festivals</h2>
+      <p className="mt-1 text-[14px] text-inksoft">
+        Government holidays and festivals for where you are, on Today, This week and the month
+        calendar.
+      </p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className={label}>Country</span>
+          <select
+            value={country}
+            onChange={(e) => save({ country: e.target.value })}
+            className={input}
+          >
+            <option value="off">Don't show holidays</option>
+            {countries.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+                {c.code === detected ? " (where you are)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {country !== "off" && (
+        <>
+          <label className="mt-3 flex items-center gap-3 text-[15px]">
+            <input
+              type="checkbox"
+              checked={festivals}
+              onChange={(e) => save({ festivals: e.target.checked })}
+              className="h-4 w-4 accent-[var(--olive)]"
+            />
+            Include festivals and observances, not just public holidays
+          </label>
+          <div className="mt-3 text-[14px]">
+            {upcoming.isLoading ? (
+              <p className="text-inksoft">Looking up holidays…</p>
+            ) : upcoming.error ? (
+              <p className="text-rose">
+                Couldn't load holidays for {countryName(country)}. {upcoming.error.message}
+              </p>
+            ) : upcoming.holidays.length ? (
+              <>
+                <p className={label}>Coming up</p>
+                <ul className="space-y-1">
+                  {upcoming.holidays.slice(0, 4).map((h) => (
+                    <li key={h.id}>
+                      <span className="font-semibold">{h.title}</span>
+                      <span className="text-inksoft">
+                        {" "}
+                        · {longDate(h.date)} ·{" "}
+                        {h.kind === "public" ? "public holiday" : "festival or observance"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="text-inksoft">No holidays in the next two months.</p>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function LookAndModes() {
   const { ui } = useUi();
   const update = useUpdateUi();
@@ -662,7 +866,7 @@ function NotificationSetup() {
     toast(
       error
         ? error.message
-        : "Sent. A second one from the server should arrive within a minute — try closing DayFlow.",
+        : "Sent. A second one from the server should arrive within a minute. Try closing DayFlow.",
     );
   }
 
@@ -690,7 +894,7 @@ function NotificationSetup() {
             : permission === "default"
               ? [
                   "Get reminders as phone or desktop notifications.",
-                  "Before classes, planned tasks, deadlines and bedtime — even when DayFlow is closed.",
+                  "Before classes, planned tasks, deadlines and bedtime, even when DayFlow is closed.",
                 ]
               : push
                 ? [

@@ -6,6 +6,7 @@ import { analyzeMood } from "@/lib/mood";
 import { callName } from "@/lib/personal";
 import { BUILTIN_KEYS, categoryName, effectiveGoals } from "@/lib/planner-rules";
 import { acceptAiSuggestions } from "@/lib/ai-validate";
+import { asBlocks } from "@/lib/calendar";
 import {
   allowedByPrefs,
   blocksForDate,
@@ -42,6 +43,19 @@ const Input = z.object({
   /** minutes from getTimezoneOffset(), to read timestamps on the person's clock */
   tz: z.number().int().min(-900).max(900).default(0),
   fresh: z.boolean().default(false),
+  /** Google Calendar events that day (local minutes), so suggestions stay out of their way */
+  busy: z
+    .array(
+      z.object({
+        id: z.string().max(400),
+        title: z.string().max(300),
+        location: z.string().max(300).nullable(),
+        start: z.number().int().min(0).max(1439),
+        end: z.number().int().min(1).max(1440),
+      }),
+    )
+    .max(80)
+    .default([]),
 });
 
 const SYSTEM = `You are the planning brain of DayFlow, a calm personal day planner for students and young professionals. You decide how to use the person's FREE time today.
@@ -62,6 +76,7 @@ Writing:
 - title: at most 48 characters, sentence case, specific ("Revise normalization for Databases"), no emoji, no exclamation marks.
 - description: one short practical sentence, or null.
 - reason: one short, warm, specific clause about their day ("you've got 90 free minutes and Databases is in 5 days"). Never judgmental, never medical.
+- Never use em dashes or en dashes. Use a comma or a full stop instead.
 Return JSON only: {"suggestions":[{"start":"HH:MM","minutes":45,"category_key":"study","title":"...","description":"... or null","reason":"..."}]}`;
 
 export const planDay = createServerFn({ method: "POST" })
@@ -163,7 +178,10 @@ export const planDay = createServerFn({ method: "POST" })
       const allTasks = tasks.data ?? [];
       const dayTasks = allTasks.filter((t) => t.date === date);
       const weekTasks = allTasks.filter((t) => t.date >= week && t.date <= addDays(week, 6));
-      const dayBlocks = blocksForDate(blocks.data ?? [], date);
+      const calendarBlocks = asBlocks(data.busy, date);
+      const dayBlocks = [...blocksForDate(blocks.data ?? [], date), ...calendarBlocks].sort(
+        (a, b) => a.start_time.localeCompare(b.start_time),
+      );
       const activeGoals = effectiveGoals(goals.data ?? [], week);
       const habitRows = habits.data ?? [];
       const balance = computeBalance(activeGoals, weekTasks, habitRows, {
@@ -188,7 +206,7 @@ export const planDay = createServerFn({ method: "POST" })
       const ruleDrafts = generateSuggestions({
         date,
         now,
-        blocks: blocks.data ?? [],
+        blocks: [...(blocks.data ?? []), ...calendarBlocks],
         tasks: dayTasks,
         weekTasks,
         goals: activeGoals,

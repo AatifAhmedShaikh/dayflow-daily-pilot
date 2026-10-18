@@ -35,6 +35,8 @@ export type TimelineEntry = {
   block?: Block;
   task?: Task;
   suggestion?: Suggestion;
+  /** a task with no time set: listed first, never "now" or "past" */
+  anytime?: boolean;
 };
 
 export type Gap = { start: number; end: number };
@@ -134,6 +136,7 @@ export function buildTimeline(
       kind: "task",
       title: t.title,
       ...span,
+      anytime: !t.start_time,
       category: t.category,
       status: t.status,
       task: t,
@@ -174,7 +177,8 @@ export function currentAndNext(entries: TimelineEntry[], now: number) {
   // finished or skipped tasks aren't "on" any more
   const solid = entries.filter(
     (e) =>
-      e.kind === "fixed" || (e.kind === "task" && e.status !== "done" && e.status !== "skipped"),
+      e.kind === "fixed" ||
+      (e.kind === "task" && !e.anytime && e.status !== "done" && e.status !== "skipped"),
   );
   const current = solid.find((e) => e.start <= now && now < e.end) ?? null;
   const next = solid.find((e) => e.start > now) ?? null;
@@ -306,7 +310,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
     });
   };
 
-  /* Rule 1 — revision before an exam that has no plan covering today */
+  /* Rule 1: revision before an exam that has no plan covering today */
   const nextExam = [...ctx.deadlines]
     .filter(
       (d) => daysUntil(d.date, ctx.date) >= 0 && !ctx.tasks.some((t) => t.deadline_id === d.id),
@@ -320,7 +324,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
       const slot = slotIn(gap, lighten ? Math.min(length, 60) : length);
       if (slot) {
         push(gap, slot, {
-          title: `Revision — ${nextExam.title}`,
+          title: `Revision: ${nextExam.title}`,
           description: `A focused block on ${nextExam.title}.`,
           category_key: "study",
           reason:
@@ -333,7 +337,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
     }
   }
 
-  /* Rule 2 — reset after back-to-back fixed blocks */
+  /* Rule 2: reset after back-to-back fixed blocks */
   if (prefs.rest) {
     let run = 1;
     for (let i = 1; i < dayBlocks.length; i++) {
@@ -348,7 +352,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
         const slot = gap ? slotIn(gap, 30, 0) : null;
         if (gap && slot) {
           push(gap, slot, {
-            title: "Reset — walk or step away",
+            title: "Reset: walk or step away",
             description: "Thirty minutes away from a screen.",
             category_key: "rest",
             reason: `You have ${run} sessions back-to-back before this. A short reset makes the next thing easier.`,
@@ -360,7 +364,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
     }
   }
 
-  /* Rule 3 — exercise behind for the week */
+  /* Rule 3: exercise behind for the week */
   if (prefs.fitness) {
     const fitnessGoal = ctx.goals.find((g) => (g.category_key ?? g.category) === "fitness");
     const target = fitnessGoal ? Number(fitnessGoal.target_value) : 3;
@@ -374,7 +378,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
           title: lighten ? "An easy walk" : "Move for 45 minutes",
           description: lighten
             ? "Nothing intense. Fresh air counts."
-            : "Gym, run, or a long walk — whatever you'll actually do.",
+            : "Gym, run, or a long walk. Whatever you'll actually do.",
           category_key: "fitness",
           reason: `You've logged ${ctx.exerciseSessionsThisWeek} of ${target} sessions this week, and your evening is open.`,
           rule_key: "exercise-week",
@@ -383,7 +387,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
     }
   }
 
-  /* Rule 4 — work-heavy week, nothing for yourself */
+  /* Rule 4: work-heavy week, nothing for yourself */
   if (prefs.social) {
     const workMins = loggedMinutes(ctx.weekTasks, ["work"]);
     const personalMins = loggedMinutes(ctx.weekTasks, ["people", "rest", "life"]);
@@ -404,7 +408,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
     }
   }
 
-  /* Rule 5 — a weekly intention that is behind pace */
+  /* Rule 5: a weekly intention that is behind pace */
   const behind = (ctx.balance ?? [])
     .filter(
       (r) =>
@@ -423,7 +427,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
     if (gap && slot) {
       const label = name(behind.categoryKey);
       push(gap, slot, {
-        title: `${label} — catch up a little`,
+        title: `${label}: catch up a little`,
         description: null,
         category_key: behind.categoryKey,
         reason: `${label} is at ${behind.actual} of ${behind.target} ${behind.unit} this week. This keeps it from piling up on Sunday.`,
@@ -432,7 +436,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
     }
   }
 
-  /* Rule 6 — priority work when there's a long open stretch */
+  /* Rule 6: priority work when there's a long open stretch */
   if (!lighten) {
     const priority =
       ctx.priorities.find((p) => categoryGroup(p) === "work" || p.startsWith("custom:")) ??
@@ -446,7 +450,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
       const slot = slotIn(longGap, 90);
       if (slot) {
         push(longGap, slot, {
-          title: `Deep work — ${name(priority).toLowerCase()}`,
+          title: `Deep work: ${name(priority).toLowerCase()}`,
           description: "One thing, no tabs.",
           category_key: priority,
           reason: `${fmtDuration(longGap.end - longGap.start)} uninterrupted is rare. It matches a priority you picked.`,
@@ -456,7 +460,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
     }
   }
 
-  /* Rule 7 — short sleep last night */
+  /* Rule 7: short sleep last night */
   if (
     prefs.rest &&
     ctx.sleepHoursLastNight !== null &&
@@ -479,7 +483,7 @@ export function generateSuggestions(ctx: SuggestionContext): SuggestionDraft[] {
     }
   }
 
-  /* Rule 8 — low mood support (supportive, never diagnostic) */
+  /* Rule 8: low mood support (supportive, never diagnostic) */
   const support = ctx.mood?.actions[0];
   if (support && (ctx.mood?.state === "low" || ctx.mood?.state === "dipping")) {
     const gap = gaps.find((g) => !used.has(g.start) && g.end - g.start >= support.minutes + 10);

@@ -41,7 +41,7 @@ Return JSON only: {"blocks":[{"weekday":1,"title":"Computer Networks","start_tim
 
 const SYLLABUS = `You turn a course syllabus, outline, table of contents or list of chapters into a study list someone can schedule.
 Return JSON only: {"subject":"Database Systems","topics":[{"title":"Normalization (1NF to BCNF)","hours":3}]}
-- One topic per unit, chapter or major theme, in the order it is taught. Fold tiny sub-points into their parent; split a very large unit into 2–3 parts.
+- One topic per unit, chapter or major theme, in the order it is taught. Fold tiny sub-points into their parent; split a very large unit into 2 or 3 parts.
 - Between 3 and 30 topics. Keep the course's own wording, under 60 characters each.
 - hours: realistic self-study time to learn and revise that topic properly for an exam (0.5 to 8), judged from how dense it looks.
 - Ignore admin: grading, attendance, policies, contact details, office hours, textbook lists.

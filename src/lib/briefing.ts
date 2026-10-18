@@ -1,5 +1,6 @@
 import type { Block, Deadline, Task } from "@/lib/api";
 import type { BalanceRow } from "@/lib/balance";
+import type { Holiday } from "@/lib/holidays";
 import type { MoodReport } from "@/lib/mood";
 import { freeGaps, nextFreeSlot, taskSpan, type Gap } from "@/lib/scheduler";
 import { WEEKDAY_FULL, daysUntil, fmtDuration, toMinutes, weekdayOf } from "@/lib/time";
@@ -86,6 +87,8 @@ export function buildBriefing(a: {
   deadlines: Deadline[];
   balance: BalanceRow[];
   mood?: MoodReport | null;
+  /** public holidays and festivals around today */
+  holidays?: Holiday[];
   wake: string;
   sleep: string;
   name: (key: string) => string;
@@ -106,9 +109,13 @@ export function buildBriefing(a: {
     .map((t) => ({ t, score: scoreTask(t, ctx) }))
     .sort((x, y) => y.score - x.score);
 
-  const missions: Mission[] = ranked
-    .slice(0, 3)
-    .map(({ t }) => ({ key: t.id, title: t.title, why: why(t, ctx, a.name), task: t }));
+  const missions: Mission[] = [];
+  for (const { t } of ranked) {
+    // two sessions of the same thing make one mission
+    if (missions.length >= 3) break;
+    if (missions.some((m) => m.title.toLowerCase() === t.title.toLowerCase())) continue;
+    missions.push({ key: t.id, title: t.title, why: why(t, ctx, a.name), task: t });
+  }
   for (const d of a.deadlines) {
     if (missions.length >= 3) break;
     const away = daysUntil(d.date, a.date);
@@ -122,19 +129,38 @@ export function buildBriefing(a: {
   }
   for (const r of a.balance.filter((r) => r.status === "behind")) {
     if (missions.length >= 3) break;
-    const unit = r.unit === "sessions" ? " session" : "h";
+    // the last day of a week can't make up the whole week, so keep the ask realistic
+    const amount =
+      r.unit === "sessions"
+        ? `${Math.min(2, Math.max(1, Math.round(r.perDay)))} session${Math.round(r.perDay) > 1 ? "s" : ""}`
+        : `${Math.min(3, r.perDay)}h`;
     missions.push({
       key: `goal-${r.categoryKey}`,
-      title: `${a.name(r.categoryKey)}: about ${r.unit === "sessions" ? Math.max(1, Math.round(r.perDay)) : r.perDay}${unit} today`,
+      title: `${a.name(r.categoryKey)}: about ${amount} today`,
       why: `${r.actual} of ${r.target} ${r.unit} so far this week`,
       task: null,
     });
   }
 
   const attention: string[] = [];
+  const holidays = a.holidays ?? [];
+  for (const h of holidays.filter((h) => h.date <= a.date && a.date < h.end))
+    attention.push(
+      h.kind === "public" ? `Today is ${h.title}, a public holiday.` : `It's ${h.title} today.`,
+    );
+  const nextHoliday = holidays.find(
+    (h) => h.kind === "public" && h.date > a.date && daysUntil(h.date, a.date) <= 6,
+  );
+  if (nextHoliday) {
+    const away = daysUntil(nextHoliday.date, a.date);
+    attention.push(
+      `${nextHoliday.title} is ${away === 1 ? "tomorrow" : `on ${WEEKDAY_FULL[weekdayOf(nextHoliday.date)]}`}, a public holiday.`,
+    );
+  }
+  const holidayLines = attention.length;
   for (const d of a.deadlines) {
     const away = daysUntil(d.date, a.date);
-    if (away >= 0 && away <= Math.max(1, d.warn_days) && attention.length < 3)
+    if (away >= 0 && away <= Math.max(1, d.warn_days) && attention.length - holidayLines < 3)
       attention.push(
         away === 0
           ? `${d.title} is due today.`

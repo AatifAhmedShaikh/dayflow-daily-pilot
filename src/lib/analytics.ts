@@ -195,7 +195,7 @@ export function activitySeries(
   return out;
 }
 
-/** Cells for a calendar heatmap, Monday-first columns, levels 0–4 relative to your own busiest days. */
+/** Cells for a calendar heatmap, Monday-first columns, levels 0 to 4 relative to your own busiest days. */
 export function heatmapCells(values: Map<string, number>, from: string, to: string) {
   const nonzero = [...values.entries()]
     .filter(([d, v]) => d >= from && d <= to && v > 0)
