@@ -1,0 +1,210 @@
+import type { Block, Deadline, Task } from "@/lib/api";
+import type { BalanceRow } from "@/lib/balance";
+import type { MoodReport } from "@/lib/mood";
+import { freeGaps, nextFreeSlot, taskSpan, type Gap } from "@/lib/scheduler";
+import { WEEKDAY_FULL, daysUntil, fmtDuration, toMinutes, weekdayOf } from "@/lib/time";
+
+export type Mission = { key: string; title: string; why: string; task: Task | null };
+export type PlanBlock = {
+  key: string;
+  title: string;
+  start: number;
+  end: number;
+  kind: "fixed" | "task" | "proposed";
+  task?: Task;
+};
+export type Briefing = {
+  missions: Mission[];
+  attention: string[];
+  postpone: { task: Task; reason: string }[];
+  drop: { task: Task; reason: string }[];
+  carryOver: Task[];
+  plan: PlanBlock[];
+};
+
+const DEADLINE_VERB: Partial<Record<Deadline["type"], string>> = {
+  exam: "Revise for",
+  bill: "Pay",
+  interview: "Prepare for",
+  presentation: "Rehearse",
+  event: "Get ready for",
+};
+
+const isOpen = (t: Task) => t.status === "planned" || t.status === "paused";
+const minutesOf = (t: Task) => {
+  const span = taskSpan(t);
+  return span ? Math.min(180, span.end - span.start) : 45;
+};
+
+type Ctx = { date: string; deadlines: Deadline[]; behind: Set<string> };
+
+/** How much a task deserves today: priority, how overdue, a deadline close by, a goal that's behind. */
+export function scoreTask(t: Task, ctx: Ctx): number {
+  let score = t.priority === 1 ? 30 : t.priority === 2 ? 15 : 5;
+  if (t.source === "exam_plan") score += 15;
+  if (t.date < ctx.date) score += Math.min(30, daysUntil(ctx.date, t.date) * 10);
+  const d = t.deadline_id ? ctx.deadlines.find((x) => x.id === t.deadline_id) : null;
+  if (d) {
+    const away = daysUntil(d.date, ctx.date);
+    score += away >= 0 && away <= 3 ? 25 : away <= 7 ? 10 : 0;
+  }
+  if (ctx.behind.has(t.category_key ?? t.category)) score += 10;
+  return score + Math.min(3, t.postpone_count) * 3;
+}
+
+function why(t: Task, ctx: Ctx, name: (key: string) => string): string {
+  const d = t.deadline_id ? ctx.deadlines.find((x) => x.id === t.deadline_id) : null;
+  if (d) {
+    const away = daysUntil(d.date, ctx.date);
+    return away <= 0
+      ? `${d.title} is today`
+      : `${d.title} is in ${away} day${away === 1 ? "" : "s"}`;
+  }
+  if (t.date < ctx.date)
+    return daysUntil(ctx.date, t.date) === 1
+      ? "Carried over from yesterday"
+      : `Carried over from ${WEEKDAY_FULL[weekdayOf(t.date)]}`;
+  if (t.priority === 1) return "You marked it as a priority";
+  if (ctx.behind.has(t.category_key ?? t.category))
+    return `${name(t.category_key ?? t.category)} is behind this week`;
+  return "Planned for today";
+}
+
+/**
+ * The morning briefing: three missions, what needs attention, what to postpone or
+ * drop, yesterday's leftovers, and a time-blocked plan for the rest of the day that
+ * never touches fixed commitments.
+ */
+export function buildBriefing(a: {
+  date: string;
+  /** minute of day; plans start after this */
+  now: number;
+  tasks: Task[];
+  /** unfinished tasks from earlier days */
+  overdue: Task[];
+  dayBlocks: Block[];
+  deadlines: Deadline[];
+  balance: BalanceRow[];
+  mood?: MoodReport | null;
+  wake: string;
+  sleep: string;
+  name: (key: string) => string;
+}): Briefing {
+  const behind = new Set(a.balance.filter((r) => r.status === "behind").map((r) => r.categoryKey));
+  const ctx: Ctx = { date: a.date, deadlines: a.deadlines, behind };
+  const carryOver = a.overdue.filter(isOpen).sort((x, y) => y.date.localeCompare(x.date));
+
+  const drop = [...a.tasks.filter(isOpen), ...carryOver]
+    .filter((t) => t.postpone_count >= 3)
+    .map((t) => ({
+      task: t,
+      reason: `Moved ${t.postpone_count} times. Drop it, or break it into a smaller first step.`,
+    }));
+  const dropped = new Set(drop.map((d) => d.task.id));
+  const ranked = [...a.tasks.filter(isOpen), ...carryOver]
+    .filter((t) => !dropped.has(t.id))
+    .map((t) => ({ t, score: scoreTask(t, ctx) }))
+    .sort((x, y) => y.score - x.score);
+
+  const missions: Mission[] = ranked
+    .slice(0, 3)
+    .map(({ t }) => ({ key: t.id, title: t.title, why: why(t, ctx, a.name), task: t }));
+  for (const d of a.deadlines) {
+    if (missions.length >= 3) break;
+    const away = daysUntil(d.date, a.date);
+    if (away < 0 || away > 7 || missions.some((m) => m.task?.deadline_id === d.id)) continue;
+    missions.push({
+      key: `deadline-${d.id}`,
+      title: `${DEADLINE_VERB[d.type] ?? "Make progress on"} ${d.title}`,
+      why: away === 0 ? "Due today" : `Due in ${away} day${away === 1 ? "" : "s"}`,
+      task: null,
+    });
+  }
+  for (const r of a.balance.filter((r) => r.status === "behind")) {
+    if (missions.length >= 3) break;
+    const unit = r.unit === "sessions" ? " session" : "h";
+    missions.push({
+      key: `goal-${r.categoryKey}`,
+      title: `${a.name(r.categoryKey)}: about ${r.unit === "sessions" ? Math.max(1, Math.round(r.perDay)) : r.perDay}${unit} today`,
+      why: `${r.actual} of ${r.target} ${r.unit} so far this week`,
+      task: null,
+    });
+  }
+
+  const attention: string[] = [];
+  for (const d of a.deadlines) {
+    const away = daysUntil(d.date, a.date);
+    if (away >= 0 && away <= Math.max(1, d.warn_days) && attention.length < 3)
+      attention.push(
+        away === 0
+          ? `${d.title} is due today.`
+          : `${d.title} in ${away} day${away === 1 ? "" : "s"}.`,
+      );
+  }
+  for (const r of a.balance.filter((r) => r.status === "behind").slice(0, 2))
+    attention.push(`${a.name(r.categoryKey)} is behind: ${r.actual} of ${r.target} ${r.unit}.`);
+  if (a.mood?.lighten) attention.push("Go easy today. Your last few check-ins were low.");
+  const fixed = a.dayBlocks.reduce(
+    (s, b) => s + toMinutes(b.end_time) - toMinutes(b.start_time),
+    0,
+  );
+  if (fixed >= 6 * 60) attention.push(`A heavy day: ${fmtDuration(fixed)} of fixed commitments.`);
+
+  // what's already settled for the rest of today
+  const kept = a.tasks.filter(
+    (t) =>
+      t.status === "in_progress" ||
+      (isOpen(t) && t.start_time !== null && toMinutes(t.start_time) >= a.now),
+  );
+  const keptIds = new Set(kept.map((t) => t.id));
+  const after = a.now + 5;
+  const capacity = freeGaps(a.dayBlocks, kept, a.wake, a.sleep, 15, { after }).reduce(
+    (sum, g) => sum + g.end - g.start,
+    0,
+  );
+
+  const toPlace = ranked.filter(({ t }) => !keptIds.has(t.id)).map(({ t }) => t);
+  const needed = toPlace.reduce((s, t) => s + minutesOf(t), 0);
+  const postpone: Briefing["postpone"] = [];
+  if (needed > capacity) {
+    const missionIds = new Set(missions.map((m) => m.key));
+    let over = needed - capacity;
+    for (const t of [...toPlace].reverse()) {
+      if (over <= 0) break;
+      if (missionIds.has(t.id)) continue;
+      postpone.push({
+        task: t,
+        reason: `Today has ${fmtDuration(needed)} of tasks left and ${fmtDuration(capacity)} free.`,
+      });
+      over -= minutesOf(t);
+    }
+  }
+
+  const postponed = new Set(postpone.map((p) => p.task.id));
+  const plan: PlanBlock[] = a.dayBlocks
+    .filter((b) => toMinutes(b.end_time) > a.now)
+    .map((b) => ({
+      key: `block-${b.id}`,
+      title: b.title,
+      start: toMinutes(b.start_time),
+      end: toMinutes(b.end_time),
+      kind: "fixed" as const,
+    }));
+  for (const t of kept) {
+    const span = taskSpan(t);
+    if (span) plan.push({ key: t.id, title: t.title, ...span, kind: "task", task: t });
+  }
+  const busy: Gap[] = [];
+  for (const t of toPlace) {
+    if (postponed.has(t.id)) continue;
+    const slot = nextFreeSlot(a.dayBlocks, kept, a.wake, a.sleep, minutesOf(t), after, busy);
+    if (!slot) continue;
+    const start = toMinutes(slot.start);
+    const end = toMinutes(slot.end);
+    busy.push({ start, end: end + 10 });
+    plan.push({ key: t.id, title: t.title, start, end, kind: "proposed", task: t });
+  }
+  plan.sort((x, y) => x.start - y.start);
+
+  return { missions, attention, postpone, drop, carryOver, plan };
+}

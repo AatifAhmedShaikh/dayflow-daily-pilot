@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import type { Database } from "@/integrations/supabase/types";
+import { Constants, type Database } from "@/integrations/supabase/types";
 import { effectiveGoals } from "@/lib/planner-rules";
 import { toast } from "sonner";
-import { isoDate, parseISODate, weekStart } from "@/lib/time";
+import { addDays, isoDate, parseISODate, weekStart } from "@/lib/time";
+import { readUi, type UiPrefs } from "@/lib/modes";
 
 type Tables = Database["public"]["Tables"];
 export type Row<T extends keyof Tables> = Tables[T]["Row"];
@@ -22,6 +23,7 @@ export type Deadline = Row<"exams_deadlines">;
 export type FocusSession = Row<"focus_sessions">;
 export type Category = Database["public"]["Enums"]["activity_category"];
 export type BlockType = Database["public"]["Enums"]["block_type"];
+export const DEADLINE_TYPES = Constants.public.Enums.deadline_type;
 
 export const CATEGORIES: Category[] = [
   "study",
@@ -44,13 +46,16 @@ export async function currentUserId(): Promise<string> {
   return data.user.id;
 }
 
-function unwrap<R extends { data: unknown; error: { message: string; code?: string } | null }>(res: R): NonNullable<R["data"]> {
+function unwrap<R extends { data: unknown; error: { message: string; code?: string } | null }>(
+  res: R,
+): NonNullable<R["data"]> {
   if (res.error) throw new Error(friendlyError(res.error));
   return res.data as NonNullable<R["data"]>;
 }
 
 export function friendlyError(error: { message: string; code?: string }): string {
-  if (error.code === "23505" && error.message.includes("one_live_task")) return "Something is already running. Finish or pause it first.";
+  if (error.code === "23505" && error.message.includes("one_live_task"))
+    return "Something is already running. Finish or pause it first.";
   return error.message;
 }
 
@@ -75,9 +80,7 @@ export function useUpdateProfile() {
   return useMutation({
     mutationFn: async (patch: Update<"profiles">) => {
       const uid = await currentUserId();
-      return unwrap(
-        await supabase.from("profiles").update(patch).eq("id", uid).select().single(),
-      );
+      return unwrap(await supabase.from("profiles").update(patch).eq("id", uid).select().single());
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["profile"] }),
   });
@@ -108,12 +111,7 @@ export function useUpdatePrefs() {
     mutationFn: async (patch: Update<"user_preferences">) => {
       const uid = await currentUserId();
       return unwrap(
-        await supabase
-          .from("user_preferences")
-          .update(patch)
-          .eq("user_id", uid)
-          .select()
-          .single(),
+        await supabase.from("user_preferences").update(patch).eq("user_id", uid).select().single(),
       );
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["prefs"] }),
@@ -127,11 +125,7 @@ export function useBlocks() {
     queryKey: ["blocks"],
     queryFn: async () =>
       unwrap(
-        await supabase
-          .from("timetable_blocks")
-          .select("*")
-          .order("weekday")
-          .order("start_time"),
+        await supabase.from("timetable_blocks").select("*").order("weekday").order("start_time"),
       ),
   });
 }
@@ -171,7 +165,11 @@ export function useBlockMutations() {
 
 /* ---------------- tasks ---------------- */
 
-export function useTasks(fromDate: string, toDate: string = fromDate, opts: { refetchInterval?: number } = {}) {
+export function useTasks(
+  fromDate: string,
+  toDate: string = fromDate,
+  opts: { refetchInterval?: number } = {},
+) {
   return useQuery({
     ...opts,
     queryKey: ["tasks", fromDate, toDate],
@@ -296,39 +294,93 @@ export function useSuggestionMutations() {
 /* ---------------- goals / balance ---------------- */
 
 export function useGoals(week: string = weekStart(isoDate())) {
-  return useQuery({ queryKey: ["goals", week], queryFn: async () => effectiveGoals(unwrap(await supabase.from("goals").select("*").lte("week_start", week)), week) });
+  return useQuery({
+    queryKey: ["goals", week],
+    queryFn: async () =>
+      effectiveGoals(
+        unwrap(await supabase.from("goals").select("*").lte("week_start", week)),
+        week,
+      ),
+  });
 }
 export function useGoalMutations(week: string) {
- const qc = useQueryClient();
- const upsert = useMutation({
- mutationKey: ["goal-upsert"],
- scope: { id: "goals" },
- mutationFn: async (row: { category: Category; category_key?: string; target_value: number; target_unit: string; archived?: boolean }) => {
- const uid = await currentUserId();
- return unwrap(await supabase.from("goals").upsert({...row, category_key: row.category_key ?? row.category, archived: row.archived ?? false, user_id: uid, week_start: week}, {onConflict: "user_id,category_key,week_start"}).select().single());
- },
- onMutate: async row => {
- await qc.cancelQueries({queryKey:["goals"]});
- const previous = qc.getQueriesData<Goal[]>({queryKey:["goals"]});
- for (const [key, rows] of previous) { if (String(key[1]) < week) continue;
- const categoryKey = row.category_key ?? row.category;
- const current = rows?.find(g=>(g.category_key ?? g.category)===categoryKey);
- if(current && current.week_start > week) continue;
- const rest = (rows ?? []).filter(g=>(g.category_key ?? g.category)!==categoryKey);
- if(!row.archived) rest.push({...current, ...row, id:current?.id ?? "optimistic", user_id:current?.user_id ?? "", created_at:current?.created_at ?? "", category_key:categoryKey, archived:false, week_start:week});
- qc.setQueryData(key,rest);
- }
- return {previous};
- },
- onError: (error,_row,ctx)=>{ctx?.previous.forEach(([key,data])=>qc.setQueryData(key,data));toast.error(error.message);},
- onSettled:()=>{ if (qc.isMutating({mutationKey:["goal-upsert"]}) <= 1) qc.invalidateQueries({queryKey:["goals"]}); },
- });
- const remove = useMutation({mutationFn: async (id:string)=> {
- const rows = qc.getQueryData<Goal[]>(["goals",week]) ?? [];
- const goal=rows.find(g=>g.id===id); if(!goal) return;
- return upsert.mutateAsync({category:goal.category,category_key:goal.category_key ?? goal.category,target_value:goal.target_value,target_unit:goal.target_unit,archived:true});
- }});
- return {upsert,remove};
+  const qc = useQueryClient();
+  const upsert = useMutation({
+    mutationKey: ["goal-upsert"],
+    scope: { id: "goals" },
+    mutationFn: async (row: {
+      category: Category;
+      category_key?: string;
+      target_value: number;
+      target_unit: string;
+      archived?: boolean;
+    }) => {
+      const uid = await currentUserId();
+      return unwrap(
+        await supabase
+          .from("goals")
+          .upsert(
+            {
+              ...row,
+              category_key: row.category_key ?? row.category,
+              archived: row.archived ?? false,
+              user_id: uid,
+              week_start: week,
+            },
+            { onConflict: "user_id,category_key,week_start" },
+          )
+          .select()
+          .single(),
+      );
+    },
+    onMutate: async (row) => {
+      await qc.cancelQueries({ queryKey: ["goals"] });
+      const previous = qc.getQueriesData<Goal[]>({ queryKey: ["goals"] });
+      for (const [key, rows] of previous) {
+        if (String(key[1]) < week) continue;
+        const categoryKey = row.category_key ?? row.category;
+        const current = rows?.find((g) => (g.category_key ?? g.category) === categoryKey);
+        if (current && current.week_start > week) continue;
+        const rest = (rows ?? []).filter((g) => (g.category_key ?? g.category) !== categoryKey);
+        if (!row.archived)
+          rest.push({
+            ...current,
+            ...row,
+            id: current?.id ?? "optimistic",
+            user_id: current?.user_id ?? "",
+            created_at: current?.created_at ?? "",
+            category_key: categoryKey,
+            archived: false,
+            week_start: week,
+          });
+        qc.setQueryData(key, rest);
+      }
+      return { previous };
+    },
+    onError: (error, _row, ctx) => {
+      ctx?.previous.forEach(([key, data]) => qc.setQueryData(key, data));
+      toast.error(error.message);
+    },
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: ["goal-upsert"] }) <= 1)
+        qc.invalidateQueries({ queryKey: ["goals"] });
+    },
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const rows = qc.getQueryData<Goal[]>(["goals", week]) ?? [];
+      const goal = rows.find((g) => g.id === id);
+      if (!goal) return;
+      return upsert.mutateAsync({
+        category: goal.category,
+        category_key: goal.category_key ?? goal.category,
+        target_value: goal.target_value,
+        target_unit: goal.target_unit,
+        archived: true,
+      });
+    },
+  });
+  return { upsert, remove };
 }
 
 /* ---------------- mood & habits ---------------- */
@@ -351,7 +403,15 @@ export function useMoods(fromDate: string, toDate: string) {
 export function useLogMood() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ date, score, note }: { date: string; score: number; note?: string | null }) => {
+    mutationFn: async ({
+      date,
+      score,
+      note,
+    }: {
+      date: string;
+      score: number;
+      note?: string | null;
+    }) => {
       const uid = await currentUserId();
       return unwrap(
         await supabase
@@ -404,15 +464,32 @@ export function useLogHabit() {
           .single(),
       );
     },
-    onMutate: async row => {
-      await qc.cancelQueries({queryKey:["habits"]});
-      const previous=qc.getQueriesData<Habit[]>({queryKey:["habits"]});
-      previous.forEach(([key,rows])=>{if(row.date<String(key[1]) || row.date>String(key[2])) return; const old=rows?.find(h=>h.date===row.date&&h.type===row.type); qc.setQueryData(key,[...(rows??[]).filter(h=>h.date!==row.date||h.type!==row.type), {...old,...row,id:old?.id??"optimistic",user_id:old?.user_id??"",created_at:old?.created_at??""}]);});
-      return {previous};
+    onMutate: async (row) => {
+      await qc.cancelQueries({ queryKey: ["habits"] });
+      const previous = qc.getQueriesData<Habit[]>({ queryKey: ["habits"] });
+      previous.forEach(([key, rows]) => {
+        if (row.date < String(key[1]) || row.date > String(key[2])) return;
+        const old = rows?.find((h) => h.date === row.date && h.type === row.type);
+        qc.setQueryData(key, [
+          ...(rows ?? []).filter((h) => h.date !== row.date || h.type !== row.type),
+          {
+            ...old,
+            ...row,
+            id: old?.id ?? "optimistic",
+            user_id: old?.user_id ?? "",
+            created_at: old?.created_at ?? "",
+          },
+        ]);
+      });
+      return { previous };
     },
-    onError:(error,_row,ctx)=>{ctx?.previous.forEach(([key,data])=>qc.setQueryData(key,data));toast.error(error.message);},
+    onError: (error, _row, ctx) => {
+      ctx?.previous.forEach(([key, data]) => qc.setQueryData(key, data));
+      toast.error(error.message);
+    },
     onSettled: () => {
-      if (qc.isMutating({ mutationKey: ["log-habit"] }) <= 1) qc.invalidateQueries({ queryKey: ["habits"] });
+      if (qc.isMutating({ mutationKey: ["log-habit"] }) <= 1)
+        qc.invalidateQueries({ queryKey: ["habits"] });
     },
   });
 }
@@ -431,8 +508,7 @@ export function useDeadlines(fromDate?: string) {
 export function useAllDeadlines() {
   return useQuery({
     queryKey: ["deadlines", "all"],
-    queryFn: async () =>
-      unwrap(await supabase.from("exams_deadlines").select("*").order("date")),
+    queryFn: async () => unwrap(await supabase.from("exams_deadlines").select("*").order("date")),
   });
 }
 
@@ -453,9 +529,18 @@ export function useDeadlineMutations() {
       },
       onSuccess: done,
     }),
+    update: useMutation({
+      mutationFn: async ({ id, ...patch }: Update<"exams_deadlines"> & { id: string }) =>
+        unwrap(await supabase.from("exams_deadlines").update(patch).eq("id", id).select().single()),
+      onSuccess: done,
+    }),
     remove: useMutation({
       mutationFn: async (id: string) => {
-        const cleared = await supabase.from("tasks").delete().eq("deadline_id", id).eq("status", "planned");
+        const cleared = await supabase
+          .from("tasks")
+          .delete()
+          .eq("deadline_id", id)
+          .eq("status", "planned");
         if (cleared.error) throw new Error(cleared.error.message);
         const { error } = await supabase.from("exams_deadlines").delete().eq("id", id);
         if (error) throw new Error(error.message);
@@ -472,7 +557,13 @@ export function useDeadlineMutations() {
 export function useSavePlan() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ deadlineId, rows }: { deadlineId: string; rows: Omit<Insert<"tasks">, "user_id" | "deadline_id">[] }) => {
+    mutationFn: async ({
+      deadlineId,
+      rows,
+    }: {
+      deadlineId: string;
+      rows: Omit<Insert<"tasks">, "user_id" | "deadline_id">[];
+    }) => {
       const uid = await currentUserId();
       const cleared = await supabase
         .from("tasks")
@@ -604,4 +695,298 @@ export function useSyncNotifications() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
   });
+}
+
+/* ---------------- unfinished work from earlier days ---------------- */
+
+export function useOverdueTasks(today: string) {
+  return useQuery({
+    queryKey: ["tasks", "overdue", today],
+    queryFn: async () =>
+      unwrap(
+        await supabase
+          .from("tasks")
+          .select("*")
+          .gte("date", addDays(today, -14))
+          .lt("date", today)
+          .in("status", ["planned", "paused"])
+          .order("date", { ascending: false }),
+      ),
+  });
+}
+
+/** Every row a query returns, past the API's 1,000-row page limit. */
+async function allRows<T>(
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; ; i += 1000) {
+    const rows = unwrap(await page(i, i + 999));
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
+
+/** Tasks, habit logs and focus sessions over a long stretch, for analytics. */
+export function useHistory(fromDate: string, toDate: string) {
+  return useQuery({
+    queryKey: ["history", fromDate, toDate],
+    queryFn: async () => {
+      const [tasks, habits, focus] = await Promise.all([
+        allRows((a, b) =>
+          supabase
+            .from("tasks")
+            .select("*")
+            .gte("date", fromDate)
+            .lte("date", toDate)
+            .order("date")
+            .order("id")
+            .range(a, b),
+        ),
+        allRows((a, b) =>
+          supabase
+            .from("habit_logs")
+            .select("*")
+            .gte("date", fromDate)
+            .lte("date", toDate)
+            .order("date")
+            .order("id")
+            .range(a, b),
+        ),
+        allRows((a, b) =>
+          supabase
+            .from("focus_sessions")
+            .select("*")
+            .gte("started_at", parseISODate(fromDate).toISOString())
+            .lt("started_at", new Date(parseISODate(toDate).getTime() + 86400000).toISOString())
+            .order("started_at")
+            .range(a, b),
+        ),
+      ]);
+      return { tasks, habits, focus };
+    },
+  });
+}
+
+/** Open tasks that keep getting moved, whatever day they're on now. */
+export function usePostponedTasks() {
+  return useQuery({
+    queryKey: ["tasks", "postponed"],
+    queryFn: async () =>
+      unwrap(
+        await supabase
+          .from("tasks")
+          .select("*")
+          .gte("postpone_count", 2)
+          .in("status", ["planned", "paused"])
+          .order("postpone_count", { ascending: false })
+          .limit(20),
+      ),
+  });
+}
+
+/* ---------------- interface: mode, theme rules, heatmaps ---------------- */
+
+export function useUi() {
+  const prefs = usePrefs();
+  return { ...prefs, ui: readUi(prefs.data?.ui_preferences) };
+}
+
+export function useUpdateUi() {
+  const qc = useQueryClient();
+  const update = useUpdatePrefs();
+  return {
+    ...update,
+    // applied straight away so switching mode or theme feels instant
+    save: (patch: Partial<UiPrefs>) => {
+      const previous = qc.getQueryData<Prefs>(["prefs"]);
+      const ui = { ...readUi(previous?.ui_preferences), ...patch };
+      if (previous) qc.setQueryData<Prefs>(["prefs"], { ...previous, ui_preferences: ui });
+      update.mutate(
+        { ui_preferences: ui },
+        {
+          onError: (e) => {
+            if (previous) qc.setQueryData(["prefs"], previous);
+            toast.error(e.message);
+          },
+        },
+      );
+    },
+  };
+}
+
+/* ---------------- checklists and routines ---------------- */
+
+export type Checklist = Row<"checklists">;
+export const checklistItems = (c: Pick<Checklist, "items">): string[] =>
+  Array.isArray(c.items) ? c.items.filter((i): i is string => typeof i === "string") : [];
+
+export function useChecklists() {
+  return useQuery({
+    queryKey: ["checklists"],
+    queryFn: async () =>
+      unwrap(await supabase.from("checklists").select("*").order("title").order("created_at")),
+  });
+}
+
+export function useChecklistRuns(date: string) {
+  return useQuery({
+    queryKey: ["checklist-runs", date],
+    queryFn: async () => unwrap(await supabase.from("checklist_runs").select("*").eq("date", date)),
+  });
+}
+
+export function useChecklistMutations() {
+  const qc = useQueryClient();
+  const done = () => qc.invalidateQueries({ queryKey: ["checklists"] });
+  const fail = (e: Error) => toast.error(e.message);
+  return {
+    create: useMutation({
+      mutationFn: async (row: { title: string; items: string[]; version_label?: string }) => {
+        const uid = await currentUserId();
+        // a new version becomes the active one for its title
+        const off = await supabase
+          .from("checklists")
+          .update({ active: false })
+          .eq("title", row.title);
+        if (off.error) throw new Error(off.error.message);
+        return unwrap(
+          await supabase
+            .from("checklists")
+            .insert({ ...row, user_id: uid, active: true })
+            .select()
+            .single(),
+        );
+      },
+      onSuccess: done,
+      onError: fail,
+    }),
+    update: useMutation({
+      mutationFn: async ({ id, ...patch }: Update<"checklists"> & { id: string }) =>
+        unwrap(await supabase.from("checklists").update(patch).eq("id", id).select().single()),
+      onSuccess: done,
+      onError: fail,
+    }),
+    activate: useMutation({
+      mutationFn: async (c: Checklist) => {
+        const off = await supabase
+          .from("checklists")
+          .update({ active: false })
+          .eq("title", c.title);
+        if (off.error) throw new Error(off.error.message);
+        return unwrap(
+          await supabase
+            .from("checklists")
+            .update({ active: true })
+            .eq("id", c.id)
+            .select()
+            .single(),
+        );
+      },
+      onSuccess: done,
+      onError: fail,
+    }),
+    remove: useMutation({
+      mutationFn: async (id: string) => {
+        const { error } = await supabase.from("checklists").delete().eq("id", id);
+        if (error) throw new Error(error.message);
+      },
+      onSuccess: done,
+      onError: fail,
+    }),
+    tick: useMutation({
+      mutationFn: async (row: { checklist_id: string; date: string; done: number[] }) => {
+        const uid = await currentUserId();
+        return unwrap(
+          await supabase
+            .from("checklist_runs")
+            .upsert({ ...row, user_id: uid }, { onConflict: "checklist_id,date" })
+            .select()
+            .single(),
+        );
+      },
+      onMutate: async (row) => {
+        const key = ["checklist-runs", row.date];
+        await qc.cancelQueries({ queryKey: key });
+        const previous = qc.getQueryData<Row<"checklist_runs">[]>(key);
+        qc.setQueryData<Row<"checklist_runs">[]>(key, (rows = []) => [
+          ...rows.filter((r) => r.checklist_id !== row.checklist_id),
+          { id: "optimistic", user_id: "", created_at: "", ...row },
+        ]);
+        return { previous, key };
+      },
+      onError: (e, _row, ctx) => {
+        if (ctx) qc.setQueryData(ctx.key, ctx.previous);
+        toast.error(e.message);
+      },
+      onSettled: (_d, _e, row) => qc.invalidateQueries({ queryKey: ["checklist-runs", row.date] }),
+    }),
+  };
+}
+
+/* ---------------- courses: attendance and grades ---------------- */
+
+export type Course = Row<"courses">;
+
+export function useCourses() {
+  return useQuery({
+    queryKey: ["courses"],
+    queryFn: async () => unwrap(await supabase.from("courses").select("*").order("name")),
+  });
+}
+
+export function useCourseMutations() {
+  const qc = useQueryClient();
+  const done = () => qc.invalidateQueries({ queryKey: ["courses"] });
+  const fail = (e: Error) => toast.error(e.message);
+  return {
+    create: useMutation({
+      mutationFn: async (names: string[]) => {
+        const uid = await currentUserId();
+        return unwrap(
+          await supabase
+            .from("courses")
+            .upsert(
+              names.map((name) => ({ name, user_id: uid })),
+              { onConflict: "user_id,name", ignoreDuplicates: true },
+            )
+            .select(),
+        );
+      },
+      onSuccess: done,
+      onError: fail,
+    }),
+    update: useMutation({
+      mutationKey: ["course-update"],
+      scope: { id: "courses" },
+      mutationFn: async ({ id, ...patch }: Update<"courses"> & { id: string }) =>
+        unwrap(await supabase.from("courses").update(patch).eq("id", id).select().single()),
+      onMutate: async ({ id, ...patch }) => {
+        await qc.cancelQueries({ queryKey: ["courses"] });
+        const previous = qc.getQueryData<Course[]>(["courses"]);
+        qc.setQueryData<Course[]>(["courses"], (rows = []) =>
+          rows.map((r) => (r.id === id ? ({ ...r, ...patch } as Course) : r)),
+        );
+        return { previous };
+      },
+      onError: (e, _v, ctx) => {
+        qc.setQueryData(["courses"], ctx?.previous);
+        toast.error(e.message);
+      },
+      onSettled: () => {
+        if (qc.isMutating({ mutationKey: ["course-update"] }) <= 1) done();
+      },
+    }),
+    remove: useMutation({
+      mutationFn: async (id: string) => {
+        const { error } = await supabase.from("courses").delete().eq("id", id);
+        if (error) throw new Error(error.message);
+      },
+      onSuccess: done,
+      onError: fail,
+    }),
+  };
 }

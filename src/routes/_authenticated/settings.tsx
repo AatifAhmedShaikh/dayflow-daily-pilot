@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { ModeSwitcher } from "@/components/dayflow/ModePanel";
 import {
   AddBlockRow,
   TimetableEditor,
@@ -17,9 +18,12 @@ import {
   useBlocks,
   usePrefs,
   useProfile,
+  useUi,
   useUpdatePrefs,
   useUpdateProfile,
+  useUpdateUi,
 } from "@/lib/api";
+import { MODES, THEMES, type ThemeName, type UiPrefs } from "@/lib/modes";
 import { ManageCategories } from "@/components/dayflow/Categories";
 import {
   enableNotifications,
@@ -244,6 +248,8 @@ function SettingsPage() {
             Save
           </DFButton>
         </section>
+
+        <LookAndModes />
 
         <section className="rounded-2xl border border-line bg-cream px-5 pb-5 pt-5">
           <h2 className="text-[18px] font-extrabold">Your fixed week</h2>
@@ -490,6 +496,107 @@ function SettingsPage() {
 const label = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
 const input =
   "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] outline-none focus:border-ink";
+
+function LookAndModes() {
+  const { ui } = useUi();
+  const update = useUpdateUi();
+  const themes = THEMES.map((t) => (
+    <option key={t.key} value={t.key}>
+      {t.label}
+    </option>
+  ));
+  return (
+    <section className="rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[18px] font-extrabold">Look and modes</h2>
+      <p className="mt-1 text-[14px] text-inksoft">
+        A mode shows only what matters for it. Themes can follow the time of day, the mode you're
+        in, or a running focus session.
+      </p>
+      <p className={`${label} mt-4`}>Mode</p>
+      <ModeSwitcher />
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <label className="block">
+          <span className={label}>Theme</span>
+          <select
+            value={ui.theme}
+            onChange={(e) => update.save({ theme: e.target.value as UiPrefs["theme"] })}
+            className={input}
+          >
+            {themes}
+            <option value="auto">Automatic: dark at night</option>
+          </select>
+        </label>
+        {ui.theme === "auto" && (
+          <>
+            <label className="block">
+              <span className={label}>Dark from</span>
+              <input
+                type="time"
+                value={ui.darkFrom}
+                onChange={(e) => e.target.value && update.save({ darkFrom: e.target.value })}
+                className={input}
+              />
+            </label>
+            <label className="block">
+              <span className={label}>Until</span>
+              <input
+                type="time"
+                value={ui.darkUntil}
+                onChange={(e) => e.target.value && update.save({ darkUntil: e.target.value })}
+                className={input}
+              />
+            </label>
+          </>
+        )}
+      </div>
+      <p className={`${label} mt-5`}>Theme for each mode</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {MODES.map((m) => (
+          <label key={m.key} className="flex items-center gap-3 text-[14px]">
+            <span className="w-24 shrink-0">{m.label}</span>
+            <select
+              aria-label={`Theme in ${m.label} mode`}
+              value={ui.modeThemes[m.key] ?? ""}
+              onChange={(e) => {
+                const next = { ...ui.modeThemes };
+                if (e.target.value) next[m.key] = e.target.value as ThemeName;
+                else delete next[m.key];
+                update.save({ modeThemes: next });
+              }}
+              className={input}
+            >
+              <option value="">Main theme</option>
+              {themes}
+            </select>
+          </label>
+        ))}
+      </div>
+      <label className="mt-4 block max-w-xs">
+        <span className={label}>During a focus session</span>
+        <select
+          value={ui.focusTheme ?? ""}
+          onChange={(e) =>
+            update.save({ focusTheme: (e.target.value || null) as ThemeName | null })
+          }
+          className={input}
+        >
+          <option value="">No change</option>
+          {themes}
+        </select>
+      </label>
+      <DFButton
+        size="sm"
+        variant="quiet"
+        className="mt-4 whitespace-normal text-left"
+        onClick={() =>
+          update.save({ modeThemes: { ...ui.modeThemes, study: "calm", builder: "contrast" } })
+        }
+      >
+        Calm for studying, high contrast for coding
+      </DFButton>
+    </section>
+  );
+}
 
 /** Gets this device to the point where reminders actually arrive, one clear step at a time. */
 function NotificationSetup() {

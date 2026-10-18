@@ -1,0 +1,79 @@
+import type { Json } from "@/integrations/supabase/types";
+import type { HeatmapActivity } from "@/lib/analytics";
+
+export type Mode = "general" | "study" | "builder" | "training" | "planning";
+export type ThemeName = "light" | "calm" | "dark" | "contrast";
+
+export const MODES: { key: Mode; label: string; blurb: string }[] = [
+  { key: "general", label: "Everything", blurb: "The whole day at once." },
+  { key: "study", label: "Study", blurb: "Syllabus, deadlines and revision." },
+  { key: "builder", label: "Builder", blurb: "Projects, coding sessions and milestones." },
+  { key: "training", label: "Training", blurb: "Workouts, sets and recovery." },
+  { key: "planning", label: "Planning", blurb: "Your week, your goals and the weekly review." },
+];
+
+/** Which parts of Today each mode keeps; "Everything" shows all of them. */
+const SECTIONS = {
+  exam: ["study"],
+  mood: ["training", "planning"],
+  log: ["training"],
+  soon: ["planning"],
+} satisfies Record<string, Mode[]>;
+
+export const shows = (mode: Mode, section: keyof typeof SECTIONS) =>
+  mode === "general" || (SECTIONS[section] as Mode[]).includes(mode);
+
+export const THEMES: { key: ThemeName; label: string }[] = [
+  { key: "light", label: "Paper (light)" },
+  { key: "calm", label: "Calm" },
+  { key: "dark", label: "Dark" },
+  { key: "contrast", label: "High contrast" },
+];
+
+export type HeatmapConfig = {
+  id: string;
+  activity: HeatmapActivity;
+  colour: string;
+  weeks: number;
+};
+
+export type UiPrefs = {
+  mode: Mode;
+  theme: ThemeName | "auto";
+  darkFrom: string;
+  darkUntil: string;
+  modeThemes: Partial<Record<Mode, ThemeName>>;
+  focusTheme: ThemeName | null;
+  heatmaps: HeatmapConfig[];
+};
+
+export function readUi(raw: Json | undefined | null): UiPrefs {
+  const r = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Partial<UiPrefs>;
+  return {
+    mode: MODES.some((m) => m.key === r.mode) ? (r.mode as Mode) : "general",
+    theme: r.theme ?? "light",
+    darkFrom: r.darkFrom ?? "20:00",
+    darkUntil: r.darkUntil ?? "07:00",
+    modeThemes: r.modeThemes ?? {},
+    focusTheme: r.focusTheme ?? null,
+    heatmaps: Array.isArray(r.heatmaps) ? r.heatmaps : [],
+  };
+}
+
+const minute = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** Focus session beats mode, mode beats the time-of-day rule. */
+export function resolveTheme(
+  ui: UiPrefs,
+  at: { minute: number; focusRunning: boolean },
+): ThemeName {
+  if (at.focusRunning && ui.focusTheme) return ui.focusTheme;
+  const forMode = ui.modeThemes[ui.mode];
+  if (forMode) return forMode;
+  if (ui.theme !== "auto") return ui.theme;
+  const from = minute(ui.darkFrom);
+  const until = minute(ui.darkUntil);
+  const dark =
+    from < until ? at.minute >= from && at.minute < until : at.minute >= from || at.minute < until;
+  return dark ? "dark" : "light";
+}

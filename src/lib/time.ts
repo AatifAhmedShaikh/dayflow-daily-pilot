@@ -83,6 +83,11 @@ export function longDate(iso: string): string {
   });
 }
 
+/** "19 Oct" */
+export function shortDate(iso: string): string {
+  return parseISODate(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
 export function daysUntil(iso: string, from: string = isoDate()): number {
   return Math.round((parseISODate(iso).getTime() - parseISODate(from).getTime()) / 86400000);
 }

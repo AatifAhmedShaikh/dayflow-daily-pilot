@@ -5,7 +5,10 @@ import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { Launchpad } from "@/components/dayflow/Launchpad";
+import { ModePanel, ModeSwitcher } from "@/components/dayflow/ModePanel";
 import { MoodCard } from "@/components/dayflow/MoodCard";
+import { Shutdown, closedKey } from "@/components/dayflow/Shutdown";
 import { useRunningTask, useLiveActions } from "@/lib/live-tasks";
 import { Stepper } from "@/components/dayflow/Stepper";
 import { Timeline } from "@/components/dayflow/Timeline";
@@ -19,9 +22,12 @@ import {
 import {
   useBlocks,
   useDeadlines,
+  useFocusRange,
+  useGoals,
   useHabits,
   useLogHabit,
   useMoods,
+  useOverdueTasks,
   usePlanTasks,
   usePrefs,
   useProfile,
@@ -29,10 +35,14 @@ import {
   useSuggestions,
   useTaskMutations,
   useTasks,
+  useUi,
   type Suggestion,
   type Task,
 } from "@/lib/api";
-import { categoryPayload } from "@/lib/categories";
+import { computeBalance } from "@/lib/balance";
+import { buildBriefing, type Mission } from "@/lib/briefing";
+import { categoryPayload, useCategories } from "@/lib/categories";
+import { shows } from "@/lib/modes";
 import { analyzeMood, type MoodAction } from "@/lib/mood";
 import { callName, cheer, daySummary, greetingLine } from "@/lib/personal";
 import { planDay } from "@/lib/suggestions.functions";
@@ -53,6 +63,7 @@ import {
   longDate,
   nowMinutes,
   toMinutes,
+  weekStart,
 } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/today")({
@@ -82,6 +93,8 @@ function TodayPage() {
   const [now, setNow] = useState<number | null>(null);
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const [engineNote, setEngineNote] = useState<string | null>(null);
+  const [shutdownOpen, setShutdownOpen] = useState(false);
+  const [closed, setClosed] = useState(false);
 
   useEffect(() => {
     setNow(nowMinutes());
@@ -100,6 +113,16 @@ function TodayPage() {
   const planTasks = usePlanTasks();
   const moods = useMoods(addDays(date, -13), date);
   const habits = useHabits(addDays(date, -13), date);
+  const week = weekStart(date);
+  const goals = useGoals(week);
+  const weekTasks = useTasks(week, addDays(week, 6));
+  const weekHabits = useHabits(week, addDays(week, 6));
+  const weekFocus = useFocusRange(week, addDays(week, 6));
+  const overdue = useOverdueTasks(date);
+  const tomorrowTasks = useTasks(addDays(date, 1));
+  const categories = useCategories();
+  const { ui } = useUi();
+  const mode = ui.mode;
 
   const runningTask = useRunningTask();
   const live = useLiveActions();
@@ -108,6 +131,14 @@ function TodayPage() {
   const logHabit = useLogHabit();
 
   const isToday = date === isoDate();
+
+  useEffect(() => {
+    try {
+      setClosed(localStorage.getItem(closedKey(date)) === "1");
+    } catch {
+      setClosed(false);
+    }
+  }, [date, shutdownOpen]);
   const name = callName(profile.data);
   const wake = fmtTime(profile.data?.wake_time) || "07:00";
   const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
@@ -136,6 +167,49 @@ function TodayPage() {
         today: date,
       }),
     [moods.data, habits.data, recentTasks.data, blocks.data, date],
+  );
+
+  const balance = useMemo(
+    () =>
+      computeBalance(goals.data ?? [], weekTasks.data ?? [], weekHabits.data ?? [], {
+        week,
+        today: date,
+        focus: weekFocus.data ?? [],
+      }),
+    [goals.data, weekTasks.data, weekHabits.data, weekFocus.data, week, date],
+  );
+  const briefing = useMemo(
+    () =>
+      isToday && now !== null
+        ? buildBriefing({
+            date,
+            now,
+            tasks: tasks.data ?? [],
+            overdue: overdue.data ?? [],
+            dayBlocks,
+            deadlines: deadlines.data ?? [],
+            balance,
+            mood,
+            wake,
+            sleep,
+            name: (k) => categories.find(k).name,
+          })
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      isToday,
+      now,
+      date,
+      tasks.data,
+      overdue.data,
+      dayBlocks,
+      deadlines.data,
+      balance,
+      mood,
+      wake,
+      sleep,
+      categories.items,
+    ],
   );
 
   /* ---- the suggestion engine runs on the server; once per day unless asked again ---- */
@@ -277,6 +351,20 @@ function TodayPage() {
     }
   }
 
+  function planMission(m: Mission) {
+    const slot = nextFreeSlot(
+      dayBlocks,
+      tasks.data ?? [],
+      wake,
+      sleep,
+      45,
+      isToday ? now : null,
+      busyFromSuggestions(),
+    );
+    const d = emptyDraft(date, slot?.start, slot?.end);
+    setDraft({ ...d, title: m.title, priority: 1 });
+  }
+
   function addMoodAction(a: MoodAction) {
     const slot = nextFreeSlot(
       dayBlocks,
@@ -360,7 +448,9 @@ function TodayPage() {
           }
         />
 
-        <div className="flex items-center gap-2">
+        <ModeSwitcher />
+
+        <div className="flex flex-wrap items-center gap-2">
           <DFButton variant="quiet" size="sm" onClick={() => setDate(addDays(date, -1))}>
             ← Previous day
           </DFButton>
@@ -372,7 +462,47 @@ function TodayPage() {
           <DFButton variant="quiet" size="sm" onClick={() => setDate(addDays(date, 1))}>
             Next day →
           </DFButton>
+          {isToday && (
+            <DFButton
+              size="sm"
+              variant={closed ? "ghost" : now !== null && now >= 17 * 60 ? "solid" : "outline"}
+              className="ml-auto"
+              onClick={() => setShutdownOpen(true)}
+            >
+              {closed ? "Day closed ✓" : "Close the day"}
+            </DFButton>
+          )}
         </div>
+
+        {briefing && !tasks.isLoading && !blocks.isLoading && (
+          <Launchpad
+            briefing={briefing}
+            date={date}
+            now={now ?? 0}
+            name={name}
+            onToggleDone={toggleDone}
+            onPlanMission={planMission}
+            onStart={(t) =>
+              live.mutate(
+                { task: t, action: "start" },
+                {
+                  onSuccess: () => toast.success(`Started ${t.title}.`),
+                  onError: (e) => toast.error(e.message),
+                },
+              )
+            }
+          />
+        )}
+
+        <ModePanel
+          mode={mode}
+          date={date}
+          tasks={tasks.data ?? []}
+          deadlines={deadlines.data ?? []}
+          habits={habits.data ?? []}
+          balance={balance}
+          onToggleDone={toggleDone}
+        />
 
         {isToday && now !== null && (!runningTask.data || comingUp.length > 0) && (
           <section
@@ -481,7 +611,7 @@ function TodayPage() {
           )}
         </section>
 
-        {exam && (
+        {exam && shows(mode, "exam") && (
           <section className="rounded-2xl border-2 border-ink bg-cream p-5" aria-label="Exam mode">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-rose">Exam mode</p>
             <p className="mt-1.5 text-[19px] font-extrabold leading-snug">
@@ -523,62 +653,66 @@ function TodayPage() {
         )}
 
         <section className="grid gap-4 sm:grid-cols-2">
-          <MoodCard
-            name={name}
-            date={date}
-            today={(moods.data ?? []).find((m) => m.date === date)}
-            report={mood}
-            onAdd={date >= isoDate() ? addMoodAction : null}
-          />
+          {shows(mode, "mood") && (
+            <MoodCard
+              name={name}
+              date={date}
+              today={(moods.data ?? []).find((m) => m.date === date)}
+              report={mood}
+              onAdd={date >= isoDate() ? addMoodAction : null}
+            />
+          )}
 
-          <div className="rounded-2xl border border-line bg-cream p-5">
-            <h2 className="text-[16px] font-extrabold">Quick log</h2>
-            <div className="mt-3 space-y-3">
-              <Stepper
-                label="Water"
-                value={habit("water")}
-                step={250}
-                max={9000}
-                unit="ml"
-                onChange={(value) => logHabit.mutate({ date, type: "water", value })}
-              />
-              <div
-                role="progressbar"
-                aria-label="Water target progress"
-                aria-valuenow={habit("water")}
-                aria-valuemax={waterTarget}
-                className="h-2 overflow-hidden rounded-full bg-line"
-              >
+          {shows(mode, "log") && (
+            <div className="rounded-2xl border border-line bg-cream p-5">
+              <h2 className="text-[16px] font-extrabold">Quick log</h2>
+              <div className="mt-3 space-y-3">
+                <Stepper
+                  label="Water"
+                  value={habit("water")}
+                  step={250}
+                  max={9000}
+                  unit="ml"
+                  onChange={(value) => logHabit.mutate({ date, type: "water", value })}
+                />
                 <div
-                  className="h-full rounded-full bg-olive"
-                  style={{
-                    width: `${Math.min(100, (habit("water") / Math.max(1, waterTarget)) * 100)}%`,
-                  }}
+                  role="progressbar"
+                  aria-label="Water target progress"
+                  aria-valuenow={habit("water")}
+                  aria-valuemax={waterTarget}
+                  className="h-2 overflow-hidden rounded-full bg-line"
+                >
+                  <div
+                    className="h-full rounded-full bg-olive"
+                    style={{
+                      width: `${Math.min(100, (habit("water") / Math.max(1, waterTarget)) * 100)}%`,
+                    }}
+                  />
+                </div>
+                <p className="text-[12px] text-inksoft">
+                  {habit("water")} / {waterTarget} ml
+                </p>
+                <Stepper
+                  label="Exercise"
+                  value={habit("exercise")}
+                  max={10}
+                  unit="sessions"
+                  onChange={(value) => logHabit.mutate({ date, type: "exercise", value })}
+                />
+                <Stepper
+                  label="Sleep last night"
+                  value={habit("sleep")}
+                  step={0.5}
+                  max={16}
+                  unit="hours"
+                  onChange={(value) => logHabit.mutate({ date, type: "sleep", value })}
                 />
               </div>
-              <p className="text-[12px] text-inksoft">
-                {habit("water")} / {waterTarget} ml
-              </p>
-              <Stepper
-                label="Exercise"
-                value={habit("exercise")}
-                max={10}
-                unit="sessions"
-                onChange={(value) => logHabit.mutate({ date, type: "exercise", value })}
-              />
-              <Stepper
-                label="Sleep last night"
-                value={habit("sleep")}
-                step={0.5}
-                max={16}
-                unit="hours"
-                onChange={(value) => logHabit.mutate({ date, type: "sleep", value })}
-              />
             </div>
-          </div>
+          )}
         </section>
 
-        {soon.length > 0 && (
+        {soon.length > 0 && shows(mode, "soon") && (
           <section>
             <h2 className="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
               Coming up
@@ -599,6 +733,18 @@ function TodayPage() {
           </section>
         )}
       </div>
+
+      <Shutdown
+        open={shutdownOpen}
+        onClose={() => setShutdownOpen(false)}
+        date={date}
+        name={name}
+        tasks={tasks.data ?? []}
+        tomorrowBlocks={blocksForDate(blocks.data ?? [], addDays(date, 1))}
+        tomorrowTasks={tomorrowTasks.data ?? []}
+        wake={wake}
+        sleep={sleep}
+      />
 
       <TaskDialog
         draft={draft}

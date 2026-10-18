@@ -6,26 +6,37 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarRange,
+  ChartColumn,
   Ellipsis,
+  GraduationCap,
+  Hourglass,
+  ListChecks,
   NotebookPen,
   Scale,
   Settings,
   Timer,
 } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ModeSwitcher } from "./ModePanel";
 import { signOut } from "@/hooks/useAuth";
 import { computeBalance } from "@/lib/balance";
+import { useFocusState } from "@/lib/focus-timer";
+import { resolveTheme } from "@/lib/modes";
 import { callName } from "@/lib/personal";
 
 export const REMEMBERED_NAME = "dayflow:name";
-import { useGoals, useHabits, useProfile, useSuggestions, useTasks } from "@/lib/api";
-import { isoDate, weekStart, addDays } from "@/lib/time";
+import { useGoals, useHabits, useProfile, useSuggestions, useTasks, useUi } from "@/lib/api";
+import { isoDate, weekStart, addDays, nowMinutes } from "@/lib/time";
 
 const NAV = [
   { to: "/today", label: "Today", short: "Today", icon: CalendarClock },
   { to: "/week", label: "Week", short: "Week", icon: CalendarRange },
   { to: "/month", label: "Month & exams", short: "Month", icon: CalendarDays },
   { to: "/focus", label: "Focus timer", short: "Focus", icon: Timer },
+  { to: "/deadlines", label: "Deadlines", short: "Deadlines", icon: Hourglass },
+  { to: "/checklists", label: "Checklists", short: "Checklists", icon: ListChecks },
+  { to: "/academics", label: "Academics", short: "Academics", icon: GraduationCap },
+  { to: "/insights", label: "Insights", short: "Insights", icon: ChartColumn },
   { to: "/balance", label: "Balance", short: "Balance", icon: Scale },
   { to: "/reflection", label: "Reflection", short: "Reflection", icon: NotebookPen },
   { to: "/settings", label: "Settings", short: "Settings", icon: Settings },
@@ -59,6 +70,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   const rows = computeBalance(goals, weekTasks, habits);
   const pending = suggestions.filter((s) => s.status === "pending").length;
 
+  // theme rules: a running focus session, then the mode, then the time of day
+  const { ui } = useUi();
+  const focus = useFocusState();
+  const [minute, setMinute] = useState<number | null>(null);
+  useEffect(() => {
+    setMinute(nowMinutes());
+    const id = setInterval(() => setMinute(nowMinutes()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const theme =
+    minute === null
+      ? null
+      : resolveTheme(ui, { minute, focusRunning: !!focus && focus.endsAt !== null });
+  useEffect(() => {
+    if (theme) document.documentElement.dataset["theme"] = theme;
+  }, [theme]);
+
   const name = callName(profile);
   useEffect(() => {
     try {
@@ -84,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[248px_1fr]">
-      <aside className="sticky top-0 z-30 border-b-[3px] border-ink bg-cream px-4 py-2.5 min-[900px]:flex min-[900px]:h-screen min-[900px]:flex-col min-[900px]:border-b-0 min-[900px]:border-r-[3px] min-[900px]:p-6">
+      <aside className="sticky top-0 z-30 border-b-[3px] border-ink bg-cream px-4 py-2.5 min-[900px]:flex min-[900px]:h-screen min-[900px]:flex-col min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r-[3px] min-[900px]:p-6">
         <div className="flex items-center justify-between gap-2 min-[900px]:block">
           <Link to="/today" className="flex items-center gap-2.5">
             <span className="grid size-8 place-items-center rounded-full bg-olive text-[16px] font-bold leading-none text-cream min-[900px]:size-9 min-[900px]:text-[18px]">
@@ -105,15 +133,19 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
+        <div className="mt-5 hidden min-[900px]:block">
+          <ModeSwitcher compact />
+        </div>
+
         <nav
           aria-label="Main"
-          className="mt-7 hidden space-y-1 text-[14px] font-medium min-[900px]:block min-[900px]:mt-8"
+          className="mt-4 hidden space-y-0.5 text-[14px] font-medium min-[900px]:block"
         >
           {NAV.map((item) => (
             <Link
               key={item.to}
               to={item.to}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-inksoft transition-colors hover:bg-ink/5"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-inksoft transition-colors hover:bg-ink/5"
               activeProps={{ className: "bg-ink text-cream font-bold hover:bg-ink" }}
             >
               <item.icon size={17} aria-hidden />
@@ -215,7 +247,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Ellipsis size={21} aria-hidden />
               More
             </summary>
-            <div className="absolute bottom-full right-2 mb-2 w-56 rounded-2xl border-2 border-ink bg-cream p-2">
+            <div className="absolute bottom-full right-2 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-2xl border-2 border-ink bg-cream p-2">
               {MORE.map((item) => (
                 <Link
                   key={item.to}
