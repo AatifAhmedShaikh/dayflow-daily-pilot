@@ -121,9 +121,8 @@ export function MoodCard({
       )}
 
       <p className="mt-4 text-[12px] leading-snug text-inksoft">
-        DayFlow notices patterns; it doesn't diagnose anything and isn't a replacement for
-        professional mental-health support. If things feel heavy for a while, talking to someone you
-        trust or a professional really helps.
+        DayFlow spots patterns, it can't diagnose. If things feel heavy for a while, talk to someone
+        you trust or a professional.
       </p>
     </div>
   );

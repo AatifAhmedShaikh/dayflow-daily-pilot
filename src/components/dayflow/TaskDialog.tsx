@@ -259,9 +259,13 @@ export function QuickAddButton({ compact = false }: { compact?: boolean }) {
   };
   return (
     <>
-      <DFButton size={compact ? "sm" : "md"} onClick={open}>
+      <DFButton
+        size={compact ? "sm" : "md"}
+        className={compact ? "max-sm:w-9 max-sm:px-0" : ""}
+        onClick={open}
+      >
         <Plus size={15} aria-hidden />
-        Add
+        <span className={compact ? "max-sm:sr-only" : ""}>Add</span>
       </DFButton>
       <TaskDialog draft={draft} onClose={() => setDraft(null)} onSave={save} />
     </>
