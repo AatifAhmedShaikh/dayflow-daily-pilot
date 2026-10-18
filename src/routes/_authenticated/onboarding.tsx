@@ -75,6 +75,7 @@ function Onboarding() {
   const [saving, setSaving] = useState(false);
 
   const displayName = name || profile.data?.name || "";
+  const firstName = displayName.trim().split(/\s+/)[0] ?? "";
 
   async function finish() {
     if (!displayName.trim()) {
@@ -115,7 +116,7 @@ function Onboarding() {
         priorities,
         onboarded: true,
       });
-      toast.success("You're set. Here's your day.");
+      toast.success(`You're all set, ${firstName}. Here's your day.`);
       navigate({ to: "/today" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Something didn't save. Try again.");
@@ -204,6 +205,11 @@ function Onboarding() {
 
       {step === 1 && (
         <section className="mt-8">
+          {firstName && (
+            <p className="mb-2 text-[15px] font-semibold text-olive">
+              Nice to meet you, {firstName}.
+            </p>
+          )}
           <h1 className="text-[32px] font-extrabold leading-[1.02] tracking-tight sm:text-[40px]">
             Now the parts you can't move.
           </h1>

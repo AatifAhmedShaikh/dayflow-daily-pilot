@@ -15,6 +15,9 @@ import {
 import { useEffect, type ReactNode } from "react";
 import { signOut } from "@/hooks/useAuth";
 import { computeBalance } from "@/lib/balance";
+import { callName } from "@/lib/personal";
+
+export const REMEMBERED_NAME = "dayflow:name";
 import { useGoals, useHabits, useProfile, useSuggestions, useTasks } from "@/lib/api";
 import { isoDate, weekStart, addDays } from "@/lib/time";
 
@@ -55,6 +58,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: suggestions = [] } = useSuggestions(today);
   const rows = computeBalance(goals, weekTasks, habits);
   const pending = suggestions.filter((s) => s.status === "pending").length;
+
+  const name = callName(profile);
+  useEffect(() => {
+    try {
+      if (name) localStorage.setItem(REMEMBERED_NAME, name);
+    } catch {
+      /* private mode */
+    }
+  }, [name]);
 
   useEffect(() => {
     if (!isLoading && profile && !profile.onboarded) {
@@ -235,10 +247,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 export function PageHeader({
   eyebrow,
   title,
+  subtitle,
   action,
 }: {
   eyebrow: string;
   title: string;
+  subtitle?: string | undefined;
   action?: ReactNode;
 }) {
   return (
@@ -248,6 +262,9 @@ export function PageHeader({
         <h1 className="mt-1 text-[30px] font-extrabold leading-[0.98] tracking-tight sm:text-[40px]">
           {title}
         </h1>
+        {subtitle && (
+          <p className="mt-2 max-w-xl text-[15px] leading-snug text-inksoft">{subtitle}</p>
+        )}
       </div>
       {action}
     </header>

@@ -18,7 +18,9 @@ export function MoodCard({
   today,
   report,
   onAdd,
+  name,
 }: {
+  name: string;
   date: string;
   today: Mood | undefined;
   report: MoodReport;
@@ -36,7 +38,9 @@ export function MoodCard({
 
   return (
     <div className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[16px] font-extrabold">How are you feeling?</h2>
+      <h2 className="text-[16px] font-extrabold">
+        {name ? `How are you feeling, ${name}?` : "How are you feeling?"}
+      </h2>
       <div className="mt-3 flex flex-wrap gap-2">
         {MOODS.map((m) => (
           <button

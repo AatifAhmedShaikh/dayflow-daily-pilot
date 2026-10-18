@@ -1,5 +1,6 @@
 import type { Block, Prefs, Task, Deadline } from "@/lib/api";
-import { addDays, fmtTime, parseISODate, toMinutes } from "@/lib/time";
+import { countPhrase, greetingLine } from "@/lib/personal";
+import { addDays, fmtTime, fromMinutes, parseISODate, toMinutes } from "@/lib/time";
 
 type ReminderSettings = {
   classes?: boolean;
@@ -7,6 +8,7 @@ type ReminderSettings = {
   deadlines?: boolean;
   focus?: boolean;
   wind_down?: boolean;
+  morning?: boolean;
   lead_minutes?: number;
 };
 
@@ -18,6 +20,7 @@ export function readReminderSettings(prefs?: Prefs | null): Required<ReminderSet
     deadlines: r.deadlines ?? true,
     focus: r.focus ?? true,
     wind_down: r.wind_down ?? true,
+    morning: r.morning ?? true,
     lead_minutes: r.lead_minutes ?? 10,
   };
 }
@@ -60,6 +63,9 @@ export function planReminders(args: {
   deadlines: Deadline[];
   prefs?: Prefs | null;
   sleepTime: string;
+  /** for the good-morning summary */
+  wakeTime?: string;
+  name?: string;
 }): PlannedReminder[] {
   const s = readReminderSettings(args.prefs);
   const out: PlannedReminder[] = [];
@@ -119,10 +125,28 @@ export function planReminders(args: {
     }
   }
 
+  if (s.morning && args.wakeTime) {
+    const wake = toMinutes(args.wakeTime);
+    const planned = args.tasks.filter((t) => t.start_time && t.status === "planned");
+    const first = [
+      ...args.blocks.map((b) => ({ title: b.title, at: toMinutes(b.start_time) })),
+      ...planned.map((t) => ({ title: t.title, at: toMinutes(t.start_time) })),
+    ]
+      .filter((x) => x.at >= wake)
+      .sort((a, b) => a.at - b.at)[0];
+    push(wake, {
+      type: "morning",
+      title: greetingLine(wake, args.name ?? ""),
+      message: first
+        ? `${countPhrase(args.blocks.length, planned.length)} today. First up: ${first.title} at ${fromMinutes(first.at)}.`
+        : "Nothing fixed today. The day is yours to shape.",
+    });
+  }
+
   if (s.wind_down) {
     push(toMinutes(args.sleepTime) - 45, {
       type: "wind_down",
-      title: "Time to wind down",
+      title: args.name ? `Time to wind down, ${args.name}` : "Time to wind down",
       message: "Screens off soon — tomorrow starts easier.",
     });
   }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { computeBalance } from "@/lib/balance";
 import { analyzeMood } from "@/lib/mood";
+import { callName } from "@/lib/personal";
 import { BUILTIN_KEYS, categoryName, effectiveGoals } from "@/lib/planner-rules";
 import { acceptAiSuggestions } from "@/lib/ai-validate";
 import {
@@ -222,7 +223,7 @@ export const planDay = createServerFn({ method: "POST" })
               today: `${date} (${WEEKDAY_FULL[weekdayOf(date)]})`,
               now: now === null ? null : fromMinutes(now),
               person: {
-                name: profile.data?.name || null,
+                name: callName(profile.data) || null,
                 role: profile.data?.role,
                 wake,
                 sleep,

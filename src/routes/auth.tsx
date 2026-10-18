@@ -30,6 +30,15 @@ function AuthPage() {
   const [sent, setSent] = useState<null | "confirm" | "reset">(null);
   const { session, loading } = useAuth();
   const navigate = useNavigate();
+  // the name from your last visit on this device, if any
+  const [known, setKnown] = useState("");
+  useEffect(() => {
+    try {
+      setKnown(localStorage.getItem("dayflow:name") ?? "");
+    } catch {
+      /* private mode */
+    }
+  }, []);
 
   useEffect(() => {
     if (!loading && session) navigate({ to: "/today", replace: true });
@@ -108,7 +117,9 @@ function AuthPage() {
           ? "Set up your day"
           : mode === "forgot"
             ? "Reset your password"
-            : "Welcome back"}
+            : known
+              ? `Welcome back, ${known}`
+              : "Welcome back"}
       </h1>
       <p className="mt-2 text-[15px] text-inksoft">
         {mode === "signup"
@@ -186,7 +197,10 @@ function AuthPage() {
             </button>
             <p className="text-inksoft">
               New here?{" "}
-              <button className="font-semibold text-ink underline" onClick={() => setMode("signup")}>
+              <button
+                className="font-semibold text-ink underline"
+                onClick={() => setMode("signup")}
+              >
                 Create an account
               </button>
             </p>

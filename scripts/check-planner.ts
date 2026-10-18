@@ -16,6 +16,7 @@ import {
   planStudySessions,
 } from "@/lib/scheduler";
 import { acceptAiSuggestions } from "@/lib/ai-validate";
+import { callName, cheer, daySummary, greetingLine } from "@/lib/personal";
 import { b64url, encryptPayload, generateVapidKeys, vapidHeader } from "@/lib/webpush.server";
 import { addDays, parseClock, toMinutes, weekdayOf } from "@/lib/time";
 
@@ -378,6 +379,66 @@ assert.equal(at("Early"), undefined, "06:20 is inside quiet hours");
 assert.equal(stepValue(250, 1, 250), 500);
 assert.equal(stepValue(0, -1, 250), 0);
 assert.equal(stepValue(7.5, 1, 0.5, 0, 8), 8);
+
+/* personal touches */
+assert.equal(callName({ name: "Aatif Ahmed Shaikh", preferred_name: null }), "Aatif");
+assert.equal(callName({ name: "Aatif Shaikh", preferred_name: "  Ace " }), "Ace");
+assert.equal(callName(null), "");
+assert.equal(greetingLine(8 * 60, "Aatif"), "Good morning, Aatif");
+assert.equal(greetingLine(14 * 60, "Aatif"), "Good afternoon, Aatif");
+assert.equal(greetingLine(19 * 60, ""), "Good evening");
+assert.equal(greetingLine(60, "Aatif"), "Still up, Aatif?");
+const dayEntries = buildTimeline(
+  blocksForDate(blocks, MON),
+  [
+    task(MON, "14:00", "15:00", { title: "Read", status: "done" }),
+    task(MON, "16:00", "17:00", { title: "Gym", category: "fitness", category_key: "fitness" }),
+  ],
+  [],
+  "08:00",
+  "22:00",
+);
+assert.equal(
+  daySummary({ entries: dayEntries, now: 8 * 60, date: MON, deadlines: [] }),
+  "1 class and 1 task left today — next up: Class at 09:00. You've already finished 1 thing.",
+);
+assert.equal(
+  daySummary({
+    entries: dayEntries,
+    now: 18 * 60,
+    date: MON,
+    deadlines: [
+      {
+        id: "e",
+        user_id: "u",
+        title: "Databases final",
+        date: addDays(MON, 2),
+        type: "exam",
+        priority: 1,
+        created_at: "",
+      },
+    ],
+  }),
+  "That's everything scheduled for today. Databases final is in 2 days.",
+);
+assert.equal(
+  daySummary({ entries: [], now: 600, date: addDays(MON, 5), deadlines: [] }),
+  "No classes today. Enjoy your Saturday.",
+);
+assert.equal(cheer(1, 3, "Aatif"), "First one done, Aatif. 2 to go.");
+assert.equal(cheer(3, 3, "Aatif"), "That's everything for today, Aatif. Well done.");
+const morning = planReminders({
+  date: MON,
+  blocks: blocksForDate(blocks, MON),
+  tasks: [],
+  deadlines: [],
+  prefs,
+  sleepTime: "23:00",
+  wakeTime: "07:30",
+  name: "Aatif",
+}).find((r) => r.type === "morning");
+assert.equal(morning?.title, "Good morning, Aatif");
+assert.equal(morning?.message, "1 class today. First up: Class at 09:00.");
 
 /* push messages decrypt on the receiving phone (RFC 8291) */
 const phone = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [

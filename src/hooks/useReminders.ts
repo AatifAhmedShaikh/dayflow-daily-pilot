@@ -11,6 +11,7 @@ import {
 import { readFocus, useFocusState, writeFocus } from "@/lib/focus-timer";
 import { planReminders, readReminderSettings } from "@/lib/notifications";
 import { notificationPermission, notify, subscribePush } from "@/lib/notify";
+import { callName } from "@/lib/personal";
 import { blocksForDate } from "@/lib/scheduler";
 import { addDays, fmtTime, isoDate } from "@/lib/time";
 
@@ -63,6 +64,8 @@ export function useReminders() {
               deadlines: deadlines.data ?? [],
               prefs: prefs.data,
               sleepTime: fmtTime(profile.data?.sleep_time) || "23:00",
+              wakeTime: fmtTime(profile.data?.wake_time) || "07:00",
+              name: callName(profile.data),
             }),
           )
         : [],
