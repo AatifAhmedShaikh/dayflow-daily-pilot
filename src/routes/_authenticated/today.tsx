@@ -9,6 +9,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import { Launchpad } from "@/components/dayflow/Launchpad";
 import { ModePanel, ModeSwitcher } from "@/components/dayflow/ModePanel";
 import { MoodCard } from "@/components/dayflow/MoodCard";
+import { NotificationNudge } from "@/components/dayflow/NotificationNudge";
 import { PersonalStrip } from "@/components/dayflow/PersonalStrip";
 import { DayChips } from "@/components/dayflow/DayChips";
 import { Shutdown, closedKey } from "@/components/dayflow/Shutdown";
@@ -480,6 +481,8 @@ function TodayPage() {
               : undefined
           }
         />
+
+        {isToday && <NotificationNudge name={name} />}
 
         {isToday && now !== null && !recentTasks.isLoading && (
           <PersonalStrip

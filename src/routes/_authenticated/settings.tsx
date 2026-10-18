@@ -316,6 +316,10 @@ function SettingsPage() {
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">Reminders</h2>
           <NotificationSetup />
+          <p className="mt-3 text-[14px] text-inksoft">
+            Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
+            minutes before bed. Those two are always on.
+          </p>
           <div className="mt-3 space-y-2">
             {(
               [
@@ -323,8 +327,6 @@ function SettingsPage() {
                 ["tasks", "Before things you planned"],
                 ["deadlines", "The evening before and the morning of a deadline"],
                 ["focus", "When a focus session or timed task ends"],
-                ["morning", "A good-morning summary when you wake up"],
-                ["wind_down", "A wind-down nudge before bed"],
               ] as const
             ).map(([key, text]) => (
               <label key={key} className="flex items-center gap-3 text-[15px]">
