@@ -106,9 +106,13 @@ export function buildBriefing(a: {
     .map((t) => ({ t, score: scoreTask(t, ctx) }))
     .sort((x, y) => y.score - x.score);
 
-  const missions: Mission[] = ranked
-    .slice(0, 3)
-    .map(({ t }) => ({ key: t.id, title: t.title, why: why(t, ctx, a.name), task: t }));
+  const missions: Mission[] = [];
+  for (const { t } of ranked) {
+    // two sessions of the same thing make one mission
+    if (missions.length >= 3) break;
+    if (missions.some((m) => m.title.toLowerCase() === t.title.toLowerCase())) continue;
+    missions.push({ key: t.id, title: t.title, why: why(t, ctx, a.name), task: t });
+  }
   for (const d of a.deadlines) {
     if (missions.length >= 3) break;
     const away = daysUntil(d.date, a.date);
@@ -122,10 +126,14 @@ export function buildBriefing(a: {
   }
   for (const r of a.balance.filter((r) => r.status === "behind")) {
     if (missions.length >= 3) break;
-    const unit = r.unit === "sessions" ? " session" : "h";
+    // the last day of a week can't make up the whole week, so keep the ask realistic
+    const amount =
+      r.unit === "sessions"
+        ? `${Math.min(2, Math.max(1, Math.round(r.perDay)))} session${Math.round(r.perDay) > 1 ? "s" : ""}`
+        : `${Math.min(3, r.perDay)}h`;
     missions.push({
       key: `goal-${r.categoryKey}`,
-      title: `${a.name(r.categoryKey)}: about ${r.unit === "sessions" ? Math.max(1, Math.round(r.perDay)) : r.perDay}${unit} today`,
+      title: `${a.name(r.categoryKey)}: about ${amount} today`,
       why: `${r.actual} of ${r.target} ${r.unit} so far this week`,
       task: null,
     });

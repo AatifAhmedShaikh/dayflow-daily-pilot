@@ -264,10 +264,12 @@ export function Launchpad({
                     }`}
                   >
                     <span className="w-[92px] shrink-0 font-semibold tnum">
-                      {fromMinutes(b.start)}–{fromMinutes(b.end)}
+                      {fromMinutes(b.start)}-{fromMinutes(b.end)}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{b.title}</span>
-                    <span className="shrink-0 text-[11px] text-inksoft">{KIND_LABEL[b.kind]}</span>
+                    <span className="shrink-0 text-[11px] text-inksoft">
+                      {b.key.startsWith("block-gcal:") ? "Google" : KIND_LABEL[b.kind]}
+                    </span>
                   </li>
                 ))}
               </ol>

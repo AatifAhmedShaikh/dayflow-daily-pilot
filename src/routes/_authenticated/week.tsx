@@ -13,7 +13,8 @@ import {
 } from "@/components/dayflow/TaskDialog";
 import { CategoryLabel } from "@/components/dayflow/Categories";
 import { useCategories } from "@/lib/categories";
-import { useBlocks, useProfile, useTaskMutations, useTasks } from "@/lib/api";
+import { useBlocks, useCalendarEvents, useProfile, useTaskMutations, useTasks } from "@/lib/api";
+import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
 import { blocksForDate, freeGaps } from "@/lib/scheduler";
 import {
   WEEKDAY_LABELS,
@@ -31,9 +32,9 @@ import {
 export const Route = createFileRoute("/_authenticated/week")({
   head: () => ({
     meta: [
-      { title: "This week — DayFlow" },
+      { title: "This week | DayFlow" },
       { name: "description", content: "See where your week is heavy and where it's still open." },
-      { property: "og:title", content: "This week — DayFlow" },
+      { property: "og:title", content: "This week | DayFlow" },
       {
         property: "og:description",
         content: "See where your week is heavy and where it's still open.",
@@ -54,17 +55,20 @@ function WeekPage() {
   const profile = useProfile();
   const blocks = useBlocks();
   const tasks = useTasks(start, addDays(start, 6));
+  const calendar = useCalendarEvents(start, addDays(start, 7));
   const taskM = useTaskMutations();
 
   const wake = fmtTime(profile.data?.wake_time) || "07:00";
   const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
 
   const columns = days.map((date) => {
-    const dayBlocks = blocksForDate(blocks.data ?? [], date);
+    const events = eventsOn(calendar.events, date);
+    const allDay = events.filter((e) => e.start === null);
+    const dayBlocks = [...blocksForDate(blocks.data ?? [], date), ...asBlocks(events, date)];
     const dayTasks = (tasks.data ?? []).filter((t) => t.date === date);
     const gaps = freeGaps(dayBlocks, dayTasks, wake, sleep, 40);
     const freeMinutes = gaps.reduce((s, g) => s + (g.end - g.start), 0);
-    return { date, dayBlocks, dayTasks, freeMinutes };
+    return { date, dayBlocks, dayTasks, freeMinutes, allDay };
   });
 
   const busiest = [...columns].sort((a, b) => a.freeMinutes - b.freeMinutes)[0];
@@ -86,7 +90,7 @@ function WeekPage() {
       <div className="space-y-7">
         <PageHeader
           eyebrow="Week of"
-          title={`${longDate(start)} – ${longDate(addDays(start, 6))}`}
+          title={`${longDate(start)} to ${longDate(addDays(start, 6))}`}
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -106,13 +110,13 @@ function WeekPage() {
             <span className="font-semibold">
               {WEEKDAY_LABELS[parseISODate(busiest.date).getDay()]}
             </span>{" "}
-            is your tightest day — only {fmtDuration(busiest.freeMinutes)} free. Worth keeping it
-            light.
+            is your tightest day, with only {fmtDuration(busiest.freeMinutes)} free. Worth keeping
+            it light.
           </p>
         )}
 
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {columns.map(({ date, dayBlocks, dayTasks, freeMinutes }) => (
+          {columns.map(({ date, dayBlocks, dayTasks, freeMinutes, allDay }) => (
             <section
               key={date}
               className={`rounded-2xl border p-4 ${
@@ -132,6 +136,18 @@ function WeekPage() {
                 </span>
               </div>
 
+              {allDay.length > 0 && (
+                <p className="mt-2 flex flex-wrap gap-1">
+                  {allDay.map((e) => (
+                    <span
+                      key={e.id}
+                      className="rounded-full bg-sky/15 px-2 py-0.5 text-[12px] font-semibold"
+                    >
+                      {e.title}
+                    </span>
+                  ))}
+                </p>
+              )}
               <ul className="mt-3 space-y-2">
                 {[
                   ...dayBlocks.map((b) => ({ at: toMinutes(b.start_time), block: b, task: null })),
@@ -144,9 +160,13 @@ function WeekPage() {
                   .sort((a, b) => a.at - b.at)
                   .map(({ block: b, task: t }) =>
                     b ? (
-                      <li key={b.id} className="border-l-2 border-ink pl-2.5">
+                      <li
+                        key={b.id}
+                        className={`border-l-2 pl-2.5 ${isCalendarBlock(b) ? "border-sky" : "border-ink"}`}
+                      >
                         <p className="text-[12px] font-semibold text-inksoft tnum">
-                          {fmtTime(b.start_time)} – {fmtTime(b.end_time)}
+                          {fmtTime(b.start_time)} - {fmtTime(b.end_time)}
+                          {isCalendarBlock(b) ? " · Google" : ""}
                         </p>
                         <p className="text-[14px] font-semibold leading-snug">{b.title}</p>
                       </li>
@@ -158,8 +178,8 @@ function WeekPage() {
                       >
                         <p className="text-[12px] font-semibold text-inksoft tnum">
                           {t.start_time
-                            ? `${fmtTime(t.start_time)} – ${fmtTime(t.end_time)}`
-                            : "anytime"}
+                            ? `${fmtTime(t.start_time)} - ${fmtTime(t.end_time)}`
+                            : "Any time"}
                           {t.status === "done" ? " · done" : ""}
                         </p>
                         <button

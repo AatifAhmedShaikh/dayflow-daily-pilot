@@ -33,6 +33,9 @@ const BUILTIN_CATEGORIES = [
 ] as const;
 type Builtin = (typeof BUILTIN_CATEGORIES)[number];
 
+/** Long dashes read oddly in short UI text; swap them for commas. */
+const plain = (text: string) => text.replace(/\s*[\u2013\u2014]\s*/g, ", ").trim();
+
 /** Keeps only AI suggestions that fit the proven free slots and the allowed categories. */
 export function acceptAiSuggestions(
   raw: unknown,
@@ -56,15 +59,15 @@ export function acceptAiSuggestions(
     taken.push({ start, end });
     out.push({
       date,
-      title: s.title.trim().slice(0, 64),
-      description: s.description?.trim() ? s.description.trim().slice(0, 200) : null,
+      title: plain(s.title).slice(0, 64),
+      description: s.description?.trim() ? plain(s.description).slice(0, 200) : null,
       category: (BUILTIN_CATEGORIES as readonly string[]).includes(s.category_key)
         ? (s.category_key as Builtin)
         : "personal",
       category_key: s.category_key,
       start_time: fromMinutes(start),
       end_time: fromMinutes(end),
-      reason: (s.reason ?? "").trim().slice(0, 200) || "It fits the free time you have here.",
+      reason: plain(s.reason ?? "").slice(0, 200) || "It fits the free time you have here.",
       rule_key: `ai-${s.category_key}-${fromMinutes(start)}`,
     });
     if (out.length >= max) break;

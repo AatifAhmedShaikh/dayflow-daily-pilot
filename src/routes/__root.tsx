@@ -83,7 +83,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "DayFlow" },
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
-      { title: "DayFlow — plan the day around what's already fixed" },
+      { title: "DayFlow: plan the day around what's already fixed" },
       {
         name: "description",
         content:

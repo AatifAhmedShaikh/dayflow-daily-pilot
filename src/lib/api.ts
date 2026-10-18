@@ -5,6 +5,8 @@ import { effectiveGoals } from "@/lib/planner-rules";
 import { toast } from "sonner";
 import { addDays, isoDate, parseISODate, weekStart } from "@/lib/time";
 import { readUi, type UiPrefs } from "@/lib/modes";
+import type { CalendarEvent } from "@/lib/calendar";
+import { readGoogleCalendar } from "@/lib/calendar.functions";
 
 type Tables = Database["public"]["Tables"];
 export type Row<T extends keyof Tables> = Tables[T]["Row"];
@@ -108,13 +110,19 @@ export function usePrefs() {
 export function useUpdatePrefs() {
   const qc = useQueryClient();
   return useMutation({
+    // one at a time, so quick changes (mode, then theme) land in order and none is lost
+    mutationKey: ["prefs"],
+    scope: { id: "prefs" },
     mutationFn: async (patch: Update<"user_preferences">) => {
       const uid = await currentUserId();
       return unwrap(
         await supabase.from("user_preferences").update(patch).eq("user_id", uid).select().single(),
       );
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["prefs"] }),
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: ["prefs"] }) <= 1)
+        qc.invalidateQueries({ queryKey: ["prefs"] });
+    },
   });
 }
 
@@ -990,3 +998,20 @@ export function useCourseMutations() {
     }),
   };
 }
+
+/* ---------------- the person's own Google Calendar ---------------- */
+
+/** Their Google Calendar events between two dates, when they've connected it and switched it on. */
+export function useCalendarEvents(from: string, to: string) {
+  const { ui } = useUi();
+  const url = ui.calendar?.enabled ? ui.calendar.url : null;
+  const query = useQuery({
+    queryKey: ["calendar", url, from, to],
+    enabled: !!url,
+    staleTime: 10 * 60_000,
+    retry: 1,
+    queryFn: () => readGoogleCalendar({ data: { url: url!, from, to } }),
+  });
+  return { ...query, on: !!url, events: query.data?.events ?? NO_EVENTS };
+}
+const NO_EVENTS: CalendarEvent[] = [];

@@ -22,9 +22,7 @@ import { signOut } from "@/hooks/useAuth";
 import { computeBalance } from "@/lib/balance";
 import { useFocusState } from "@/lib/focus-timer";
 import { resolveTheme } from "@/lib/modes";
-import { callName } from "@/lib/personal";
-
-export const REMEMBERED_NAME = "dayflow:name";
+import { REMEMBERED_NAME, callName } from "@/lib/personal";
 import { useGoals, useHabits, useProfile, useSuggestions, useTasks, useUi } from "@/lib/api";
 import { isoDate, weekStart, addDays, nowMinutes } from "@/lib/time";
 

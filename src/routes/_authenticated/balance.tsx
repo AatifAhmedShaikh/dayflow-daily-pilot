@@ -24,9 +24,9 @@ import { addDays, isoDate, longDate, toMinutes, weekStart } from "@/lib/time";
 export const Route = createFileRoute("/_authenticated/balance")({
   head: () => ({
     meta: [
-      { title: "Balance — DayFlow" },
+      { title: "Balance | DayFlow" },
       { name: "description", content: "Where your week actually went, against what you wanted." },
-      { property: "og:title", content: "Balance — DayFlow" },
+      { property: "og:title", content: "Balance | DayFlow" },
       {
         property: "og:description",
         content: "Where your week actually went, against what you wanted.",
@@ -149,7 +149,7 @@ function BalancePage() {
           </h2>
           {!rows.length && (
             <p className="text-[15px] text-inksoft">
-              No weekly intentions set yet. Add one below and DayFlow will track it — and nudge you
+              No weekly intentions set yet. Add one below and DayFlow will track it and nudge you
               when it slips.
             </p>
           )}

@@ -33,9 +33,9 @@ export const Route = createFileRoute("/_authenticated/month")({
     typeof search["plan"] === "string" ? { plan: search["plan"] } : {},
   head: () => ({
     meta: [
-      { title: "Month & exams — DayFlow" },
+      { title: "Month & exams | DayFlow" },
       { name: "description", content: "Exams, deadlines and the revision they need." },
-      { property: "og:title", content: "Month & exams — DayFlow" },
+      { property: "og:title", content: "Month & exams | DayFlow" },
       { property: "og:description", content: "Exams, deadlines and the revision they need." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -385,7 +385,7 @@ function MonthPage() {
                   b ? (
                     <li key={b.id} className="py-3">
                       <p className="text-[13px] font-semibold text-inksoft tnum">
-                        {fmtTime(b.start_time)} – {fmtTime(b.end_time)}
+                        {fmtTime(b.start_time)} - {fmtTime(b.end_time)}
                       </p>
                       <p className="font-semibold">{b.title} · Fixed</p>
                     </li>
@@ -425,7 +425,7 @@ function MonthPage() {
                         <span>
                           {fmtTime(t.start_time) || "Anytime"}
                           {t.end_time
-                            ? ` – ${fmtTime(t.end_time)}`
+                            ? ` - ${fmtTime(t.end_time)}`
                             : t.start_time
                               ? " · open-ended"
                               : ""}

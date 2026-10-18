@@ -2,6 +2,7 @@ import { CategoryLabel } from "./Categories";
 import { useCategories } from "@/lib/categories";
 import { DFButton } from "@/components/dayflow/Button";
 import type { Suggestion, Task } from "@/lib/api";
+import { isCalendarBlock } from "@/lib/calendar";
 import type { TimelineEntry } from "@/lib/scheduler";
 import { fmtDuration, fmtTime, fromMinutes } from "@/lib/time";
 
@@ -17,11 +18,13 @@ type Props = {
   onDismiss: (s: Suggestion) => void;
   onPlanGap: (startMinutes: number, endMinutes: number) => void;
   onStartTask?: ((task: Task) => void) | undefined;
+  onRestoreTask?: ((task: Task) => void) | undefined;
 };
 
 function badge(e: TimelineEntry): string {
-  if (e.kind === "fixed") return "Fixed";
+  if (e.kind === "fixed") return e.block && isCalendarBlock(e.block) ? "Google" : "Fixed";
   if (e.status === "done") return "Done";
+  if (e.status === "skipped") return "Dropped";
   if (e.status === "in_progress") return "Running";
   if (e.status === "paused") return "Paused";
   return e.task?.source === "exam_plan" ? "Revision" : "Flexible";
@@ -39,6 +42,7 @@ export function Timeline({
   onDismiss,
   onPlanGap,
   onStartTask,
+  onRestoreTask,
 }: Props) {
   const categories = useCategories();
   if (!entries.length) {
@@ -61,11 +65,17 @@ export function Timeline({
         // free time that's already gone isn't worth planning
         const freeFrom = e.kind === "free" && now !== null ? Math.max(e.start, now) : e.start;
         if (e.kind === "free" && e.end - freeFrom < 20) return null;
-        const past = now !== null && e.end <= now;
+        const past = now !== null && !e.anytime && e.end <= now;
         const isNow =
-          now !== null && e.kind !== "free" && e.status !== "done" && e.start <= now && now < e.end;
+          now !== null &&
+          !e.anytime &&
+          e.kind !== "free" &&
+          e.status !== "done" &&
+          e.start <= now &&
+          now < e.end;
         const showNow =
           now !== null &&
+          !e.anytime &&
           e.start <= now &&
           (i === entries.length - 1 ? now < e.end : now < (entries[i + 1]?.start ?? e.end));
         return (
@@ -76,9 +86,15 @@ export function Timeline({
           >
             <div className={`flex gap-3 py-3 ${isNow ? "-mx-2 rounded-xl bg-olive/8 px-2" : ""}`}>
               <span className="w-[46px] shrink-0 pt-0.5 text-right text-[12px] leading-tight tnum">
-                <span className="block font-semibold text-ink">{fromMinutes(freeFrom)}</span>
-                {e.kind !== "free" && (
-                  <span className="block text-inksoft">{fromMinutes(e.end)}</span>
+                {e.anytime ? (
+                  <span className="block font-semibold text-inksoft">Any time</span>
+                ) : (
+                  <>
+                    <span className="block font-semibold text-ink">{fromMinutes(freeFrom)}</span>
+                    {e.kind !== "free" && (
+                      <span className="block text-inksoft">{fromMinutes(e.end)}</span>
+                    )}
+                  </>
                 )}
               </span>
 
@@ -140,7 +156,7 @@ export function Timeline({
                       : e.status === "done"
                         ? "border-line"
                         : "border-olive"
-                  } ${e.status === "done" ? "opacity-60" : ""}`}
+                  } ${e.status === "done" || e.status === "skipped" ? "opacity-60" : ""}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -176,7 +192,15 @@ export function Timeline({
                     </span>
                   </div>
 
-                  {e.kind === "task" && e.task && !e.task.started_at && (
+                  {e.status === "skipped" && e.task && onRestoreTask && (
+                    <button
+                      onClick={() => e.task && onRestoreTask(e.task)}
+                      className="mt-2 text-[13px] font-semibold text-olive underline"
+                    >
+                      Bring back
+                    </button>
+                  )}
+                  {e.kind === "task" && e.task && !e.task.started_at && e.status !== "skipped" && (
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
                       {onStartTask && e.status === "planned" && (
                         <button

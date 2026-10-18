@@ -17,7 +17,7 @@ const SECTIONS = {
   exam: ["study"],
   mood: ["training", "planning"],
   log: ["training"],
-  soon: ["planning"],
+  soon: [],
 } satisfies Record<string, Mode[]>;
 
 export const shows = (mode: Mode, section: keyof typeof SECTIONS) =>
@@ -45,6 +45,10 @@ export type UiPrefs = {
   modeThemes: Partial<Record<Mode, ThemeName>>;
   focusTheme: ThemeName | null;
   heatmaps: HeatmapConfig[];
+  /** someone's own Google Calendar, read through its private iCal address */
+  calendar: { url: string; name: string | null; enabled: boolean } | null;
+  /** a line they set for the day, shown under the greeting */
+  intention: { date: string; text: string } | null;
 };
 
 export function readUi(raw: Json | undefined | null): UiPrefs {
@@ -57,6 +61,8 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     modeThemes: r.modeThemes ?? {},
     focusTheme: r.focusTheme ?? null,
     heatmaps: Array.isArray(r.heatmaps) ? r.heatmaps : [],
+    calendar: typeof r.calendar?.url === "string" ? r.calendar : null,
+    intention: typeof r.intention?.text === "string" ? r.intention : null,
   };
 }
 

@@ -11,9 +11,9 @@ import { addDays, isoDate, longDate, weekDates, weekStart } from "@/lib/time";
 export const Route = createFileRoute("/_authenticated/reflection")({
   head: () => ({
     meta: [
-      { title: "Weekly reflection — DayFlow" },
+      { title: "Weekly reflection | DayFlow" },
       { name: "description", content: "A plain look back at the week you actually had." },
-      { property: "og:title", content: "Weekly reflection — DayFlow" },
+      { property: "og:title", content: "Weekly reflection | DayFlow" },
       { property: "og:description", content: "A plain look back at the week you actually had." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -47,7 +47,7 @@ function ReflectionPage() {
       <div className="space-y-7">
         <PageHeader
           eyebrow={name ? `Looking back, ${name}` : "Looking back"}
-          title={`${longDate(start)} – ${longDate(addDays(start, 6))}`}
+          title={`${longDate(start)} to ${longDate(addDays(start, 6))}`}
         />
 
         <div className="flex flex-wrap items-center gap-2">

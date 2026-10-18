@@ -1,6 +1,10 @@
 import type { Deadline } from "@/lib/api";
+import { isCalendarBlock } from "@/lib/calendar";
 import type { TimelineEntry } from "@/lib/scheduler";
-import { WEEKDAY_FULL, daysUntil, fromMinutes, weekdayOf } from "@/lib/time";
+import { WEEKDAY_FULL, addDays, daysUntil, fromMinutes, weekdayOf } from "@/lib/time";
+
+/** Remembered on this device so sign-in and loading screens can greet you. */
+export const REMEMBERED_NAME = "dayflow:name";
 
 /** What DayFlow calls you: the name you chose, else your first name. */
 export function callName(
@@ -24,11 +28,16 @@ export function greetingLine(minute: number, name: string): string {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** "2 classes and 1 task" */
-export function countPhrase(classes: number, tasks: number): string {
-  return [classes && plural(classes, "class", "classes"), tasks && plural(tasks, "task")]
-    .filter(Boolean)
-    .join(" and ");
+/** "2 classes, 1 event and 1 task" */
+export function countPhrase(classes: number, tasks: number, events = 0): string {
+  const parts = [
+    classes && plural(classes, "class", "classes"),
+    events && plural(events, "event"),
+    tasks && plural(tasks, "task"),
+  ].filter(Boolean);
+  return parts.length > 1
+    ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`
+    : `${parts[0] ?? ""}`;
 }
 
 /** One or two plain sentences about the rest of your day, for the top of Today. */
@@ -42,7 +51,7 @@ export function daySummary(args: {
   const tasks = solid.filter((e) => e.kind === "task");
   const done = tasks.filter((e) => e.status === "done").length;
   const ahead = solid.filter(
-    (e) => e.status !== "done" && e.status !== "skipped" && e.end > args.now,
+    (e) => e.status !== "done" && e.status !== "skipped" && (e.anytime || e.end > args.now),
   );
   const weekday = weekdayOf(args.date);
   const parts: string[] = [];
@@ -60,13 +69,11 @@ export function daySummary(args: {
         : "That's everything scheduled for today.",
     );
   } else {
-    const classes = ahead.filter((e) => e.kind === "fixed").length;
-    const next = ahead.find((e) => e.start > args.now);
-    parts.push(
-      `${countPhrase(classes, ahead.length - classes)} left today${
-        next ? ` — next up: ${next.title} at ${fromMinutes(next.start)}` : ""
-      }.`,
-    );
+    const events = ahead.filter((e) => e.block && isCalendarBlock(e.block)).length;
+    const classes = ahead.filter((e) => e.kind === "fixed").length - events;
+    const next = ahead.find((e) => !e.anytime && e.start > args.now);
+    parts.push(`${countPhrase(classes, ahead.length - classes - events, events)} left today.`);
+    if (next) parts.push(`Next up: ${next.title} at ${fromMinutes(next.start)}.`);
     if (done) parts.push(`You've already finished ${plural(done, "thing")}.`);
   }
 
@@ -93,4 +100,12 @@ export function cheer(done: number, total: number, name: string): string {
   if (total && done >= total) return `That's everything for today${who}. Well done.`;
   if (done === 1) return `First one done${who}. ${total - done} to go.`;
   return `Nice one${who}. ${done} of ${total} done today.`;
+}
+
+/** Days in a row with at least one thing finished. Today joins the run once something's done. */
+export function streakDays(tasks: { date: string; status: string }[], today: string): number {
+  const done = new Set(tasks.filter((t) => t.status === "done").map((t) => t.date));
+  let n = 0;
+  for (let d = done.has(today) ? today : addDays(today, -1); done.has(d); d = addDays(d, -1)) n++;
+  return n;
 }

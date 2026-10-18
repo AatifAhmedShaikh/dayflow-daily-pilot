@@ -155,7 +155,7 @@ export function balanceInsights(
   );
   for (const r of neglected.slice(0, 1)) {
     notes.push(
-      `${name(r.categoryKey)} has stayed under 40% for ${(opts.history ?? []).length + 1} weeks running. Maybe the target is too ambitious — or it needs a fixed slot in the week.`,
+      `${name(r.categoryKey)} has stayed under 40% for ${(opts.history ?? []).length + 1} weeks running. Maybe the target is too ambitious, or it needs a fixed slot in the week.`,
     );
   }
 
@@ -164,7 +164,7 @@ export function balanceInsights(
     .slice(0, 2)) {
     if (!r.daysLeft) continue;
     notes.push(
-      `${name(r.categoryKey)}: ${amount(r.actual, r.unit)} of ${amount(r.target, r.unit)} with ${r.daysLeft} day${r.daysLeft === 1 ? "" : "s"} left — about ${amount(r.perDay, r.unit)} a day gets you there.`,
+      `${name(r.categoryKey)}: ${amount(r.actual, r.unit)} of ${amount(r.target, r.unit)} with ${r.daysLeft} day${r.daysLeft === 1 ? "" : "s"} left. About ${amount(r.perDay, r.unit)} a day gets you there.`,
     );
   }
 

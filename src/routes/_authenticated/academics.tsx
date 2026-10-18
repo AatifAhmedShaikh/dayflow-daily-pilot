@@ -17,12 +17,12 @@ import { isoDate, shortDate, weekStart } from "@/lib/time";
 export const Route = createFileRoute("/_authenticated/academics")({
   head: () => ({
     meta: [
-      { title: "Academics — DayFlow" },
+      { title: "Academics | DayFlow" },
       {
         name: "description",
         content: "Attendance, grade scenarios and your semester at a glance.",
       },
-      { property: "og:title", content: "Academics — DayFlow" },
+      { property: "og:title", content: "Academics | DayFlow" },
       {
         property: "og:description",
         content: "Attendance, grade scenarios and your semester at a glance.",
@@ -368,7 +368,7 @@ function CourseCard({ course }: { course: Course }) {
                   type="number"
                   min={0}
                   value={r.score ?? ""}
-                  placeholder="—"
+                  placeholder="-"
                   aria-label="Score"
                   onChange={(e) =>
                     set({ score: e.target.value === "" ? null : Number(e.target.value) })

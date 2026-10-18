@@ -25,7 +25,7 @@ function weekdayOf(value: unknown): number | null {
   return i >= 0 ? i : null;
 }
 
-/** Timetables often print afternoon slots as "1:00"; without am/pm, 1–5 o'clock means afternoon. */
+/** Timetables often print afternoon slots as "1:00"; without am/pm, 1 to 5 o'clock means afternoon. */
 function clockTime(value: unknown): string | null {
   const parsed = parseClock(value);
   if (!parsed) return null;

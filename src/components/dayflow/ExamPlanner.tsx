@@ -66,9 +66,9 @@ export function ExamPlanner({
   const items: StudyItem[] = useMemo(() => {
     const list = topics.length
       ? topics.map((t) => ({ title: `${label} · ${t.title}`, minutes: Math.round(t.hours * 60) }))
-      : [{ title: `Revision — ${label}`, minutes: Math.round(totalHours * 60) }];
+      : [{ title: `Revision: ${label}`, minutes: Math.round(totalHours * 60) }];
     if (type === "exam" && topics.length && daysUntil(until, from) >= 3)
-      list.push({ title: `Full review — ${label}`, minutes: Math.min(120, dailyCap * 60) });
+      list.push({ title: `Full review: ${label}`, minutes: Math.min(120, dailyCap * 60) });
     return list;
   }, [topics, totalHours, label, type, until, from, dailyCap]);
 
@@ -406,7 +406,7 @@ export function ExamPlanner({
                 </p>
                 {sessions.map((s, i) => (
                   <p key={i} className="text-[14px] tnum">
-                    {s.start_time} – {s.end_time} · {s.title}
+                    {s.start_time} - {s.end_time} · {s.title}
                   </p>
                 ))}
               </li>

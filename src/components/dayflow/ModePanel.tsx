@@ -12,7 +12,7 @@ import {
   type Habit,
   type Task,
 } from "@/lib/api";
-import { workloadWeeks } from "@/lib/academics";
+import { deadlineUrgency, workloadWeeks } from "@/lib/academics";
 import type { BalanceRow } from "@/lib/balance";
 import { MODES, type Mode } from "@/lib/modes";
 import { addDays, daysUntil, fmtTime, shortDate } from "@/lib/time";
@@ -91,7 +91,7 @@ function Countdown({ items, date, empty }: { items: Deadline[]; date: string; em
               <span className="block text-[12px] capitalize text-inksoft">{d.type}</span>
             </span>
             <span
-              className={`shrink-0 text-[13px] font-bold tnum ${away <= d.warn_days ? "text-rose" : "text-inksoft"}`}
+              className={`shrink-0 text-[13px] font-bold tnum ${{ urgent: "text-rose", soon: "text-ink", later: "text-inksoft" }[deadlineUrgency(away, d.warn_days)]}`}
             >
               {away === 0 ? "today" : away === 1 ? "tomorrow" : `${away} days`}
             </span>
