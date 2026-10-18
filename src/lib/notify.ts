@@ -107,6 +107,7 @@ export async function showSystemNotification(
     ...(body ? { body } : {}),
     tag,
     icon: "/icon-192.png",
+    badge: "/badge-96.png",
     data: { url: "/today" },
   };
   try {
