@@ -87,7 +87,15 @@ export type Database = {
           id?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "checklist_runs_checklist_id_fkey"
+            columns: ["checklist_id"]
+            isOneToOne: false
+            referencedRelation: "checklists"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       checklists: {
         Row: {
@@ -190,6 +198,7 @@ export type Database = {
           id: string
           priority: number
           title: string
+          topics: Json
           type: Database["public"]["Enums"]["deadline_type"]
           user_id: string
           warn_days: number
@@ -201,6 +210,7 @@ export type Database = {
           id?: string
           priority?: number
           title: string
+          topics?: Json
           type?: Database["public"]["Enums"]["deadline_type"]
           user_id: string
           warn_days?: number
@@ -212,6 +222,7 @@ export type Database = {
           id?: string
           priority?: number
           title?: string
+          topics?: Json
           type?: Database["public"]["Enums"]["deadline_type"]
           user_id?: string
           warn_days?: number
@@ -329,6 +340,7 @@ export type Database = {
         Row: {
           created_at: string
           date: string
+          energy: number | null
           id: string
           note: string | null
           score: number
@@ -337,6 +349,7 @@ export type Database = {
         Insert: {
           created_at?: string
           date: string
+          energy?: number | null
           id?: string
           note?: string | null
           score: number
@@ -345,6 +358,7 @@ export type Database = {
         Update: {
           created_at?: string
           date?: string
+          energy?: number | null
           id?: string
           note?: string | null
           score?: number
@@ -620,26 +634,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      push_dispatch_batch: {
-        Args: { token: string }
-        Returns: Json
-      }
-      push_forget: {
-        Args: { token: string; endpoints: string[] }
-        Returns: undefined
-      }
-      push_public_key: {
-        Args: never
-        Returns: string | null
-      }
-      push_store_keys: {
-        Args: { token: string; public_key: string; private_key: string }
-        Returns: Json
-      }
-      push_subscribe: {
-        Args: { sub_endpoint: string; sub_p256dh: string; sub_auth: string }
-        Returns: undefined
-      }
       delete_custom_category: {
         Args: { category_uuid: string }
         Returns: undefined
@@ -657,6 +651,7 @@ export type Database = {
           elapsed_seconds: number
           end_time: string | null
           id: string
+          postpone_count: number
           priority: number
           remind_before: number | null
           resumed_at: string | null
@@ -674,6 +669,20 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      push_dispatch_batch: { Args: { token: string }; Returns: Json }
+      push_forget: {
+        Args: { endpoints: string[]; token: string }
+        Returns: undefined
+      }
+      push_public_key: { Args: never; Returns: string }
+      push_store_keys: {
+        Args: { private_key: string; public_key: string; token: string }
+        Returns: Json
+      }
+      push_subscribe: {
+        Args: { sub_auth: string; sub_endpoint: string; sub_p256dh: string }
+        Returns: undefined
       }
     }
     Enums: {
