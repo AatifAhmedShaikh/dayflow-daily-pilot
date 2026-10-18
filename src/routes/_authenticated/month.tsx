@@ -6,6 +6,7 @@ import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { ExamPlanner } from "@/components/dayflow/ExamPlanner";
 import {
+  DEADLINE_TYPES,
   useAllDeadlines,
   useBlocks,
   useDeadlineMutations,
@@ -264,10 +265,11 @@ function MonthPage() {
             />
             <input name="date" type="date" min={isoDate()} aria-label="Date" className={input} />
             <select name="type" aria-label="Type" className={input}>
-              <option value="exam">exam</option>
-              <option value="assignment">assignment</option>
-              <option value="deadline">deadline</option>
-              <option value="event">event</option>
+              {DEADLINE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
             </select>
             <DFButton type="submit" size="sm">
               Add

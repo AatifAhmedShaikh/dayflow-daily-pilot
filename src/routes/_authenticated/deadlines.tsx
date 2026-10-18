@@ -1,0 +1,310 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
+import { DFButton } from "@/components/dayflow/Button";
+import { DEADLINE_TYPES, useDeadlineMutations, useDeadlines, type Deadline } from "@/lib/api";
+import { daysUntil, fmtTime, isoDate, longDate, parseISODate } from "@/lib/time";
+
+export const Route = createFileRoute("/_authenticated/deadlines")({
+  head: () => ({
+    meta: [
+      { title: "Deadlines — DayFlow" },
+      {
+        name: "description",
+        content: "Every exam, submission, interview and bill, counting down.",
+      },
+      { property: "og:title", content: "Deadlines — DayFlow" },
+      {
+        property: "og:description",
+        content: "Every exam, submission, interview and bill, counting down.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: DeadlinesPage,
+});
+
+/** How many days ahead each kind usually needs to start worrying. */
+const DEFAULT_WARN: Record<Deadline["type"], number> = {
+  exam: 14,
+  assignment: 5,
+  deadline: 7,
+  event: 2,
+  submission: 7,
+  presentation: 5,
+  interview: 3,
+  bill: 5,
+  milestone: 7,
+};
+
+const input =
+  "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+
+function dueAt(d: Pick<Deadline, "date" | "due_time">): Date {
+  const at = parseISODate(d.date);
+  const [h, m] = d.due_time ? fmtTime(d.due_time).split(":").map(Number) : [23, 59];
+  at.setHours(h ?? 23, m ?? 59, 0, 0);
+  return at;
+}
+
+function countdown(ms: number): string {
+  if (ms <= 0) return "Due now";
+  const mins = Math.floor(ms / 60_000);
+  const days = Math.floor(mins / 1440);
+  const hours = Math.floor((mins % 1440) / 60);
+  if (days >= 2) return `${days}d ${hours}h`;
+  return `${days * 24 + hours}h ${mins % 60}m`;
+}
+
+function tone(d: Deadline, ms: number) {
+  const days = ms / 86_400_000;
+  if (days <= Math.max(1, d.warn_days / 3))
+    return { bar: "bg-rose", text: "text-rose", label: "Urgent" };
+  if (days <= d.warn_days) return { bar: "bg-amber", text: "text-ink", label: "Coming up" };
+  return { bar: "bg-olive", text: "text-olive", label: "On the horizon" };
+}
+
+function DeadlinesPage() {
+  const today = isoDate();
+  const deadlines = useDeadlines(today);
+  const m = useDeadlineMutations();
+  const [now, setNow] = useState(() => Date.now());
+  const [filter, setFilter] = useState<Deadline["type"] | "all">("all");
+  const [type, setType] = useState<Deadline["type"]>("exam");
+  const [editing, setEditing] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const rows = (deadlines.data ?? [])
+    .map((d) => ({ d, ms: dueAt(d).getTime() - now }))
+    .filter(({ ms }) => ms > -3_600_000)
+    .sort((a, b) => a.ms - b.ms);
+  const kinds = DEADLINE_TYPES.filter((t) => rows.some((r) => r.d.type === t));
+  const shown = rows.filter((r) => filter === "all" || r.d.type === filter);
+
+  return (
+    <AppShell>
+      <div className="space-y-7">
+        <PageHeader
+          eyebrow="Countdown"
+          title="Deadlines"
+          subtitle="Exams, submissions, interviews, bills and milestones. Each one turns amber inside its warning window and red when it's close."
+        />
+
+        <section className="rounded-2xl border border-line bg-cream p-5">
+          <h2 className="text-[16px] font-extrabold">Add one</h2>
+          <form
+            className="mt-3 flex flex-wrap items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const data = new FormData(form);
+              const title = String(data.get("title") ?? "").trim();
+              const date = String(data.get("date") ?? "");
+              if (!title || !date) {
+                toast.error("It needs a name and a date.");
+                return;
+              }
+              m.create.mutate(
+                {
+                  title,
+                  date,
+                  type,
+                  priority: 1,
+                  due_time: String(data.get("time") ?? "") || null,
+                  warn_days: Number(data.get("warn") ?? DEFAULT_WARN[type]),
+                },
+                {
+                  onSuccess: () => {
+                    form.reset();
+                    toast.success(`${title} is on the board.`);
+                  },
+                  onError: (err) => toast.error(err.message),
+                },
+              );
+            }}
+          >
+            <input
+              name="title"
+              placeholder="Internship interview"
+              aria-label="Name"
+              maxLength={120}
+              className={`${input} min-w-[180px] flex-1`}
+            />
+            <select
+              aria-label="Type"
+              value={type}
+              onChange={(e) => setType(e.target.value as Deadline["type"])}
+              className={`${input} capitalize`}
+            >
+              {DEADLINE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+            <input name="date" type="date" min={today} aria-label="Date" className={input} />
+            <input name="time" type="time" aria-label="Time (optional)" className={input} />
+            <label className="flex items-center gap-1.5 text-[13px] text-inksoft">
+              Warn
+              <input
+                key={type}
+                name="warn"
+                type="number"
+                min={0}
+                max={365}
+                defaultValue={DEFAULT_WARN[type]}
+                aria-label="Warning days"
+                className={`${input} w-16`}
+              />
+              days before
+            </label>
+            <DFButton type="submit" size="sm" disabled={m.create.isPending}>
+              Add
+            </DFButton>
+          </form>
+        </section>
+
+        {kinds.length > 1 && (
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Show">
+            {(["all", ...kinds] as const).map((k) => (
+              <button
+                key={k}
+                role="radio"
+                aria-checked={filter === k}
+                onClick={() => setFilter(k)}
+                className={`h-8 rounded-full px-3 text-[13px] font-semibold capitalize ${
+                  filter === k ? "bg-ink text-cream" : "border border-line text-inksoft"
+                }`}
+              >
+                {k === "all" ? "Everything" : k}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {deadlines.isLoading ? (
+          <p className="text-[14px] text-inksoft">Loading your deadlines…</p>
+        ) : !shown.length ? (
+          <p className="text-[15px] text-inksoft">
+            Nothing counting down. Add an exam, a bill or a milestone above.
+          </p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {shown.map(({ d, ms }) => {
+              const t = tone(d, ms);
+              const warnSpan = Math.max(1, d.warn_days) * 86_400_000;
+              const fill = Math.min(100, Math.max(4, (1 - ms / warnSpan) * 100));
+              return (
+                <li key={d.id} className="rounded-2xl border-2 border-ink bg-cream p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-[16px] font-extrabold">{d.title}</p>
+                      <p className="text-[12px] capitalize text-inksoft">
+                        {d.type} · {longDate(d.date)}
+                        {d.due_time ? ` · ${fmtTime(d.due_time)}` : ""}
+                      </p>
+                    </div>
+                    <p className={`shrink-0 text-right text-[20px] font-extrabold tnum ${t.text}`}>
+                      {countdown(ms)}
+                    </p>
+                  </div>
+                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-line">
+                    <div className={`h-full rounded-full ${t.bar}`} style={{ width: `${fill}%` }} />
+                  </div>
+                  <p className="mt-1.5 text-[12px] text-inksoft">
+                    {t.label} · warns {d.warn_days} day{d.warn_days === 1 ? "" : "s"} ahead
+                    {daysUntil(d.date, today) === 0 ? " · today" : ""}
+                  </p>
+
+                  {editing === d.id ? (
+                    <form
+                      className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const data = new FormData(e.currentTarget);
+                        m.update.mutate(
+                          {
+                            id: d.id,
+                            title: String(data.get("title")).trim() || d.title,
+                            date: String(data.get("date")) || d.date,
+                            due_time: String(data.get("time") ?? "") || null,
+                            warn_days: Number(data.get("warn")),
+                          },
+                          {
+                            onSuccess: () => {
+                              setEditing(null);
+                              toast.success("Saved.");
+                            },
+                            onError: (err) => toast.error(err.message),
+                          },
+                        );
+                      }}
+                    >
+                      <input
+                        name="title"
+                        defaultValue={d.title}
+                        aria-label="Name"
+                        className={`${input} w-full`}
+                      />
+                      <input
+                        name="date"
+                        type="date"
+                        defaultValue={d.date}
+                        aria-label="Date"
+                        className={input}
+                      />
+                      <input
+                        name="time"
+                        type="time"
+                        defaultValue={fmtTime(d.due_time)}
+                        aria-label="Time"
+                        className={input}
+                      />
+                      <input
+                        name="warn"
+                        type="number"
+                        min={0}
+                        max={365}
+                        defaultValue={d.warn_days}
+                        aria-label="Warning days"
+                        className={`${input} w-16`}
+                      />
+                      <DFButton type="submit" size="sm">
+                        Save
+                      </DFButton>
+                      <DFButton size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                        Cancel
+                      </DFButton>
+                    </form>
+                  ) : (
+                    <div className="mt-2 flex gap-3 text-[13px]">
+                      <button className="underline" onClick={() => setEditing(d.id)}>
+                        Edit
+                      </button>
+                      <button
+                        className="text-rose underline"
+                        onClick={() => {
+                          if (window.confirm(`Remove ${d.title}?`))
+                            m.remove.mutate(d.id, { onError: (err) => toast.error(err.message) });
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </AppShell>
+  );
+}

@@ -16,6 +16,16 @@ import {
   planStudySessions,
 } from "@/lib/scheduler";
 import { acceptAiSuggestions } from "@/lib/ai-validate";
+import { attendance, gradeScenario, neededOnRemaining, workloadWeeks } from "@/lib/academics";
+import {
+  activitySeries,
+  bestWindow,
+  heatmapCells,
+  plannedVsActual,
+  workRhythm,
+} from "@/lib/analytics";
+import { buildBriefing } from "@/lib/briefing";
+import { readUi, resolveTheme, shows } from "@/lib/modes";
 import { callName, cheer, daySummary, greetingLine } from "@/lib/personal";
 import { b64url, encryptPayload, generateVapidKeys, vapidHeader } from "@/lib/webpush.server";
 import { addDays, parseClock, toMinutes, weekdayOf } from "@/lib/time";
@@ -60,6 +70,7 @@ const task = (
   completed_at: null,
   deadline_id: null,
   remind_before: null,
+  postpone_count: 0,
   ...extra,
 });
 
@@ -439,6 +450,116 @@ const morning = planReminders({
 }).find((r) => r.type === "morning");
 assert.equal(morning?.title, "Good morning, Aatif");
 assert.equal(morning?.message, "1 class today. First up: Class at 09:00.");
+
+/* morning briefing: missions, drop list, attention, a plan that avoids fixed blocks */
+const exam = {
+  id: "x1",
+  user_id: "u",
+  title: "Databases final",
+  date: addDays(MON, 2),
+  type: "exam" as const,
+  priority: 1,
+  created_at: "",
+  due_time: null,
+  warn_days: 7,
+};
+const briefing = buildBriefing({
+  date: MON,
+  now: 8 * 60,
+  tasks: [
+    task(MON, null, null, { title: "Write report", priority: 1 }),
+    task(MON, "18:00", "19:00", { title: "Gym", priority: 2 }),
+    task(MON, null, null, { title: "Tidy desk", priority: 3 }),
+  ],
+  overdue: [
+    task(addDays(MON, -1), "10:00", "11:00", { title: "Email tutor", priority: 2 }),
+    task(addDays(MON, -3), null, null, { title: "Old thing", postpone_count: 4 }),
+  ],
+  dayBlocks: blocksForDate(blocks, MON),
+  deadlines: [exam],
+  balance: [],
+  wake: "08:00",
+  sleep: "22:00",
+  name: (k) => k,
+});
+assert.deepEqual(
+  briefing.missions.map((m) => m.title),
+  ["Write report", "Email tutor", "Gym"],
+);
+assert.equal(briefing.missions[1]!.why, "Carried over from yesterday");
+assert.deepEqual(
+  briefing.drop.map((d) => d.task.title),
+  ["Old thing"],
+);
+assert.deepEqual(
+  briefing.carryOver.map((t) => t.title),
+  ["Email tutor", "Old thing"],
+);
+assert.ok(briefing.attention.includes("Databases final in 2 days."));
+const fixedSpans = briefing.plan.filter((p) => p.kind === "fixed");
+for (const p of briefing.plan.filter((p) => p.kind === "proposed")) {
+  assert.ok(p.start >= 8 * 60 + 5, `${p.title} starts before now`);
+  for (const f of fixedSpans)
+    assert.ok(p.end <= f.start || p.start >= f.end, `${p.title} overlaps ${f.title}`);
+}
+assert.equal(briefing.plan.find((p) => p.title === "Gym")?.kind, "task");
+assert.ok(briefing.plan.some((p) => p.title === "Write report" && p.kind === "proposed"));
+
+/* analytics */
+const history = [
+  task(MON, "09:00", "10:00", { status: "done" }),
+  task(addDays(MON, 1), "09:30", "10:30", { status: "done" }),
+  task(addDays(MON, 2), "14:00", "16:00", { status: "planned" }),
+];
+const rhythm = workRhythm(history, []);
+assert.equal(rhythm.byHour[9], 90);
+assert.equal(
+  bestWindow(Array.from({ length: 24 }, (_, h) => (h === 9 ? 100 : h === 10 ? 60 : 5)))?.start,
+  "09:00",
+);
+assert.deepEqual(plannedVsActual(history, []), [{ key: "study", planned: 4, actual: 2 }]);
+const cells = heatmapCells(activitySeries("tasks", history, [], []), MON, addDays(MON, 6));
+assert.equal(cells.length, 7);
+assert.deepEqual(
+  cells.map((c) => c.value),
+  [1, 1, 0, 0, 0, 0, 0],
+);
+
+/* academics */
+assert.deepEqual(attendance(20, 30, 75), { pct: 66.7, needed: 10, canSkip: 0 });
+assert.deepEqual(attendance(36, 40, 75), { pct: 90, needed: 0, canSkip: 8 });
+const marks = [
+  { name: "Midterm", weight: 30, score: 24, max: 30 },
+  { name: "Final", weight: 50, score: null, max: 100 },
+  { name: "Labs", weight: 20, score: 18, max: 20 },
+];
+assert.equal(gradeScenario(marks, 70).final, 77);
+assert.equal(neededOnRemaining(marks, 80), 76);
+assert.equal(workloadWeeks([exam], MON, 2)[0]!.load, 3);
+
+/* theme rules: focus beats mode, mode beats time of day */
+const ui = readUi({
+  theme: "auto",
+  darkFrom: "20:00",
+  darkUntil: "07:00",
+  modeThemes: { study: "calm" },
+});
+assert.equal(resolveTheme(ui, { minute: 21 * 60, focusRunning: false }), "dark");
+assert.equal(resolveTheme(ui, { minute: 12 * 60, focusRunning: false }), "light");
+assert.equal(
+  resolveTheme({ ...ui, mode: "study" }, { minute: 21 * 60, focusRunning: false }),
+  "calm",
+);
+assert.equal(
+  resolveTheme(
+    { ...ui, mode: "study", focusTheme: "contrast" },
+    { minute: 9 * 60, focusRunning: true },
+  ),
+  "contrast",
+);
+assert.equal(readUi({ mode: "nonsense" }).mode, "general");
+assert.ok(shows("general", "exam") && shows("study", "exam") && !shows("builder", "exam"));
+assert.ok(shows("training", "log") && !shows("study", "log"));
 
 /* push messages decrypt on the receiving phone (RFC 8291) */
 const phone = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [

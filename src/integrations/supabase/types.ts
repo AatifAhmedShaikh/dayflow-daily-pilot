@@ -62,6 +62,102 @@ export type Database = {
         }
         Relationships: []
       }
+      checklist_runs: {
+        Row: {
+          checklist_id: string
+          created_at: string
+          date: string
+          done: Json
+          id: string
+          user_id: string
+        }
+        Insert: {
+          checklist_id: string
+          created_at?: string
+          date: string
+          done?: Json
+          id?: string
+          user_id: string
+        }
+        Update: {
+          checklist_id?: string
+          created_at?: string
+          date?: string
+          done?: Json
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      checklists: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          items: Json
+          title: string
+          updated_at: string
+          user_id: string
+          version_label: string
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          items?: Json
+          title: string
+          updated_at?: string
+          user_id: string
+          version_label?: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          items?: Json
+          title?: string
+          updated_at?: string
+          user_id?: string
+          version_label?: string
+        }
+        Relationships: []
+      }
+      courses: {
+        Row: {
+          assessments: Json
+          attended: number
+          created_at: string
+          id: string
+          name: string
+          target_pct: number
+          total: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          assessments?: Json
+          attended?: number
+          created_at?: string
+          id?: string
+          name: string
+          target_pct?: number
+          total?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          assessments?: Json
+          attended?: number
+          created_at?: string
+          id?: string
+          name?: string
+          target_pct?: number
+          total?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       custom_categories: {
         Row: {
           colour: string
@@ -90,29 +186,35 @@ export type Database = {
         Row: {
           created_at: string
           date: string
+          due_time: string | null
           id: string
           priority: number
           title: string
           type: Database["public"]["Enums"]["deadline_type"]
           user_id: string
+          warn_days: number
         }
         Insert: {
           created_at?: string
           date: string
+          due_time?: string | null
           id?: string
           priority?: number
           title: string
           type?: Database["public"]["Enums"]["deadline_type"]
           user_id: string
+          warn_days?: number
         }
         Update: {
           created_at?: string
           date?: string
+          due_time?: string | null
           id?: string
           priority?: number
           title?: string
           type?: Database["public"]["Enums"]["deadline_type"]
           user_id?: string
+          warn_days?: number
         }
         Relationships: []
       }
@@ -361,6 +463,7 @@ export type Database = {
           elapsed_seconds: number
           end_time: string | null
           id: string
+          postpone_count: number
           priority: number
           remind_before: number | null
           resumed_at: string | null
@@ -383,6 +486,7 @@ export type Database = {
           elapsed_seconds?: number
           end_time?: string | null
           id?: string
+          postpone_count?: number
           priority?: number
           remind_before?: number | null
           resumed_at?: string | null
@@ -405,6 +509,7 @@ export type Database = {
           elapsed_seconds?: number
           end_time?: string | null
           id?: string
+          postpone_count?: number
           priority?: number
           remind_before?: number | null
           resumed_at?: string | null
@@ -477,6 +582,7 @@ export type Database = {
           reminder_settings: Json
           suggestion_preferences: Json
           theme: string
+          ui_preferences: Json
           updated_at: string
           user_id: string
           wellness_preferences: Json
@@ -489,6 +595,7 @@ export type Database = {
           reminder_settings?: Json
           suggestion_preferences?: Json
           theme?: string
+          ui_preferences?: Json
           updated_at?: string
           user_id: string
           wellness_preferences?: Json
@@ -501,6 +608,7 @@ export type Database = {
           reminder_settings?: Json
           suggestion_preferences?: Json
           theme?: string
+          ui_preferences?: Json
           updated_at?: string
           user_id?: string
           wellness_preferences?: Json
@@ -583,7 +691,16 @@ export type Database = {
         | "commute"
         | "other"
       block_type: "class" | "lecture" | "meeting" | "office_hours" | "other"
-      deadline_type: "exam" | "assignment" | "deadline" | "event"
+      deadline_type:
+        | "exam"
+        | "assignment"
+        | "deadline"
+        | "event"
+        | "submission"
+        | "presentation"
+        | "interview"
+        | "bill"
+        | "milestone"
       habit_type: "sleep" | "water" | "exercise"
       notification_status: "scheduled" | "sent" | "cancelled"
       suggestion_status: "pending" | "accepted" | "snoozed" | "dismissed"
@@ -732,7 +849,17 @@ export const Constants = {
         "other",
       ],
       block_type: ["class", "lecture", "meeting", "office_hours", "other"],
-      deadline_type: ["exam", "assignment", "deadline", "event"],
+      deadline_type: [
+        "exam",
+        "assignment",
+        "deadline",
+        "event",
+        "submission",
+        "presentation",
+        "interview",
+        "bill",
+        "milestone",
+      ],
       habit_type: ["sleep", "water", "exercise"],
       notification_status: ["scheduled", "sent", "cancelled"],
       suggestion_status: ["pending", "accepted", "snoozed", "dismissed"],
