@@ -381,13 +381,13 @@ assert.equal(stepValue(0, -1, 250), 0);
 assert.equal(stepValue(7.5, 1, 0.5, 0, 8), 8);
 
 /* personal touches */
-assert.equal(callName({ name: "Aatif Ahmed Shaikh", preferred_name: null }), "Aatif");
-assert.equal(callName({ name: "Aatif Shaikh", preferred_name: "  Ace " }), "Ace");
+assert.equal(callName({ name: "Priya Sharma", preferred_name: null }), "Priya");
+assert.equal(callName({ name: "Priya Sharma", preferred_name: "  Ace " }), "Ace");
 assert.equal(callName(null), "");
-assert.equal(greetingLine(8 * 60, "Aatif"), "Good morning, Aatif");
-assert.equal(greetingLine(14 * 60, "Aatif"), "Good afternoon, Aatif");
+assert.equal(greetingLine(8 * 60, "Priya"), "Good morning, Priya");
+assert.equal(greetingLine(14 * 60, "Priya"), "Good afternoon, Priya");
 assert.equal(greetingLine(19 * 60, ""), "Good evening");
-assert.equal(greetingLine(60, "Aatif"), "Still up, Aatif?");
+assert.equal(greetingLine(60, "Priya"), "Still up, Priya?");
 const dayEntries = buildTimeline(
   blocksForDate(blocks, MON),
   [
@@ -425,8 +425,8 @@ assert.equal(
   daySummary({ entries: [], now: 600, date: addDays(MON, 5), deadlines: [] }),
   "No classes today. Enjoy your Saturday.",
 );
-assert.equal(cheer(1, 3, "Aatif"), "First one done, Aatif. 2 to go.");
-assert.equal(cheer(3, 3, "Aatif"), "That's everything for today, Aatif. Well done.");
+assert.equal(cheer(1, 3, "Priya"), "First one done, Priya. 2 to go.");
+assert.equal(cheer(3, 3, "Priya"), "That's everything for today, Priya. Well done.");
 const morning = planReminders({
   date: MON,
   blocks: blocksForDate(blocks, MON),
@@ -435,9 +435,9 @@ const morning = planReminders({
   prefs,
   sleepTime: "23:00",
   wakeTime: "07:30",
-  name: "Aatif",
+  name: "Priya",
 }).find((r) => r.type === "morning");
-assert.equal(morning?.title, "Good morning, Aatif");
+assert.equal(morning?.title, "Good morning, Priya");
 assert.equal(morning?.message, "1 class today. First up: Class at 09:00.");
 
 /* push messages decrypt on the receiving phone (RFC 8291) */
