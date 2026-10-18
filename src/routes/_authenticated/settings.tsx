@@ -42,7 +42,8 @@ import { googleIcalUrl } from "@/lib/calendar";
 import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readGoogleCalendar } from "@/lib/calendar.functions";
 import { callName } from "@/lib/personal";
-import { addDays, fmtTime, isoDate, longDate } from "@/lib/time";
+import { addDays, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -316,6 +317,7 @@ function SettingsPage() {
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">Reminders</h2>
           <NotificationSetup />
+          <SampleNotifications />
           <p className="mt-3 text-[14px] text-inksoft">
             Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
             minutes before bed. Those two are always on.
@@ -512,6 +514,116 @@ function SettingsPage() {
 const label = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
 const input =
   "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] outline-none focus:border-ink";
+
+/** Shows what each kind of DayFlow notification looks like, on this device or from the server. */
+function SampleNotifications() {
+  const profile = useProfile();
+  const blocks = useBlocks();
+  const name = callName(profile.data);
+  const who = name ? `, ${name}` : "";
+  const cls = blocks.data?.[0];
+  const samples = [
+    {
+      key: "morning",
+      label: "Good morning",
+      title: `Good morning${who}`,
+      body: `Hope we have a great day ahead.${cls ? ` First up ${cls.title} at ${fmtClock(fmtTime(cls.start_time))}.` : ""}`,
+    },
+    {
+      key: "class",
+      label: "Class starting",
+      title: cls?.title ?? "Computer Networks",
+      body: cls?.location ? `Starting now · ${cls.location}` : "Starting now",
+    },
+    {
+      key: "task",
+      label: "Task reminder",
+      title: "Revise chapter 4",
+      body: `Starts at ${fmtClock("18:00")}, in 10 min`,
+    },
+    {
+      key: "deadline",
+      label: "Deadline",
+      title: "Tomorrow: Databases final",
+      body: "Your exam is tomorrow.",
+    },
+    {
+      key: "wind",
+      label: "Wind down",
+      title: `Time to wind down${who}`,
+      body: "Screens off soon. Tomorrow starts easier.",
+    },
+    { key: "alarm", label: "Alarm", title: "Wake up", body: `${fmtClock("07:00")} alarm` },
+  ];
+
+  async function ready(): Promise<boolean> {
+    let permission = notificationPermission();
+    if (permission === "default" && !notificationBlocker())
+      permission = await enableNotifications();
+    if (permission === "granted") return true;
+    toast.error(
+      notificationBlocker() === "ios-install"
+        ? "Add DayFlow to your Home Screen first, then open it from there."
+        : "Notifications are off for DayFlow. Allow them in your phone or browser settings.",
+    );
+    return false;
+  }
+
+  return (
+    <div className="mt-4 rounded-xl border border-line bg-paper p-4">
+      <p className="text-[14px] font-semibold">Try sample notifications</p>
+      <p className="mt-0.5 text-[13px] text-inksoft">Tap one to see how it looks on this device.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {samples.map((n) => (
+          <DFButton
+            key={n.key}
+            size="sm"
+            variant="quiet"
+            onClick={async () => {
+              haptic();
+              if (!(await ready())) return;
+              if (!(await showSystemNotification(n.title, n.body, `sample:${n.key}`)))
+                toast.error("This device didn't show it. Check its notification settings.");
+            }}
+          >
+            {n.label}
+          </DFButton>
+        ))}
+      </div>
+      <DFButton
+        size="sm"
+        variant="outline"
+        className="mt-3"
+        onClick={async () => {
+          haptic();
+          if (!(await ready())) return;
+          if (!pushActive() && !(await subscribePush())) {
+            toast.error("This device isn't set up to receive notifications from the server yet.");
+            return;
+          }
+          // through the server, exactly like real reminders, so you can lock your phone first
+          const at = new Date(Date.now() + 60_000).toISOString();
+          const { error } = await supabase.from("notifications").insert(
+            samples.map((n) => ({
+              user_id: profile.data!.id,
+              type: "test",
+              title: n.title,
+              message: n.body,
+              scheduled_for: at,
+            })),
+          );
+          toast(
+            error
+              ? error.message
+              : "On their way. Lock your phone and they'll arrive in about a minute.",
+          );
+        }}
+      >
+        Send them all to my phone in a minute
+      </DFButton>
+    </div>
+  );
+}
 
 /** Deletes everything you've added, after you type RESET, and starts setup again. */
 function ResetAccount() {

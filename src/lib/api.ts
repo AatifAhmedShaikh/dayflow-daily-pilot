@@ -28,6 +28,7 @@ export type FocusSession = Row<"focus_sessions">;
 export type Category = Database["public"]["Enums"]["activity_category"];
 export type BlockType = Database["public"]["Enums"]["block_type"];
 export const DEADLINE_TYPES = Constants.public.Enums.deadline_type;
+export { typeLabel } from "@/lib/planner-rules";
 
 export const CATEGORIES: Category[] = [
   "study",
@@ -830,6 +831,8 @@ export function useUpdateUi() {
     ...update,
     // applied straight away so switching mode or theme feels instant
     save: (patch: Partial<UiPrefs>) => {
+      // a refetch still in flight would bring back the old values and undo this change
+      void qc.cancelQueries({ queryKey: ["prefs"] });
       const previous = qc.getQueryData<Prefs>(["prefs"]);
       const ui = { ...readUi(previous?.ui_preferences), ...patch };
       if (previous) qc.setQueryData<Prefs>(["prefs"], { ...previous, ui_preferences: ui });

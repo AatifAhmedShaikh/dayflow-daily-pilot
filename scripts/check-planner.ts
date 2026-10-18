@@ -30,6 +30,7 @@ import { callName, cheer, countPhrase, daySummary, greetingLine, streakDays } fr
 import { b64url, encryptPayload, generateVapidKeys, vapidHeader } from "@/lib/webpush.server";
 import { addDays, parseClock, toMinutes, weekdayOf } from "@/lib/time";
 import { deadlineUrgency } from "@/lib/academics";
+import { typeLabel } from "@/lib/planner-rules";
 import { nextRing, oneOffDate, readAlarms, repeatLabel, ringTimes, type Alarm } from "@/lib/alarms";
 import { fmtStopwatch, totalMs } from "@/lib/stopwatch";
 import {
@@ -39,7 +40,14 @@ import {
   holidaysOn,
   toHolidays,
 } from "@/lib/holidays";
-import { asBlocks, eventsOn, expandEvents, googleIcalUrl, isCalendarBlock } from "@/lib/calendar";
+import {
+  alertKey,
+  asBlocks,
+  eventsOn,
+  expandEvents,
+  googleIcalUrl,
+  isCalendarBlock,
+} from "@/lib/calendar";
 
 const MON = "2026-10-19";
 const block = (weekday: number, start: string, end: string, title = "Class"): Block => ({
@@ -925,6 +933,35 @@ assert.equal(fmtStopwatch(62_345), "01:02.34");
 assert.equal(fmtStopwatch(3_723_450), "1:02:03.45");
 assert.equal(totalMs({ startedAt: 1_000, elapsed: 500, laps: [] }, 3_000), 2_500);
 assert.equal(totalMs({ startedAt: null, elapsed: 500, laps: [] }, 9_000), 500);
+
+/* bells: notify the moment a class, task or Google event starts */
+assert.equal(typeLabel("office_hours"), "Office hours");
+assert.equal(typeLabel("exam"), "Exam");
+const belled = planReminders({
+  date: MON,
+  blocks: blocksForDate(blocks, MON),
+  tasks: [task(MON, "06:30", "07:30", { title: "Early run", remind_before: 0 })],
+  deadlines: [],
+  prefs: {
+    ...prefs,
+    reminder_settings: { classes: false, tasks: false },
+    quiet_hours_start: "06:00:00",
+    quiet_hours_end: "07:00:00",
+  },
+  sleepTime: "23:00",
+  wakeTime: "07:30",
+  alerts: [`block:${blocksForDate(blocks, MON)[0]!.id}`],
+});
+const starts = belled.filter((r) => r.type === "starts" || r.title === "Early run");
+assert.deepEqual(
+  starts.map((r) => [r.title, r.message, new Date(r.scheduled_for).getHours()]),
+  [
+    ["Early run", "Starting now", 6],
+    ["Class", "Starting now", 9],
+  ],
+);
+assert.equal(alertKey({ id: "gcal:standup@google.com:1792300000000" }), "gcal:standup@google.com");
+assert.equal(alertKey({ id: "b1" }), "block:b1");
 
 /* push messages decrypt on the receiving phone (RFC 8291) */
 const phone = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [

@@ -50,6 +50,8 @@ export type UiPrefs = {
   /** whose public holidays and festivals to show; null = detect from the device, "off" = none */
   holidays: { country: string; festivals: boolean } | null;
   alarms: Alarm[];
+  /** events to be notified about the moment they start (see alertKey) */
+  alerts: string[];
   /** a line they set for the day, shown under the greeting */
   intention: { date: string; text: string } | null;
 };
@@ -68,6 +70,7 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     intention: typeof r.intention?.text === "string" ? r.intention : null,
     holidays: typeof r.holidays?.country === "string" ? r.holidays : null,
     alarms: readAlarms(r.alarms),
+    alerts: Array.isArray(r.alerts) ? r.alerts.filter((k) => typeof k === "string") : [],
   };
 }
 

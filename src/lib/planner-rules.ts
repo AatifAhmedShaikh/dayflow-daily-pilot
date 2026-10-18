@@ -20,3 +20,7 @@ export function effectiveGoals<T extends {week_start: string; category_key: stri
  return [...latest.values()].filter(r=>!r.archived);
 }
 export function elapsedSeconds(task: {elapsed_seconds: number; resumed_at: string | null}, now = Date.now()) { return task.elapsed_seconds + (task.resumed_at ? Math.max(0,Math.floor((now-Date.parse(task.resumed_at))/1000)) : 0); }
+
+/** "office_hours" -> "Office hours", "exam" -> "Exam": for anything shown from a stored key */
+export const typeLabel = (key: string) =>
+  key ? key[0]!.toUpperCase() + key.slice(1).replace(/_/g, " ") : key;

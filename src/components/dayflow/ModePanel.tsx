@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { CategoryLabel } from "@/components/dayflow/Categories";
 import {
   checklistItems,
+  typeLabel,
   useChecklistRuns,
   useChecklists,
   useUi,
@@ -92,7 +93,7 @@ function Countdown({ items, date, empty }: { items: Deadline[]; date: string; em
           <li key={d.id} className="flex items-center gap-3 py-2">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold">{d.title}</span>
-              <span className="block text-[12px] capitalize text-inksoft">{d.type}</span>
+              <span className="block text-[12px] text-inksoft">{typeLabel(d.type)}</span>
             </span>
             <span
               className={`shrink-0 text-[13px] font-bold tnum ${{ urgent: "text-rose", soon: "text-ink", later: "text-inksoft" }[deadlineUrgency(away, d.warn_days)]}`}

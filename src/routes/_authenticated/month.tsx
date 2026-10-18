@@ -9,6 +9,7 @@ import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
 import { holidaysOn } from "@/lib/holidays";
 import {
   DEADLINE_TYPES,
+  typeLabel,
   useAllDeadlines,
   useBlocks,
   useCalendarEvents,
@@ -301,7 +302,7 @@ function MonthPage() {
             <select name="type" aria-label="Type" className={input}>
               {DEADLINE_TYPES.map((t) => (
                 <option key={t} value={t}>
-                  {t}
+                  {typeLabel(t)}
                 </option>
               ))}
             </select>
@@ -331,7 +332,7 @@ function MonthPage() {
                     <p className="text-[13px] text-inksoft">
                       {longDate(d.date)} ·{" "}
                       {away === 0 ? "today" : away === 1 ? "tomorrow" : `in ${away} days`} ·{" "}
-                      {d.type}
+                      {typeLabel(d.type)}
                       {p.total > 0 && ` · ${p.done} of ${p.total} sessions done`}
                     </p>
                     {p.total > 0 && (
@@ -414,7 +415,7 @@ function MonthPage() {
                 ))}
               {(deadlinesByDate[selected] ?? []).map((d) => (
                 <li key={d.id} className="py-3 font-semibold text-rose">
-                  {d.title} · {d.type}
+                  {d.title} · {typeLabel(d.type)}
                 </li>
               ))}
               {[
