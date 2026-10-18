@@ -12,6 +12,7 @@ import {
   type Checklist,
 } from "@/lib/api";
 import { isoDate, shortDate } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 export const Route = createFileRoute("/_authenticated/checklists")({
   head: () => ({
@@ -302,7 +303,10 @@ function ChecklistCard({
               <input
                 type="checkbox"
                 checked={done.has(i)}
-                onChange={() => tick(i)}
+                onChange={() => {
+                  haptic(done.has(i) ? 8 : [12, 40, 16]);
+                  tick(i);
+                }}
                 className="size-4 accent-[var(--olive)]"
               />
               <span className={done.has(i) ? "text-inksoft line-through" : ""}>{item}</span>

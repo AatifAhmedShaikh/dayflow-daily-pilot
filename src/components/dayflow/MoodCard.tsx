@@ -4,6 +4,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import { useLogMood, type Mood } from "@/lib/api";
 import type { MoodAction, MoodReport } from "@/lib/mood";
 import { WEEKDAY_LABELS, weekdayOf } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 const MOODS = [
   { score: 1, label: "Very low" },
@@ -45,7 +46,10 @@ export function MoodCard({
         {MOODS.map((m) => (
           <button
             key={m.score}
-            onClick={() => save(m.score)}
+            onClick={() => {
+              haptic();
+              save(m.score);
+            }}
             aria-pressed={today?.score === m.score}
             className={`rounded-xl border px-3 py-2 text-[14px] font-semibold ${
               today?.score === m.score

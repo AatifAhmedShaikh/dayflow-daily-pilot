@@ -6,6 +6,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import { useTaskMutations, type Task } from "@/lib/api";
 import type { Briefing, Mission } from "@/lib/briefing";
 import { addDays, fromMinutes, longDate } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 const KIND_LABEL = { fixed: "fixed", task: "planned", proposed: "suggested" } as const;
 const heading = "text-[11px] font-bold uppercase tracking-[0.16em]";
@@ -149,7 +150,14 @@ export function Launchpad({
                     ) : (
                       onStart &&
                       m.task.status === "planned" && (
-                        <DFButton size="sm" variant="olive" onClick={() => onStart(m.task!)}>
+                        <DFButton
+                          size="sm"
+                          variant="olive"
+                          onClick={() => {
+                            haptic();
+                            onStart(m.task!);
+                          }}
+                        >
                           Start
                         </DFButton>
                       )

@@ -6,6 +6,7 @@ import type { Suggestion, Task } from "@/lib/api";
 import { isCalendarBlock } from "@/lib/calendar";
 import type { TimelineEntry } from "@/lib/scheduler";
 import { fmtDuration, fmtTime, fromMinutes } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 type Props = {
   entries: TimelineEntry[];
@@ -219,7 +220,10 @@ export function Timeline({
                       </button>
                       {onStartTask && e.status === "planned" && (
                         <button
-                          onClick={() => e.task && onStartTask(e.task)}
+                          onClick={() => {
+                            haptic();
+                            if (e.task) onStartTask(e.task);
+                          }}
                           className="inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-semibold"
                         >
                           <Play size={12} aria-hidden />

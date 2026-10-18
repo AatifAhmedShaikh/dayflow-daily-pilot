@@ -73,6 +73,7 @@ import {
   toMinutes,
   weekStart,
 } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 export const Route = createFileRoute("/_authenticated/today")({
   validateSearch: (search: Record<string, unknown>): { date?: string } =>
@@ -319,6 +320,7 @@ function TodayPage() {
 
   function toggleDone(t: Task) {
     const finishing = t.status !== "done";
+    haptic(finishing ? [12, 50, 20] : 10);
     taskM.update.mutate(
       { id: t.id, status: finishing ? "done" : "planned" },
       {

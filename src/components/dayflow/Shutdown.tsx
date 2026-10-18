@@ -5,6 +5,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import { useTaskMutations, type Block, type Task } from "@/lib/api";
 import { nextFreeSlot, taskSpan, type Gap } from "@/lib/scheduler";
 import { addDays, fmtTime, toMinutes } from "@/lib/time";
+import { haptic } from "@/lib/haptics";
 
 type Choice = "tomorrow" | "date" | "drop";
 
@@ -63,6 +64,7 @@ export function Shutdown({
   if (!open) return null;
 
   async function closeDay() {
+    haptic([12, 50, 20]);
     setBusy(true);
     // tomorrow fills up as we go, so moved tasks and new priorities never overlap
     const taken: Gap[] = [];

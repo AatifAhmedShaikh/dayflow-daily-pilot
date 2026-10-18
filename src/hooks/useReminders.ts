@@ -15,7 +15,7 @@ import { planReminders, readReminderSettings } from "@/lib/notifications";
 import { notificationPermission, notify, subscribePush } from "@/lib/notify";
 import { callName } from "@/lib/personal";
 import { blocksForDate } from "@/lib/scheduler";
-import { addDays, fmtTime, isoDate } from "@/lib/time";
+import { addDays, fmtClock, fmtTime, isoDate } from "@/lib/time";
 
 /** Same reminder, same tag, on this device and in what the server pushes. */
 export const reminderTag = (r: { type: string; title: string; scheduled_for: string }) =>
@@ -60,7 +60,7 @@ export function useReminders() {
               ringTimes(a, Date.now(), 7).map((at) => ({
                 type: "alarm",
                 title: a.label || "Alarm",
-                message: `${a.time} alarm`,
+                message: `${fmtClock(a.time)} alarm`,
                 scheduled_for: new Date(at).toISOString(),
               })),
             ),

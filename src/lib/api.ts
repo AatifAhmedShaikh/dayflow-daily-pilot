@@ -170,6 +170,22 @@ export function useBlockMutations() {
       },
       onSuccess: done,
     }),
+    /** swaps the whole fixed week for this list (setup, and redoing it) */
+    replace: useMutation({
+      mutationFn: async (rows: Omit<Insert<"timetable_blocks">, "user_id">[]) => {
+        const uid = await currentUserId();
+        const { error } = await supabase.from("timetable_blocks").delete().eq("user_id", uid);
+        if (error) throw new Error(error.message);
+        if (!rows.length) return [];
+        return unwrap(
+          await supabase
+            .from("timetable_blocks")
+            .insert(rows.map((r) => ({ ...r, user_id: uid })))
+            .select(),
+        );
+      },
+      onSuccess: done,
+    }),
   };
 }
 
@@ -688,12 +704,14 @@ export function useSyncNotifications() {
   return useMutation({
     mutationFn: async (rows: Omit<Insert<"notifications">, "user_id">[]) => {
       const uid = await currentUserId();
-      // replace the upcoming scheduled reminders with the freshly computed set
+      // replace the upcoming reminders with the freshly computed set; anything already due
+      // stays for the server to send, and so does a test notification
       const { error: delErr } = await supabase
         .from("notifications")
         .delete()
         .eq("status", "scheduled")
-        .gte("scheduled_for", parseISODate(isoDate()).toISOString());
+        .neq("type", "test")
+        .gt("scheduled_for", new Date().toISOString());
       if (delErr) throw new Error(delErr.message);
       if (!rows.length) return [];
       return unwrap(
@@ -1037,4 +1055,61 @@ export function useHolidays(from: string, to: string) {
     [query.data, festivals],
   );
   return { ...query, country, holidays };
+}
+
+/* ---------------- starting over ---------------- */
+
+// children before parents, so nothing is held back by a reference
+const MY_TABLES = [
+  "checklist_runs",
+  "checklists",
+  "courses",
+  "focus_sessions",
+  "notifications",
+  "ai_suggestions",
+  "tasks",
+  "exams_deadlines",
+  "goals",
+  "timetable_blocks",
+  "mood_entries",
+  "habit_logs",
+  "custom_categories",
+] as const;
+
+/** Clears everything you've added and takes you back to setup. Your account and name stay. */
+export function useResetAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const uid = await currentUserId();
+      for (const table of MY_TABLES) {
+        const { error } = await supabase.from(table).delete().eq("user_id", uid);
+        if (error) throw new Error(error.message);
+      }
+      const prefs = await supabase
+        .from("user_preferences")
+        .update({
+          reminder_settings: {},
+          suggestion_preferences: {},
+          wellness_preferences: {},
+          ui_preferences: {},
+        })
+        .eq("user_id", uid);
+      if (prefs.error) throw new Error(prefs.error.message);
+      const profile = await supabase
+        .from("profiles")
+        .update({ onboarded: false, priorities: [], preferred_name: null })
+        .eq("id", uid);
+      if (profile.error) throw new Error(profile.error.message);
+      // this device's timers, checklists of the day and so on
+      try {
+        for (const key of Object.keys(localStorage))
+          if (key.startsWith("dayflow:") && key !== "dayflow:name" && key !== "dayflow:push")
+            localStorage.removeItem(key);
+      } catch {
+        /* private mode */
+      }
+    },
+    onSuccess: () => qc.clear(),
+  });
 }

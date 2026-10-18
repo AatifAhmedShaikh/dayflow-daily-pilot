@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { DFButton } from "@/components/dayflow/Button";
@@ -12,12 +12,14 @@ import {
 } from "@/components/dayflow/TimetableEditor";
 import {
   useBlockMutations,
+  useBlocks,
   useGoalMutations,
+  useGoals,
   useProfile,
   useUpdateProfile,
   type Category,
 } from "@/lib/api";
-import { isoDate, weekStart } from "@/lib/time";
+import { fmtTime, isoDate, weekStart } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
   head: () => ({
@@ -64,6 +66,7 @@ function Onboarding() {
   const updateProfile = useUpdateProfile();
   const blockM = useBlockMutations();
   const goalM = useGoalMutations(weekStart(isoDate()));
+  const goals = useGoals(weekStart(isoDate()));
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
@@ -73,8 +76,34 @@ function Onboarding() {
   const [blocks, setBlocks] = useState<BlockDraft[]>([]);
   const [priorities, setPriorities] = useState<string[]>(["study", "fitness", "friends"]);
   const [saving, setSaving] = useState(false);
+  const existing = useBlocks();
+  const redoing = !!profile.data?.onboarded;
 
-  const displayName = name || profile.data?.name || "";
+  // redoing setup starts from what you already have, not a blank page
+  const filled = useRef(false);
+  useEffect(() => {
+    if (filled.current || !profile.data || !existing.data) return;
+    filled.current = true;
+    const p = profile.data;
+    setName(p.name ?? "");
+    if (p.role === "student" || p.role === "professional") setRole(p.role);
+    if (p.wake_time) setWake(fmtTime(p.wake_time));
+    if (p.sleep_time) setSleep(fmtTime(p.sleep_time));
+    if (p.priorities?.length) setPriorities(p.priorities);
+    setBlocks(
+      existing.data.map((b) => ({
+        id: b.id,
+        weekday: b.weekday,
+        title: b.title,
+        start_time: fmtTime(b.start_time),
+        end_time: fmtTime(b.end_time),
+        location: b.location ?? "",
+        type: b.type,
+      })),
+    );
+  }, [profile.data, existing.data]);
+
+  const displayName = name;
   const firstName = displayName.trim().split(/\s+/)[0] ?? "";
 
   async function finish() {
@@ -86,22 +115,23 @@ function Onboarding() {
     setSaving(true);
     try {
       const clean = blocks.filter((b) => b.title.trim() && b.start_time < b.end_time);
-      if (clean.length) {
-        await blockM.create.mutateAsync(
-          clean.map((b) => ({
-            weekday: b.weekday,
-            title: b.title.trim(),
-            start_time: b.start_time,
-            end_time: b.end_time,
-            location: b.location.trim() || null,
-            type: b.type,
-            locked: true,
-          })),
-        );
-      }
+      // the edited list replaces the old week, so redoing setup never doubles it
+      await blockM.replace.mutateAsync(
+        clean.map((b) => ({
+          weekday: b.weekday,
+          title: b.title.trim(),
+          start_time: b.start_time,
+          end_time: b.end_time,
+          location: b.location.trim() || null,
+          type: b.type,
+          locked: true,
+        })),
+      );
       for (const p of priorities) {
         const target = DEFAULT_TARGETS[p];
-        if (!target) continue;
+        // keep a target you already chose
+        if (!target || (goals.data ?? []).some((g) => (g.category_key ?? g.category) === p))
+          continue;
         await goalM.upsert.mutateAsync({
           category: p as Category,
           target_value: target.value,
@@ -116,7 +146,9 @@ function Onboarding() {
         priorities,
         onboarded: true,
       });
-      toast.success(`You're all set, ${firstName}. Here's your day.`);
+      toast.success(
+        redoing ? `Setup updated, ${firstName}.` : `You're all set, ${firstName}. Here's your day.`,
+      );
       navigate({ to: "/today" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Something didn't save. Try again.");
@@ -127,7 +159,17 @@ function Onboarding() {
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-2xl px-5 py-10 sm:py-16">
-      <p className="text-[13px] font-semibold text-olive">Step {step + 1} of 3</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13px] font-semibold text-olive">Step {step + 1} of 3</p>
+        {redoing && (
+          <button
+            onClick={() => navigate({ to: "/settings" })}
+            className="text-[13px] font-semibold text-inksoft underline"
+          >
+            Keep my current setup
+          </button>
+        )}
+      </div>
       <div className="mt-3 flex gap-1.5" aria-hidden>
         {[0, 1, 2].map((i) => (
           <span

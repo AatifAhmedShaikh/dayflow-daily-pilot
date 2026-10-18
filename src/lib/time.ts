@@ -83,6 +83,15 @@ export function longDate(iso: string): string {
   });
 }
 
+/** "15:54" in this device's own style, e.g. "3:54 PM" or "15:54" */
+export function fmtClock(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  return new Date(2000, 0, 1, h ?? 0, m ?? 0).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 /** "19 Oct" */
 export function shortDate(iso: string): string {
   return parseISODate(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
