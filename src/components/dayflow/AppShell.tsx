@@ -205,8 +205,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <button
             onClick={async () => {
-              await signOut();
-              navigate({ to: "/auth", replace: true });
+              if (await signOut()) navigate({ to: "/auth", replace: true });
             }}
             className="mt-3 px-3 text-[13px] text-inksoft underline"
           >
@@ -276,8 +275,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               ))}
               <button
                 onClick={async () => {
-                  await signOut();
-                  navigate({ to: "/auth", replace: true });
+                  if (await signOut()) navigate({ to: "/auth", replace: true });
                 }}
                 className="mt-1 w-full rounded-xl border-t border-line px-3 py-2.5 text-left text-[14px] text-inksoft"
               >

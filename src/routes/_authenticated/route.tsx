@@ -1,18 +1,27 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { useReminders } from "@/hooks/useReminders";
+import { rememberGuest, restoreGuest } from "@/lib/guest";
+import { useEffect } from "react";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
     const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) throw redirect({ to: "/auth" });
-    return { user: data.user };
+    if (!error && data.user) return { user: data.user };
+    const guest = await restoreGuest();
+    if (!guest) throw redirect({ to: "/auth" });
+    return { user: guest.user };
   },
   component: SignedIn,
 });
 
 function SignedIn() {
   useReminders();
+  // keeps a guest's cookie current as their session refreshes
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => rememberGuest(session));
+    return () => data.subscription.unsubscribe();
+  }, []);
   return <Outlet />;
 }
