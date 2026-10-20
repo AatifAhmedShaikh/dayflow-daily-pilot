@@ -30,7 +30,10 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const open = windows.find((w) => "focus" in w);
-      return open ? open.focus() : self.clients.openWindow(url);
+      if (!open) return self.clients.openWindow(url);
+      // already open somewhere else in the app: take it to the page the notification is about
+      const there = new URL(open.url).pathname === new URL(url, self.location.origin).pathname;
+      return open.focus().then((w) => (!there && w && "navigate" in w ? w.navigate(url) : w));
     }),
   );
 });

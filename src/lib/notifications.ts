@@ -1,7 +1,7 @@
 import type { Block, Deadline, Prefs, Task } from "@/lib/api";
 import { typeLabel } from "@/lib/planner-rules";
 import { countPhrase } from "@/lib/personal";
-import { addDays, fmtTime, fromMinutes, parseISODate, toMinutes } from "@/lib/time";
+import { addDays, daysUntil, fmtTime, fromMinutes, parseISODate, toMinutes } from "@/lib/time";
 
 type ReminderSettings = {
   classes?: boolean;
@@ -197,4 +197,30 @@ export function dailyGreetings(args: {
       scheduled_for: localStamp(args.date, windDown),
     },
   ];
+}
+
+/** Guests hear about saving their progress every fourth day after they start. */
+export const isGuestReminderDay = (since: string, date: string) => {
+  const n = daysUntil(date, since);
+  return n > 0 && n % 4 === 0;
+};
+
+export function guestReminders(args: {
+  /** the day the guest started */
+  since: string;
+  from: string;
+  days: number;
+  wakeTime: string;
+}): PlannedReminder[] {
+  // mid-morning, well clear of the good-morning hello
+  const at = Math.min(toMinutes(args.wakeTime) + 3 * 60, 21 * 60);
+  return Array.from({ length: args.days }, (_, i) => addDays(args.from, i))
+    .filter((date) => isGuestReminderDay(args.since, date))
+    .map((date) => ({
+      type: "guest",
+      title: "Keep your DayFlow progress",
+      message:
+        "You're using DayFlow as a guest. Add your email in Settings to save everything to an account.",
+      scheduled_for: localStamp(date, at),
+    }));
 }

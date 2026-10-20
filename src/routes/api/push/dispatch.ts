@@ -50,7 +50,18 @@ export const Route = createFileRoute("/api/push/dispatch")({
         const subject = new URL(request.url).origin;
         const results = await Promise.allSettled(
           data.messages.map((m) =>
-            sendPush(m, { title: m.title, body: m.body, tag: m.tag, url: "/today" }, keys, subject),
+            sendPush(
+              m,
+              // the guest reminder opens Settings, where the progress gets saved
+              {
+                title: m.title,
+                body: m.body,
+                tag: m.tag,
+                url: m.tag.startsWith("guest:") ? "/settings" : "/today",
+              },
+              keys,
+              subject,
+            ),
           ),
         );
         const gone = data.messages.filter((_, i) => {
