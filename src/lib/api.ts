@@ -712,6 +712,8 @@ export function useUpcomingNotifications() {
 export function useSyncNotifications() {
   const qc = useQueryClient();
   return useMutation({
+    // one sync at a time: two overlapping ones would both delete, then both insert
+    scope: { id: "notifications-sync" },
     mutationFn: async (rows: Omit<Insert<"notifications">, "user_id">[]) => {
       const uid = await currentUserId();
       // replace the upcoming reminders with the freshly computed set; anything already due

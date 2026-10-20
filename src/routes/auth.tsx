@@ -6,6 +6,11 @@ import { lovable } from "@/integrations/lovable/index";
 import { DFButton } from "@/components/dayflow/Button";
 import { useAuth } from "@/hooks/useAuth";
 import { REMEMBERED_NAME } from "@/lib/personal";
+import { continueAsGuest, hasSavedGuest } from "@/lib/guest";
+import { isAuthApiError } from "@supabase/supabase-js";
+
+// Google refuses to sign in inside these apps' built-in browsers
+const IN_APP_BROWSER = /Instagram|FBAN|FBAV|FB_IAB|Snapchat|TikTok|musical_ly|Line\//i;
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -29,6 +34,10 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<null | "confirm" | "reset">(null);
+  // signed up but never opened the confirmation link
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [inApp, setInApp] = useState(false);
+  const [savedGuest, setSavedGuest] = useState(false);
   const { session, loading } = useAuth();
   const navigate = useNavigate();
   // the name from your last visit on this device, if any
@@ -39,6 +48,8 @@ function AuthPage() {
     } catch {
       /* private mode */
     }
+    setInApp(IN_APP_BROWSER.test(navigator.userAgent));
+    setSavedGuest(hasSavedGuest());
   }, []);
 
   useEffect(() => {
@@ -59,6 +70,10 @@ function AuthPage() {
         if (!data.session) setSent("confirm");
       } else if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (isAuthApiError(error) && error.code === "email_not_confirmed") {
+          setUnconfirmed(true);
+          return;
+        }
         if (error) throw error;
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -70,6 +85,37 @@ function AuthPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Something went wrong");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    setBusy(true);
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: window.location.origin },
+    });
+    setBusy(false);
+    if (error) toast.error(error.message);
+    else toast.success(`Sent. Check ${email}, and your spam folder too.`);
+  }
+
+  async function guest() {
+    setBusy(true);
+    try {
+      const how = await continueAsGuest();
+      if (how === "restored")
+        toast.success("Welcome back. Your guest progress is right where you left it.");
+      navigate({ to: "/today", replace: true });
+    } catch (err) {
+      toast.error(
+        isAuthApiError(err) && err.code === "anonymous_provider_disabled"
+          ? "Guest mode isn't switched on yet. Create an account for now."
+          : err instanceof Error
+            ? err.message
+            : "Couldn't start a guest session.",
+      );
       setBusy(false);
     }
   }
@@ -94,19 +140,28 @@ function AuthPage() {
         <h1 className="text-[30px] font-extrabold leading-tight">Check your inbox</h1>
         <p className="mt-3 text-[15px] text-inksoft">
           {sent === "confirm"
-            ? `We sent a confirmation link to ${email}. Open it and you're in.`
+            ? `We sent a confirmation link to ${email}. Open it, then come back here and sign in.`
             : `We sent a password reset link to ${email}.`}
         </p>
-        <DFButton
-          variant="outline"
-          className="mt-6"
-          onClick={() => {
-            setSent(null);
-            setMode("signin");
-          }}
-        >
-          Back to sign in
-        </DFButton>
+        <p className="mt-2 text-[14px] text-inksoft">
+          It can take a minute or two. Not there? Check your spam folder.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <DFButton
+            variant="outline"
+            onClick={() => {
+              setSent(null);
+              setMode("signin");
+            }}
+          >
+            Back to sign in
+          </DFButton>
+          {sent === "confirm" && (
+            <DFButton variant="quiet" onClick={resend} disabled={busy}>
+              Send it again
+            </DFButton>
+          )}
+        </div>
       </Frame>
     );
   }
@@ -130,6 +185,19 @@ function AuthPage() {
             : "Your timeline is waiting."}
       </p>
 
+      {unconfirmed && mode === "signin" && (
+        <div role="alert" className="mt-6 rounded-2xl border-2 border-ink bg-amber/15 p-4">
+          <p className="text-[15px] font-semibold">Confirm your email first</p>
+          <p className="mt-1 text-[14px] leading-snug">
+            When you signed up we sent a link to {email}. Open it (check spam too), then sign in
+            here again.
+          </p>
+          <DFButton size="sm" className="mt-3" onClick={resend} disabled={busy}>
+            Send the link again
+          </DFButton>
+        </div>
+      )}
+
       <form onSubmit={submit} className="mt-8 space-y-4">
         {mode === "signup" && (
           <Field label="Name">
@@ -146,7 +214,10 @@ function AuthPage() {
           <input
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setUnconfirmed(false);
+            }}
             autoComplete="email"
             required
             className={inputClass}
@@ -187,6 +258,25 @@ function AuthPage() {
           <DFButton variant="outline" block size="lg" onClick={google} disabled={busy}>
             Continue with Google
           </DFButton>
+          {inApp && (
+            <p className="mt-2 text-[13px] text-inksoft">
+              Google sign-in doesn't work inside Instagram and other in-app browsers. Open this page
+              in Safari or Chrome to use it.
+            </p>
+          )}
+          <DFButton
+            variant="quiet"
+            block
+            size="lg"
+            className="mt-3"
+            onClick={guest}
+            disabled={busy}
+          >
+            {savedGuest ? "Continue as guest where you left off" : "Continue as guest"}
+          </DFButton>
+          <p className="mt-2 text-center text-[13px] text-inksoft">
+            No account needed. Your progress is saved on this device.
+          </p>
         </>
       )}
 

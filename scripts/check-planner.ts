@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import type { Block, Goal, Habit, Mood, Prefs, Task } from "@/lib/api";
 import { computeBalance, balanceInsights } from "@/lib/balance";
 import { analyzeMood } from "@/lib/mood";
-import { dailyGreetings, planReminders } from "@/lib/notifications";
+import {
+  dailyGreetings,
+  guestReminders,
+  isGuestReminderDay,
+  localStamp,
+  planReminders,
+} from "@/lib/notifications";
 import { normalizeBlocks, normalizeTopics } from "@/lib/ocr-parse";
 import { effectiveGoals, stepValue } from "@/lib/planner-rules";
 import { readWellness, stepFor, targetProgress } from "@/lib/wellness";
@@ -1106,6 +1112,40 @@ assert.match(
   assert.equal(targetProgress(mine[4]!, logs, "2026-10-20", "2026-10-19"), 35);
   assert.equal(targetProgress(mine[3]!, logs, "2026-10-20", "2026-10-19"), 12);
   assert.equal(targetProgress(mine[3]!, logs, "2026-10-19", "2026-10-19"), 0);
+}
+
+// guests hear about saving their progress every fourth day, mid-morning
+{
+  assert.equal(isGuestReminderDay("2026-10-20", "2026-10-20"), false);
+  assert.equal(isGuestReminderDay("2026-10-20", "2026-10-24"), true);
+  assert.equal(isGuestReminderDay("2026-10-20", "2026-10-25"), false);
+  const g = guestReminders({
+    since: "2026-10-20",
+    from: "2026-10-21",
+    days: 30,
+    wakeTime: "07:00",
+  });
+  assert.deepEqual(
+    g.map((r) => r.scheduled_for),
+    [
+      "2026-10-24",
+      "2026-10-28",
+      "2026-11-01",
+      "2026-11-05",
+      "2026-11-09",
+      "2026-11-13",
+      "2026-11-17",
+    ].map((d) => localStamp(d, 10 * 60)),
+  );
+  assert.equal(g[0]!.scheduled_for, localStamp("2026-10-24", 10 * 60));
+  assert.equal(g[0]!.type, "guest");
+  assert.match(g[0]!.message ?? "", /Settings/);
+  // a late riser still gets it before 9pm
+  assert.equal(
+    guestReminders({ since: "2026-10-20", from: "2026-10-24", days: 1, wakeTime: "19:30" })[0]!
+      .scheduled_for,
+    localStamp("2026-10-24", 21 * 60),
+  );
 }
 
 console.log("planner checks passed");

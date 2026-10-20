@@ -13,8 +13,10 @@ import { readFocus, useFocusState, writeFocus } from "@/lib/focus-timer";
 import { ringTimes } from "@/lib/alarms";
 import { readUi } from "@/lib/modes";
 import { alertKey, asBlocks, eventsOn } from "@/lib/calendar";
+import { useAuth } from "@/hooks/useAuth";
 import {
   dailyGreetings,
+  guestReminders,
   localStamp,
   planReminders,
   readReminderSettings,
@@ -49,10 +51,12 @@ export function useReminders() {
   const week = useTasks(today, addDays(today, 6));
   const deadlines = useDeadlines(today);
   const calendar = useCalendarEvents(today, addDays(today, 8));
+  const auth = useAuth();
   const sync = useSyncNotifications();
   const saveFocus = useSaveFocusSession();
 
   const ready =
+    !auth.loading &&
     !!prefs.data &&
     !!profile.data &&
     !!blocks.data &&
@@ -100,6 +104,15 @@ export function useReminders() {
                 alerts: readUi(prefs.data?.ui_preferences).alerts,
               }),
             ),
+            // a guest is reminded every fourth day that Settings can keep their progress
+            ...(auth.user?.is_anonymous
+              ? guestReminders({
+                  since: isoDate(new Date(auth.user.created_at)),
+                  from: today,
+                  days: 30,
+                  wakeTime: fmtTime(profile.data?.wake_time) || "07:00",
+                })
+              : []),
             // good morning and wind down go a month ahead, so they keep coming on days
             // you don't open DayFlow
             ...Array.from({ length: 23 }, (_, i) => addDays(today, i + 7)).flatMap((date) =>
@@ -122,6 +135,8 @@ export function useReminders() {
       prefs.data,
       profile.data,
       calendar.events,
+      auth.user?.is_anonymous,
+      auth.user?.created_at,
     ],
   );
   const signature = JSON.stringify(reminders);

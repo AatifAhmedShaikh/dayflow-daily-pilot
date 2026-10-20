@@ -12,7 +12,7 @@ import {
   newBlockDraft,
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
-import { signOut } from "@/hooks/useAuth";
+import { signOut, useAuth } from "@/hooks/useAuth";
 import {
   useBlockMutations,
   useBlocks,
@@ -211,6 +211,8 @@ function SettingsPage() {
     <AppShell>
       <div className="space-y-9">
         <PageHeader eyebrow="Your setup" title="Settings" />
+
+        <AccountAccess />
 
         <section className="rounded-2xl border border-line bg-cream p-5">
           <h2 className="text-[18px] font-extrabold">You and your day</h2>
@@ -453,12 +455,12 @@ function SettingsPage() {
               Redo setup
             </DFButton>
             <ResetAccount />
+            <PasswordButton />
             <DFButton
               variant="quiet"
               size="sm"
               onClick={async () => {
-                await signOut();
-                navigate({ to: "/auth" });
+                if (await signOut()) navigate({ to: "/auth" });
               }}
             >
               Sign out
@@ -740,6 +742,150 @@ function SampleNotifications() {
         Send them all to my phone in a minute
       </DFButton>
     </div>
+  );
+}
+
+/**
+ * Guests keep their progress by adding an email (it's the same account, so nothing
+ * moves). The email link brings them back here to choose a password.
+ */
+function AccountAccess() {
+  const { user } = useAuth();
+  const [email, setEmail] = useState("");
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(
+    () => setJustSaved(new URLSearchParams(location.search).get("account") === "saved"),
+    [],
+  );
+  useEffect(() => {
+    // the email link may have been opened in another browser, so ask the server
+    if (user?.is_anonymous)
+      void supabase.auth.getUser().then(({ data }) => {
+        if (data.user && !data.user.is_anonymous) void supabase.auth.refreshSession();
+      });
+  }, [user?.is_anonymous]);
+  if (!user) return null;
+
+  if (user.is_anonymous)
+    return (
+      <section className="rounded-2xl border-2 border-ink bg-amber/15 p-5">
+        <h2 className="text-[18px] font-extrabold">You're using DayFlow as a guest</h2>
+        <p className="mt-1 text-[14px] leading-snug">
+          Your progress is saved on this device. Add your email to keep it safe and open it on your
+          other devices too.
+        </p>
+        {sentTo ? (
+          <p className="mt-3 text-[14px] font-semibold">
+            Check {sentTo} for a link. Open it and everything you've done so far stays with your
+            account.
+          </p>
+        ) : (
+          <form
+            className="mt-3 flex flex-wrap gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              const { error } = await supabase.auth.updateUser(
+                { email: email.trim() },
+                { emailRedirectTo: `${location.origin}/settings?account=saved` },
+              );
+              setBusy(false);
+              if (error)
+                toast.error(
+                  error.code === "email_exists"
+                    ? "That email already has a DayFlow account. Use a different one."
+                    : error.message,
+                );
+              else setSentTo(email.trim());
+            }}
+          >
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              aria-label="Your email"
+              autoComplete="email"
+              className={`${input} min-w-0 flex-1`}
+            />
+            <DFButton type="submit" disabled={busy}>
+              Save my progress
+            </DFButton>
+          </form>
+        )}
+      </section>
+    );
+
+  if (!justSaved) return null;
+  return (
+    <section className="rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[18px] font-extrabold">Your progress is saved</h2>
+      <p className="mt-1 text-[14px] text-inksoft">
+        Everything is in your account now, {user.email}. Choose a password so you can sign in with
+        it anywhere.
+      </p>
+      <PasswordForm
+        onDone={() => {
+          setJustSaved(false);
+          history.replaceState(null, "", location.pathname);
+        }}
+      />
+    </section>
+  );
+}
+
+function PasswordForm({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="mt-3 flex flex-wrap gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        const { error } = await supabase.auth.updateUser({ password });
+        setBusy(false);
+        if (error) {
+          toast.error(error.message);
+          return;
+        }
+        toast.success("Password saved.");
+        onDone();
+      }}
+    >
+      <input
+        type="password"
+        required
+        minLength={6}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        aria-label="New password"
+        autoComplete="new-password"
+        className={`${input} min-w-0 flex-1`}
+      />
+      <DFButton type="submit" size="sm" disabled={busy}>
+        Save password
+      </DFButton>
+    </form>
+  );
+}
+
+/** For email accounts: set or change the password without the reset email. */
+function PasswordButton() {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  if (!user || user.is_anonymous || !user.email) return null;
+  return open ? (
+    <div className="basis-full">
+      <PasswordForm onDone={() => setOpen(false)} />
+    </div>
+  ) : (
+    <DFButton variant="quiet" size="sm" onClick={() => setOpen(true)}>
+      Change password
+    </DFButton>
   );
 }
 
