@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   useBlocks,
   useCalendarEvents,
@@ -25,6 +25,7 @@ import { notificationPermission, notify, subscribePush } from "@/lib/notify";
 import { callName } from "@/lib/personal";
 import { blocksForDate } from "@/lib/scheduler";
 import { addDays, fmtClock, fmtTime, isoDate, toMinutes } from "@/lib/time";
+import { useClock } from "@/hooks/useClock";
 
 /** Same reminder, same tag, on this device and in what the server pushes. */
 export const reminderTag = (r: { type: string; title: string; scheduled_for: string }) =>
@@ -37,11 +38,7 @@ export const reminderTag = (r: { type: string; title: string; scheduled_for: str
  * the focus page.
  */
 export function useReminders() {
-  const [today, setToday] = useState(isoDate());
-  useEffect(() => {
-    const id = setInterval(() => setToday(isoDate()), 60_000);
-    return () => clearInterval(id);
-  }, []);
+  const { today } = useClock();
 
   const prefs = usePrefs();
   const profile = useProfile();

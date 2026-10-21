@@ -3,12 +3,14 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   normalizeBlocks,
+  normalizeDeadlines,
   normalizeTopics,
   type ParsedBlock,
+  type ParsedDeadline,
   type ParsedTopic,
 } from "@/lib/ocr-parse";
 
-export type { ParsedBlock, ParsedTopic };
+export type { ParsedBlock, ParsedDeadline, ParsedTopic };
 
 /** What the browser sends after reading a file: page images and/or extracted text. */
 const Document = z
@@ -47,6 +49,16 @@ Return JSON only: {"subject":"Database Systems","topics":[{"title":"Normalizatio
 - Ignore admin: grading, attendance, policies, contact details, office hours, textbook lists.
 - subject: the course name if shown, else a short descriptive name.`;
 
+const DEADLINES = (
+  today: string,
+) => `You read anything that lists due dates (assignment sheets, exam timetables, syllabus schedules, notices, emails, screenshots of a class portal, bills) and pull out every dated thing someone has to be ready for.
+Return JSON only: {"deadlines":[{"title":"Database Systems final exam","date":"2026-11-24","time":"09:30","type":"exam"}]}
+- date: YYYY-MM-DD. Today is ${today}. When no year is written, use the next time that date comes round.
+- time: 24-hour HH:MM if one is shown, else null.
+- type: one of exam, assignment, deadline, event, submission, presentation, interview, bill, milestone. Quizzes, tests, midterms and finals are exam; homework, labs and problem sets are assignment; reports, essays and projects handed in are submission.
+- title: short and specific, with the course or subject if shown (e.g. "DBMS quiz 2", "OS lab report"), under 80 characters.
+- One item per dated thing. Skip weekly class times, holidays and anything without a date. Don't invent dates: leave out anything you can't read.`;
+
 async function read(system: string, intro: string, doc: z.infer<typeof Document>) {
   const { aiJson } = await import("@/lib/ai.server");
   return aiJson(system, [
@@ -72,4 +84,14 @@ export const readSyllabus = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ subject: string; topics: ParsedTopic[] }> => {
     const raw = await read(SYLLABUS, "Turn this syllabus into a study list.", data);
     return normalizeTopics(raw);
+  });
+
+export const readDeadlines = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z.object({ doc: Document, today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(data),
+  )
+  .handler(async ({ data }): Promise<{ deadlines: ParsedDeadline[] }> => {
+    const raw = await read(DEADLINES(data.today), "List every deadline in this.", data.doc);
+    return { deadlines: normalizeDeadlines(raw, data.today) };
   });

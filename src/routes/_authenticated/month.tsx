@@ -40,6 +40,7 @@ import {
   parseISODate,
   toMinutes,
 } from "@/lib/time";
+import { useClock, useFollowing } from "@/hooks/useClock";
 
 export const Route = createFileRoute("/_authenticated/month")({
   validateSearch: (search: Record<string, unknown>): { plan?: string } =>
@@ -75,7 +76,9 @@ type Chip = { id: string; title: string; colour: string | undefined; done: boole
 function MonthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const [anchor, setAnchor] = useState(isoDate());
+  const { today } = useClock();
+  // the first of the month on show; follows the real month until you move away
+  const [anchor, setAnchor] = useFollowing(today.slice(0, 8) + "01");
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const [planning, setPlanning] = useState<Deadline | "new" | null>(null);
@@ -181,7 +184,7 @@ function MonthPage() {
           >
             ← Previous
           </DFButton>
-          <DFButton variant="quiet" size="sm" onClick={() => setAnchor(isoDate())}>
+          <DFButton variant="quiet" size="sm" onClick={() => setAnchor(today.slice(0, 8) + "01")}>
             This month
           </DFButton>
           <DFButton
@@ -206,7 +209,7 @@ function MonthPage() {
               if (date === null) return <span key={`pad-${i}`} />;
               const chips = chipsFor(date);
               const holiday = holidaysOn(holidays.holidays, date)[0];
-              const isToday = date === isoDate();
+              const isToday = date === today;
               return (
                 <button
                   key={date}
@@ -298,7 +301,7 @@ function MonthPage() {
               aria-label="Name"
               className={`${input} min-w-[180px] flex-1`}
             />
-            <input name="date" type="date" min={isoDate()} aria-label="Date" className={input} />
+            <input name="date" type="date" min={today} aria-label="Date" className={input} />
             <select name="type" aria-label="Type" className={input}>
               {DEADLINE_TYPES.map((t) => (
                 <option key={t} value={t}>

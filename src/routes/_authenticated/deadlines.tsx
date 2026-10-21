@@ -12,6 +12,9 @@ import {
   type Deadline,
 } from "@/lib/api";
 import { deadlineUrgency } from "@/lib/academics";
+import { readDocument } from "@/lib/file-reader";
+import { readDeadlines, type ParsedDeadline } from "@/lib/ocr.functions";
+import { Upload } from "lucide-react";
 import { daysUntil, fmtTime, isoDate, longDate, parseISODate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/deadlines")({
@@ -177,6 +180,8 @@ function DeadlinesPage() {
           </form>
         </section>
 
+        <DeadlineUpload existing={deadlines.data ?? []} />
+
         {kinds.length > 1 && (
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Show">
             {(["all", ...kinds] as const).map((k) => (
@@ -312,5 +317,165 @@ function DeadlinesPage() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+type Found = ParsedDeadline & { keep: boolean; dupe: boolean };
+
+/** A photo, screenshot or PDF of due dates becomes deadlines you check before they're added. */
+function DeadlineUpload({ existing }: { existing: Deadline[] }) {
+  const m = useDeadlineMutations();
+  const [reading, setReading] = useState<string | null>(null);
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function read(files: File[]) {
+    if (!files.length) return;
+    try {
+      setReading("Preparing your file…");
+      const doc = await readDocument(files, "syllabus");
+      setReading("Finding the dates…");
+      const today = isoDate();
+      const res = await readDeadlines({ data: { doc, today } });
+      if (!res.deadlines.length) {
+        toast.error("No upcoming dates were found. Try a sharper photo, or add them above.");
+        return;
+      }
+      const onBoard = new Set(existing.map((d) => `${d.date}|${d.title.toLowerCase()}`));
+      setFound(
+        res.deadlines.map((d) => {
+          const dupe = onBoard.has(`${d.date}|${d.title.toLowerCase()}`);
+          return { ...d, keep: !dupe, dupe };
+        }),
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Reading that file failed. Try again.");
+    } finally {
+      setReading(null);
+    }
+  }
+
+  async function addAll() {
+    const picked = (found ?? []).filter((f) => f.keep && f.title.trim() && f.date);
+    setSaving(true);
+    try {
+      await Promise.all(
+        picked.map((f) =>
+          m.create.mutateAsync({
+            title: f.title.trim(),
+            date: f.date,
+            type: f.type,
+            priority: 1,
+            due_time: f.time,
+            warn_days: DEFAULT_WARN[f.type],
+          }),
+        ),
+      );
+      toast.success(`${picked.length} deadline${picked.length === 1 ? "" : "s"} on the board.`);
+      setFound(null);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't add them. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const set = (i: number, patch: Partial<Found>) =>
+    setFound((list) => list && list.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  const count = (found ?? []).filter((f) => f.keep).length;
+
+  return (
+    <section className="rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[16px] font-extrabold">Add from a photo or PDF</h2>
+      <p className="mt-1 text-[14px] text-inksoft">
+        Snap an assignment sheet, an exam timetable or your class portal. DayFlow finds the dates,
+        and you check them before they go on the board.
+      </p>
+      {!found && (
+        <label
+          className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border-2 border-ink px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
+        >
+          <Upload size={16} aria-hidden />
+          {reading ?? "Choose a photo or PDF"}
+          <input
+            type="file"
+            accept="image/*,application/pdf,text/plain,.heic,.heif"
+            multiple
+            className="sr-only"
+            disabled={!!reading}
+            onChange={(e) => {
+              void read([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      )}
+      {found && (
+        <>
+          <p className="mt-3 text-[13px] font-semibold text-inksoft">
+            Found {found.length}. Untick anything you don't want, and fix any that look off.
+          </p>
+          <ul className="mt-2 divide-y divide-line">
+            {found.map((f, i) => (
+              <li key={i} className="flex items-start gap-3 py-3">
+                <input
+                  type="checkbox"
+                  checked={f.keep}
+                  onChange={(e) => set(i, { keep: e.target.checked })}
+                  aria-label={`Add ${f.title}`}
+                  className="mt-3 h-4 w-4 shrink-0 accent-[var(--olive)]"
+                />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <input
+                    value={f.title}
+                    maxLength={120}
+                    onChange={(e) => set(i, { title: e.target.value })}
+                    aria-label="Name"
+                    className={`${input} w-full`}
+                  />
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <select
+                      value={f.type}
+                      onChange={(e) => set(i, { type: e.target.value as Deadline["type"] })}
+                      aria-label="Type"
+                      className={`${input} col-span-2 w-full sm:col-span-1`}
+                    >
+                      {DEADLINE_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {typeLabel(t)}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="date"
+                      value={f.date}
+                      onChange={(e) => set(i, { date: e.target.value })}
+                      aria-label="Date"
+                      className={`${input} w-full`}
+                    />
+                    <input
+                      type="time"
+                      value={f.time ?? ""}
+                      onChange={(e) => set(i, { time: e.target.value || null })}
+                      aria-label="Time (optional)"
+                      className={`${input} w-full`}
+                    />
+                  </div>
+                  {f.dupe && <p className="text-[12px] text-inksoft">Already on the board.</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <DFButton size="sm" disabled={!count || saving} onClick={addAll}>
+              {saving ? "Adding…" : `Add ${count} to the board`}
+            </DFButton>
+            <DFButton size="sm" variant="quiet" onClick={() => setFound(null)}>
+              Cancel
+            </DFButton>
+          </div>
+        </>
+      )}
+    </section>
   );
 }

@@ -19,7 +19,8 @@ import { useCategories, categoryPayload } from "@/lib/categories";
 import { balanceInsights, computeBalance, type BalanceStatus } from "@/lib/balance";
 import { analyzeMood } from "@/lib/mood";
 import { blocksForDate, taskSpan } from "@/lib/scheduler";
-import { addDays, isoDate, longDate, toMinutes, weekStart } from "@/lib/time";
+import { addDays, longDate, toMinutes, weekStart } from "@/lib/time";
+import { useClock, useFollowing } from "@/hooks/useClock";
 
 export const Route = createFileRoute("/_authenticated/balance")({
   head: () => ({
@@ -46,10 +47,10 @@ const STATUS: Record<BalanceStatus, { label: string; className: string }> = {
 };
 
 function BalancePage() {
-  const [start, setStart] = useState(weekStart(isoDate()));
+  const { today } = useClock();
+  const [start, setStart] = useFollowing(weekStart(today));
   const end = addDays(start, 6);
   const historyStart = addDays(start, -14);
-  const today = isoDate();
   const goals = useGoals(start);
   const tasks = useTasks(historyStart, end);
   const habits = useHabits(historyStart, end);
@@ -125,7 +126,7 @@ function BalancePage() {
           <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, -7))}>
             ← Last week
           </DFButton>
-          <DFButton variant="quiet" size="sm" onClick={() => setStart(weekStart(isoDate()))}>
+          <DFButton variant="quiet" size="sm" onClick={() => setStart(weekStart(today))}>
             This week
           </DFButton>
           <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, 7))}>

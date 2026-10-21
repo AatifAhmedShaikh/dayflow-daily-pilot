@@ -15,6 +15,7 @@ import { PersonalStrip } from "@/components/dayflow/PersonalStrip";
 import { DayChips } from "@/components/dayflow/DayChips";
 import { Shutdown, closedKey } from "@/components/dayflow/Shutdown";
 import { useRunningTask, useLiveActions } from "@/lib/live-tasks";
+import { useClock, useFollowing } from "@/hooks/useClock";
 import { Stepper } from "@/components/dayflow/Stepper";
 import { Timeline } from "@/components/dayflow/Timeline";
 import {
@@ -70,9 +71,7 @@ import {
   fmtDuration,
   fmtTime,
   fromMinutes,
-  isoDate,
   longDate,
-  nowMinutes,
   toMinutes,
   weekStart,
 } from "@/lib/time";
@@ -101,18 +100,13 @@ export const Route = createFileRoute("/_authenticated/today")({
 
 function TodayPage() {
   const search = Route.useSearch();
-  const [date, setDate] = useState(search.date ?? isoDate());
-  const [now, setNow] = useState<number | null>(null);
+  // follows the real date, so at midnight Today becomes the new day by itself
+  const { today, now } = useClock();
+  const [date, setDate] = useFollowing(today, search.date);
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const [engineNote, setEngineNote] = useState<string | null>(null);
   const [shutdownOpen, setShutdownOpen] = useState(false);
   const [closed, setClosed] = useState(false);
-
-  useEffect(() => {
-    setNow(nowMinutes());
-    const id = setInterval(() => setNow(nowMinutes()), 60_000);
-    return () => clearInterval(id);
-  }, []);
 
   const qc = useQueryClient();
   const profile = useProfile();
@@ -148,7 +142,7 @@ function TodayPage() {
   const sugM = useSuggestionMutations();
   const logHabit = useLogHabit();
 
-  const isToday = date === isoDate();
+  const isToday = date === today;
 
   useEffect(() => {
     try {
@@ -250,7 +244,7 @@ function TodayPage() {
       planDay({
         data: {
           date,
-          now: date === isoDate() ? nowMinutes() : null,
+          now: isToday ? now : null,
           tz: new Date().getTimezoneOffset(),
           fresh,
           busy: calendarToday.flatMap((e) =>
@@ -277,8 +271,8 @@ function TodayPage() {
     // past days are history; far-off days get planned when they're closer
     if (
       !profile.data?.onboarded ||
-      date < isoDate() ||
-      date > addDays(isoDate(), 7) ||
+      date < today ||
+      date > addDays(today, 7) ||
       planned.current.has(date) ||
       calendar.isLoading
     )
@@ -519,7 +513,7 @@ function TodayPage() {
         )}
         {calendar.error && (
           <p className="rounded-xl bg-rose/10 px-3 py-2 text-[13px]">
-            Couldn't read your Google Calendar: {calendar.error.message}{" "}
+            Couldn't read your calendar: {calendar.error.message}{" "}
             <Link to="/settings" className="underline">
               Check the link
             </Link>
@@ -538,7 +532,7 @@ function TodayPage() {
             <ChevronLeft size={18} aria-hidden />
           </DFButton>
           {!isToday && (
-            <DFButton variant="quiet" size="sm" onClick={() => setDate(isoDate())}>
+            <DFButton variant="quiet" size="sm" onClick={() => setDate(today)}>
               Today
             </DFButton>
           )}
@@ -682,7 +676,7 @@ function TodayPage() {
             <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
               Your day
             </h2>
-            {date >= isoDate() && (
+            {date >= today && (
               <DFButton
                 size="sm"
                 variant="quiet"
@@ -782,7 +776,7 @@ function TodayPage() {
               date={date}
               today={(moods.data ?? []).find((m) => m.date === date)}
               report={mood}
-              onAdd={date >= isoDate() ? addMoodAction : null}
+              onAdd={date >= today ? addMoodAction : null}
             />
           )}
 

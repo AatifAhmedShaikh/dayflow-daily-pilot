@@ -1,5 +1,6 @@
 import type { BlockType } from "@/lib/api";
-import { parseClock, toMinutes } from "@/lib/time";
+import { Constants } from "@/integrations/supabase/types";
+import { addDays, parseClock, toMinutes } from "@/lib/time";
 
 export type ParsedBlock = {
   weekday: number;
@@ -11,6 +12,14 @@ export type ParsedBlock = {
 };
 
 export type ParsedTopic = { title: string; hours: number };
+
+const DEADLINE_KINDS = Constants.public.Enums.deadline_type;
+export type ParsedDeadline = {
+  title: string;
+  date: string;
+  time: string | null;
+  type: (typeof DEADLINE_KINDS)[number];
+};
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const TYPES: BlockType[] = ["class", "lecture", "meeting", "office_hours", "other"];
@@ -105,4 +114,30 @@ export function normalizeTopics(raw: unknown): { subject: string; topics: Parsed
       ? text((raw as Record<string, unknown>)["subject"], 60)
       : "";
   return { subject, topics: topics.slice(0, 40) };
+}
+
+/** Cleans a reading of dates into upcoming deadlines: valid days, known kinds, no repeats. */
+export function normalizeDeadlines(raw: unknown, today: string): ParsedDeadline[] {
+  const seen = new Set<string>();
+  const out: ParsedDeadline[] = [];
+  const latest = addDays(today, 2 * 366);
+  for (const item of list(raw, "deadlines")) {
+    if (!item || typeof item !== "object") continue;
+    const d = item as Record<string, unknown>;
+    const title = text(d["title"] ?? d["name"], 120);
+    const date = text(d["date"], 10);
+    const real = /^\d{4}-\d{2}-\d{2}$/.test(date) && addDays(date, 0) === date;
+    if (!title || !real || date < today || date > latest) continue;
+    const key = `${date}|${title.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const type = text(d["type"], 20).toLowerCase() as ParsedDeadline["type"];
+    out.push({
+      title,
+      date,
+      time: parseClock(d["time"])?.time ?? null,
+      type: DEADLINE_KINDS.includes(type) ? type : "deadline",
+    });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 60);
 }
