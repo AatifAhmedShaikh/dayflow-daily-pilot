@@ -31,13 +31,13 @@ import {
   addDays,
   fmtDuration,
   fmtTime,
-  isoDate,
   longDate,
   parseISODate,
   toMinutes,
   weekDates,
   weekStart,
 } from "@/lib/time";
+import { useClock, useFollowing } from "@/hooks/useClock";
 
 export const Route = createFileRoute("/_authenticated/week")({
   head: () => ({
@@ -57,7 +57,8 @@ export const Route = createFileRoute("/_authenticated/week")({
 });
 
 function WeekPage() {
-  const [start, setStart] = useState(weekStart(isoDate()));
+  const { today } = useClock();
+  const [start, setStart] = useFollowing(weekStart(today));
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const days = useMemo(() => weekDates(start), [start]);
 
@@ -108,7 +109,7 @@ function WeekPage() {
           <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, -7))}>
             ← Last week
           </DFButton>
-          <DFButton variant="quiet" size="sm" onClick={() => setStart(weekStart(isoDate()))}>
+          <DFButton variant="quiet" size="sm" onClick={() => setStart(weekStart(today))}>
             This week
           </DFButton>
           <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, 7))}>
@@ -131,7 +132,7 @@ function WeekPage() {
             <section
               key={date}
               className={`rounded-2xl border p-4 ${
-                date === isoDate() ? "border-2 border-ink bg-olive/8" : "border-line bg-cream"
+                date === today ? "border-2 border-ink bg-olive/8" : "border-line bg-cream"
               }`}
             >
               <div className="flex items-baseline justify-between">
