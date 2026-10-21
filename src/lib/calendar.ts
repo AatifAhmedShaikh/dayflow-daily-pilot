@@ -21,19 +21,31 @@ export type CalendarEvent = {
 const DAY = 86_400_000;
 const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
-/** Accepts only Google Calendar iCal links (webcal:// too); anything else is null. */
-export function googleIcalUrl(raw: string): string | null {
+export type CalendarProvider = "google" | "outlook";
+const OUTLOOK_HOSTS = ["outlook.office365.com", "outlook.office.com", "outlook.live.com"];
+
+/**
+ * Accepts only Google Calendar iCal links and Outlook's published calendar links
+ * (webcal:// too), or just one provider's when asked; anything else is null.
+ */
+export function icalUrl(raw: string, provider?: CalendarProvider): string | null {
   try {
     const url = new URL(raw.trim().replace(/^webcals?:\/\//i, "https://"));
-    return url.protocol === "https:" &&
-      url.hostname === "calendar.google.com" &&
-      url.pathname.startsWith("/calendar/ical/")
+    if (url.protocol !== "https:") return null;
+    const google =
+      url.hostname === "calendar.google.com" && url.pathname.startsWith("/calendar/ical/");
+    const outlook =
+      OUTLOOK_HOSTS.includes(url.hostname) && url.pathname.startsWith("/owa/calendar/");
+    return (provider !== "outlook" && google) || (provider !== "google" && outlook)
       ? url.href
       : null;
   } catch {
     return null;
   }
 }
+
+export const providerOf = (url: string): CalendarProvider =>
+  url.includes("calendar.google.com") ? "google" : "outlook";
 
 type Prop = { value: string; params: Record<string, string> };
 type Props = Record<string, Prop[]>;
@@ -95,14 +107,77 @@ function zoneOffset(utc: number, tz: string): number {
   return Math.round((local - utc) / 60_000);
 }
 
-function toUtc(w: Wall, tz: string | null): number {
+/** One STANDARD or DAYLIGHT part of a time zone the calendar file defines itself. */
+type ZoneRule = {
+  /** minutes ahead of UTC once this part starts */
+  to: number;
+  start: Wall;
+  /** yearly switch, e.g. the last Sunday of March: month 3, nth -1, weekday 0 */
+  yearly: { month: number; nth: number; weekday: number } | null;
+};
+type Zones = Map<string, ZoneRule[]>;
+
+const offsetMinutes = (v: string | undefined) => {
+  const m = v?.trim().match(/^([+-])(\d{2})(\d{2})/);
+  return m ? (m[1] === "-" ? -1 : 1) * (+m[2]! * 60 + +m[3]!) : null;
+};
+
+function zoneRule(p: Props): ZoneRule | null {
+  const to = offsetMinutes(p["TZOFFSETTO"]?.[0]?.value);
+  const start = parseWhen(p["DTSTART"]?.[0], null);
+  if (to === null || !start) return null;
+  const rule = Object.fromEntries(
+    (p["RRULE"]?.[0]?.value ?? "").split(";").map((kv) => kv.split("=") as [string, string]),
+  );
+  const byDay = rule["BYDAY"]?.match(/^([+-]?\d)?(SU|MO|TU|WE|TH|FR|SA)$/);
+  const yearly =
+    rule["FREQ"] === "YEARLY" && byDay && rule["BYMONTH"]
+      ? { month: +rule["BYMONTH"], nth: +(byDay[1] ?? 1), weekday: WEEKDAYS.indexOf(byDay[2]!) }
+      : null;
+  return { to, start: start.wall, yearly };
+}
+
+/** Day of the month of, say, the 2nd Sunday (nth 2) or the last one (nth -1). */
+function nthWeekday(y: number, month: number, nth: number, weekday: number): number {
+  if (nth > 0) {
+    const first = new Date(Date.UTC(y, month - 1, 1)).getUTCDay();
+    return 1 + ((weekday - first + 7) % 7) + (nth - 1) * 7;
+  }
+  const last = new Date(Date.UTC(y, month, 0));
+  return last.getUTCDate() - ((last.getUTCDay() - weekday + 7) % 7) + (nth + 1) * 7;
+}
+
+/** The offset in force at a wall-clock time: whichever part started most recently. */
+function ruleOffset(rules: ZoneRule[], w: Wall): number {
+  const at = Date.UTC(w.y, w.m - 1, w.d, w.hh, w.mm);
+  let best: { since: number; to: number } | null = null;
+  for (const r of rules)
+    for (const y of r.yearly ? [w.y - 1, w.y] : [r.start.y]) {
+      const since = r.yearly
+        ? Date.UTC(
+            y,
+            r.yearly.month - 1,
+            nthWeekday(y, r.yearly.month, r.yearly.nth, r.yearly.weekday),
+            r.start.hh,
+            r.start.mm,
+          )
+        : Date.UTC(r.start.y, r.start.m - 1, r.start.d, r.start.hh, r.start.mm);
+      if (since <= at && (!best || since > best.since)) best = { since, to: r.to };
+    }
+  return best?.to ?? rules[0]?.to ?? 0;
+}
+
+function toUtc(w: Wall, tz: string | null, zones?: Zones): number {
   const guess = Date.UTC(w.y, w.m - 1, w.d, w.hh, w.mm, w.ss);
   if (!tz) return guess;
   try {
     const first = guess - zoneOffset(guess, tz) * 60_000;
     return guess - zoneOffset(first, tz) * 60_000;
   } catch {
-    return guess; // a zone name the runtime doesn't know: read it as UTC
+    // a zone name the runtime doesn't know (Outlook's "India Standard Time"):
+    // use the rules the file gives for it, else read it as UTC
+    const own = zones?.get(tz);
+    return own ? guess - ruleOffset(own, w) * 60_000 : guess;
   }
 }
 
@@ -199,6 +274,9 @@ export function expandEvents(
 ): { name: string | null; events: CalendarEvent[] } {
   const lines = ics.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
   const vevents: Props[] = [];
+  const zones: Zones = new Map();
+  let zone: { id: string; rules: ZoneRule[] } | null = null;
+  let part: Props | null = null;
   let calendarTz: string | null = null;
   let name: string | null = null;
   let current: Props | null = null;
@@ -207,7 +285,19 @@ export function expandEvents(
     const parsed = parseLine(line);
     if (!parsed) continue;
     const [key, prop] = parsed;
-    if (key === "BEGIN" && prop.value === "VEVENT") current = {};
+    if (!current && key === "BEGIN" && prop.value === "VTIMEZONE") zone = { id: "", rules: [] };
+    else if (zone) {
+      if (key === "END" && prop.value === "VTIMEZONE") {
+        if (zone.id && zone.rules.length) zones.set(zone.id, zone.rules);
+        zone = null;
+      } else if (key === "BEGIN") part = {};
+      else if (key === "END" && part) {
+        const rule = zoneRule(part);
+        if (rule) zone.rules.push(rule);
+        part = null;
+      } else if (part) (part[key] ??= []).push(prop);
+      else if (key === "TZID") zone.id = prop.value.trim();
+    } else if (key === "BEGIN" && prop.value === "VEVENT") current = {};
     else if (key === "END" && prop.value === "VEVENT") {
       if (current) vevents.push(current);
       current = null;
@@ -218,7 +308,7 @@ export function expandEvents(
     else if (!current && key === "X-WR-CALNAME") name = text(prop) || null;
   }
 
-  const instantOf = (w: When) => (w.allDay ? dayMs(w.wall) : toUtc(w.wall, w.tz));
+  const instantOf = (w: When) => (w.allDay ? dayMs(w.wall) : toUtc(w.wall, w.tz, zones));
   // moved or cancelled single occurrences of a repeating event
   const replaced = new Map<string, Set<number>>();
   for (const e of vevents) {
@@ -296,6 +386,7 @@ export function expandEvents(
         : toUtc(
             { ...start.wall, y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() },
             start.tz,
+            zones,
           );
       if (at > until) break;
       if (!skip.has(at)) push(at);

@@ -10,7 +10,7 @@ import {
   localStamp,
   planReminders,
 } from "@/lib/notifications";
-import { normalizeBlocks, normalizeTopics } from "@/lib/ocr-parse";
+import { normalizeBlocks, normalizeDeadlines, normalizeTopics } from "@/lib/ocr-parse";
 import { effectiveGoals, stepValue } from "@/lib/planner-rules";
 import { readWellness, stepFor, targetProgress } from "@/lib/wellness";
 import {
@@ -52,7 +52,7 @@ import {
   asBlocks,
   eventsOn,
   expandEvents,
-  googleIcalUrl,
+  icalUrl,
   isCalendarBlock,
 } from "@/lib/calendar";
 
@@ -741,17 +741,88 @@ assert.ok(
   "COUNT=12 ends in February",
 );
 assert.equal(
-  googleIcalUrl(" webcal://calendar.google.com/calendar/ical/a%40gmail.com/private-x/basic.ics "),
+  icalUrl(" webcal://calendar.google.com/calendar/ical/a%40gmail.com/private-x/basic.ics "),
   "https://calendar.google.com/calendar/ical/a%40gmail.com/private-x/basic.ics",
+);
+const OUTLOOK_ICS = "https://outlook.office365.com/owa/calendar/2b1f@uni.edu/9c4e/calendar.ics";
+assert.equal(icalUrl(OUTLOOK_ICS), OUTLOOK_ICS);
+assert.equal(icalUrl(OUTLOOK_ICS, "outlook"), OUTLOOK_ICS);
+assert.equal(icalUrl(OUTLOOK_ICS, "google"), null, "an Outlook link in the Google box");
+assert.equal(
+  icalUrl("webcal://outlook.live.com/owa/calendar/00000000/abcd/cid-12/calendar.ics", "outlook"),
+  "https://outlook.live.com/owa/calendar/00000000/abcd/cid-12/calendar.ics",
+);
+assert.equal(
+  icalUrl("https://calendar.google.com/calendar/ical/a/basic.ics", "outlook"),
+  null,
+  "a Google link in the Outlook box",
 );
 for (const bad of [
   "https://evil.com/calendar/ical/x",
   "https://calendar.google.com.evil.com/calendar/ical/x",
   "http://calendar.google.com/calendar/ical/x",
   "https://calendar.google.com/calendar/u/0/r",
+  "https://outlook.office365.com.evil.com/owa/calendar/x/calendar.ics",
+  "https://outlook.office365.com/mail/inbox",
+  "http://outlook.live.com/owa/calendar/x/calendar.ics",
   "not a link",
 ])
-  assert.equal(googleIcalUrl(bad), null, bad);
+  assert.equal(icalUrl(bad), null, bad);
+
+// Outlook names its time zones the Windows way and defines them in the file
+{
+  const OUTLOOK = [
+    "BEGIN:VCALENDAR",
+    "X-WR-CALNAME:Calendar",
+    "BEGIN:VTIMEZONE",
+    "TZID:India Standard Time",
+    "BEGIN:STANDARD",
+    "DTSTART:16010101T000000",
+    "TZOFFSETFROM:+0530",
+    "TZOFFSETTO:+0530",
+    "END:STANDARD",
+    "END:VTIMEZONE",
+    "BEGIN:VTIMEZONE",
+    "TZID:Pacific Standard Time",
+    "BEGIN:STANDARD",
+    "DTSTART:16010101T020000",
+    "TZOFFSETFROM:-0700",
+    "TZOFFSETTO:-0800",
+    "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=1SU;BYMONTH=11",
+    "END:STANDARD",
+    "BEGIN:DAYLIGHT",
+    "DTSTART:16010101T020000",
+    "TZOFFSETFROM:-0800",
+    "TZOFFSETTO:-0700",
+    "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=2SU;BYMONTH=3",
+    "END:DAYLIGHT",
+    "END:VTIMEZONE",
+    "BEGIN:VEVENT",
+    "UID:standup",
+    "SUMMARY:Standup",
+    "DTSTART;TZID=India Standard Time:20261020T093000",
+    "DTEND;TZID=India Standard Time:20261020T100000",
+    "RRULE:FREQ=WEEKLY;BYDAY=TU",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:sync",
+    "SUMMARY:Team sync",
+    "DTSTART;TZID=Pacific Standard Time:20261027T090000",
+    "DTEND;TZID=Pacific Standard Time:20261027T100000",
+    "RRULE:FREQ=WEEKLY;COUNT=2",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+  const got = expandEvents(OUTLOOK, Date.UTC(2026, 9, 19), Date.UTC(2026, 10, 5)).events;
+  const at = (title: string) => got.filter((e) => e.title === title).map((e) => e.start);
+  assert.deepEqual(at("Standup"), [
+    "2026-10-20T04:00:00.000Z",
+    "2026-10-27T04:00:00.000Z",
+    "2026-11-03T04:00:00.000Z",
+  ]);
+  // 9am Pacific: daylight time (UTC-7) until the first Sunday of November, then UTC-8
+  assert.deepEqual(at("Team sync"), ["2026-10-27T16:00:00.000Z", "2026-11-03T17:00:00.000Z"]);
+}
 const localIso = (d: number, h: number, m = 0) => new Date(2026, 9, d, h, m).toISOString();
 const sample = [
   {
@@ -826,7 +897,7 @@ assert.equal(
 );
 assert.ok(holidayCalendarUrl("za").includes("en.sa%23holiday"));
 assert.ok(holidayCalendarUrl("pk").includes("en.pk%23holiday"));
-for (const c of HOLIDAY_COUNTRIES) assert.ok(googleIcalUrl(holidayCalendarUrl(c)), c);
+for (const c of HOLIDAY_COUNTRIES) assert.ok(icalUrl(holidayCalendarUrl(c), "google"), c);
 if (Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Kolkata")
   assert.equal(detectCountry(), "in");
 const HOLIDAY_ICS = [
@@ -1147,5 +1218,30 @@ assert.match(
     localStamp("2026-10-24", 21 * 60),
   );
 }
+
+// a photo of due dates: real upcoming days, known kinds, no repeats, sorted
+assert.deepEqual(
+  normalizeDeadlines(
+    {
+      deadlines: [
+        { title: "OS lab report", date: "2026-11-02", time: "11:59 pm", type: "submission" },
+        { title: "DBMS quiz 2", date: "2026-10-28", time: null, type: "Exam" },
+        { title: "dbms quiz 2", date: "2026-10-28", type: "exam" },
+        { title: "Old midterm", date: "2026-09-30", type: "exam" },
+        { title: "Not a day", date: "2026-02-30", type: "exam" },
+        { title: "Club fair", date: "2026-11-05", type: "party" },
+        { title: "", date: "2026-11-06", type: "exam" },
+        "junk",
+      ],
+    },
+    "2026-10-21",
+  ),
+  [
+    { title: "DBMS quiz 2", date: "2026-10-28", time: null, type: "exam" },
+    { title: "OS lab report", date: "2026-11-02", time: "23:59", type: "submission" },
+    { title: "Club fair", date: "2026-11-05", time: null, type: "deadline" },
+  ],
+);
+assert.deepEqual(normalizeDeadlines("nothing", "2026-10-21"), []);
 
 console.log("planner checks passed");

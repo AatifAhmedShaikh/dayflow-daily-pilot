@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import { useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Constants, type Database, type Json } from "@/integrations/supabase/types";
@@ -8,7 +14,7 @@ import { addDays, isoDate, parseISODate, weekStart } from "@/lib/time";
 import { readUi } from "@/lib/modes";
 import { wellnessPrefs } from "@/lib/wellness";
 import type { CalendarEvent } from "@/lib/calendar";
-import { readGoogleCalendar } from "@/lib/calendar.functions";
+import { readCalendar } from "@/lib/calendar.functions";
 import { detectCountry, holidayCalendarUrl, toHolidays } from "@/lib/holidays";
 
 type Tables = Database["public"]["Tables"];
@@ -92,23 +98,25 @@ export function useUpdateProfile() {
   });
 }
 
+const prefsQuery = {
+  queryKey: ["prefs"],
+  queryFn: async (): Promise<Prefs> => {
+    const uid = await currentUserId();
+    const res = await supabase
+      .from("user_preferences")
+      .select("*")
+      .eq("user_id", uid)
+      .maybeSingle();
+    if (res.error) throw new Error(res.error.message);
+    if (res.data) return res.data;
+    return unwrap(
+      await supabase.from("user_preferences").insert({ user_id: uid }).select().single(),
+    );
+  },
+};
+
 export function usePrefs() {
-  return useQuery({
-    queryKey: ["prefs"],
-    queryFn: async () => {
-      const uid = await currentUserId();
-      const res = await supabase
-        .from("user_preferences")
-        .select("*")
-        .eq("user_id", uid)
-        .maybeSingle();
-      if (res.error) throw new Error(res.error.message);
-      if (res.data) return res.data;
-      return unwrap(
-        await supabase.from("user_preferences").insert({ user_id: uid }).select().single(),
-      );
-    },
-  });
+  return useQuery(prefsQuery);
 }
 
 export function useUpdatePrefs() {
@@ -835,30 +843,48 @@ export function useUi() {
   return { ...prefs, ui: readUi(prefs.data?.ui_preferences) };
 }
 
-/** Merges a patch into one of the JSON settings, applied straight away so changes feel instant. */
+/**
+ * Merges a patch into one of the JSON settings, applied straight away so changes feel
+ * instant. Pass a function to build the patch from the latest values. A change made
+ * before your settings have loaded waits for them, so it never saves over them with
+ * defaults.
+ */
 function useMergePrefs<T extends object>(
   column: "ui_preferences" | "wellness_preferences",
   read: (raw: Json | undefined) => T,
 ) {
   const qc = useQueryClient();
   const update = useUpdatePrefs();
+  const apply = (patch: Partial<T> | ((current: T) => Partial<T>)) => {
+    // a refetch still in flight would bring back the old values and undo this change
+    void qc.cancelQueries({ queryKey: ["prefs"] });
+    const previous = qc.getQueryData<Prefs>(["prefs"]);
+    if (!previous) return;
+    const current = read(previous[column]);
+    const merged = {
+      ...current,
+      ...(typeof patch === "function" ? patch(current) : patch),
+    } as unknown as Json;
+    qc.setQueryData<Prefs>(["prefs"], { ...previous, [column]: merged });
+    update.mutate(
+      { [column]: merged },
+      {
+        onError: (e) => {
+          qc.setQueryData(["prefs"], previous);
+          toast.error(e.message);
+        },
+      },
+    );
+  };
   return {
     ...update,
-    save: (patch: Partial<T>) => {
-      // a refetch still in flight would bring back the old values and undo this change
-      void qc.cancelQueries({ queryKey: ["prefs"] });
-      const previous = qc.getQueryData<Prefs>(["prefs"]);
-      const merged = { ...read(previous?.[column]), ...patch } as unknown as Json;
-      if (previous) qc.setQueryData<Prefs>(["prefs"], { ...previous, [column]: merged });
-      update.mutate(
-        { [column]: merged },
-        {
-          onError: (e) => {
-            if (previous) qc.setQueryData(["prefs"], previous);
-            toast.error(e.message);
-          },
-        },
-      );
+    save: (patch: Partial<T> | ((current: T) => Partial<T>)) => {
+      if (qc.getQueryData(["prefs"])) apply(patch);
+      else
+        void qc.ensureQueryData(prefsQuery).then(
+          () => apply(patch),
+          (e: Error) => toast.error(e.message),
+        );
     },
   };
 }
@@ -1042,17 +1068,33 @@ export function useCourseMutations() {
 /* ---------------- the person's own Google Calendar ---------------- */
 
 /** Their Google Calendar events between two dates, when they've connected it and switched it on. */
+/** Events from the Google and Outlook calendars this person connected, side by side. */
 export function useCalendarEvents(from: string, to: string) {
   const { ui } = useUi();
-  const url = ui.calendar?.enabled ? ui.calendar.url : null;
-  const query = useQuery({
-    queryKey: ["calendar", url, from, to],
-    enabled: !!url,
-    staleTime: 10 * 60_000,
-    retry: 1,
-    queryFn: () => readGoogleCalendar({ data: { url: url!, from, to } }),
+  const urls = [ui.calendar, ui.outlook].flatMap((c) => (c?.enabled ? [c.url] : []));
+  const merged = useQueries({
+    queries: urls.map((url) => ({
+      queryKey: ["calendar", url, from, to],
+      staleTime: 10 * 60_000,
+      retry: 1,
+      queryFn: () => readCalendar({ data: { url, from, to } }),
+    })),
+    combine: mergeCalendars,
   });
-  return { ...query, on: !!url, events: query.data?.events ?? NO_EVENTS };
+  return { on: urls.length > 0, ...merged };
+}
+
+function mergeCalendars(results: UseQueryResult<{ events: CalendarEvent[] }>[]) {
+  return {
+    events:
+      results.length < 2
+        ? (results[0]?.data?.events ?? NO_EVENTS)
+        : results
+            .flatMap((r) => r.data?.events ?? [])
+            .sort((a, b) => a.start.localeCompare(b.start)),
+    isLoading: results.some((r) => r.isLoading),
+    error: results.find((r) => r.error)?.error ?? null,
+  };
 }
 const NO_EVENTS: CalendarEvent[] = [];
 
@@ -1068,7 +1110,7 @@ export function useHolidays(from: string, to: string) {
     enabled: !!url,
     staleTime: 12 * 3600_000,
     retry: 1,
-    queryFn: () => readGoogleCalendar({ data: { url: url!, from, to } }),
+    queryFn: () => readCalendar({ data: { url: url!, from, to } }),
   });
   const holidays = useMemo(
     () => toHolidays(query.data?.events ?? [], festivals),

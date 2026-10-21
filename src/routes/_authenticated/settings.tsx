@@ -26,7 +26,7 @@ import {
   useUpdateUi,
   useUpdateWellness,
 } from "@/lib/api";
-import { MODES, THEMES, type ThemeName, type UiPrefs } from "@/lib/modes";
+import { MODES, THEMES, type ConnectedCalendar, type ThemeName, type UiPrefs } from "@/lib/modes";
 import { ManageCategories } from "@/components/dayflow/Categories";
 import {
   enableNotifications,
@@ -39,9 +39,9 @@ import {
 } from "@/lib/notify";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserId } from "@/lib/api";
-import { googleIcalUrl } from "@/lib/calendar";
+import { icalUrl, type CalendarProvider } from "@/lib/calendar";
 import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
-import { readGoogleCalendar } from "@/lib/calendar.functions";
+import { readCalendar } from "@/lib/calendar.functions";
 import { callName } from "@/lib/personal";
 import { addDays, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
@@ -207,6 +207,19 @@ function SettingsPage() {
     toast.success("Timetable updated.");
   }
 
+  // until your settings arrive, the controls would show (and save) defaults
+  if (!prefs.data)
+    return (
+      <AppShell>
+        <PageHeader eyebrow="Your setup" title="Settings" />
+        <p className="mt-6 text-[14px] text-inksoft">
+          {prefs.error
+            ? `Couldn't load your settings: ${prefs.error.message}`
+            : "Loading your settings…"}
+        </p>
+      </AppShell>
+    );
+
   return (
     <AppShell>
       <div className="space-y-9">
@@ -310,7 +323,8 @@ function SettingsPage() {
           </DFButton>
         </section>
 
-        <GoogleCalendarSettings />
+        <CalendarSettings provider="google" />
+        <CalendarSettings provider="outlook" />
 
         <HolidaySettings />
 
@@ -960,27 +974,91 @@ function ResetAccount() {
   );
 }
 
-/** Each person connects their own Google Calendar with its private iCal address. */
-function GoogleCalendarSettings() {
+const CALENDARS = {
+  google: {
+    name: "Google Calendar",
+    key: "calendar",
+    placeholder: "https://calendar.google.com/calendar/ical/...",
+    field: "Secret address in iCal format",
+    bad: "Paste the secret address in iCal format. It starts with https://calendar.google.com/calendar/ical/",
+    steps: (
+      <>
+        <li>
+          Open{" "}
+          <a
+            href="https://calendar.google.com/calendar/r/settings"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            Google Calendar settings
+          </a>{" "}
+          on a computer.
+        </li>
+        <li>Under "Settings for my calendars", pick your calendar.</li>
+        <li>In "Integrate calendar", copy the "Secret address in iCal format".</li>
+      </>
+    ),
+  },
+  outlook: {
+    name: "Outlook Calendar",
+    key: "outlook",
+    placeholder: "https://outlook.office365.com/owa/calendar/.../calendar.ics",
+    field: "Outlook ICS link",
+    bad: "Paste the ICS link Outlook gives you when you publish a calendar. It starts with https://outlook.",
+    steps: (
+      <>
+        <li>
+          Open Outlook on a computer:{" "}
+          <a
+            href="https://outlook.office.com/calendar/options/calendar/SharedCalendars"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            work or school
+          </a>{" "}
+          or{" "}
+          <a
+            href="https://outlook.live.com/calendar/0/options/calendar/SharedCalendars"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            personal
+          </a>
+          .
+        </li>
+        <li>
+          Under "Publish a calendar", pick your calendar and "Can view all details", then Publish.
+        </li>
+        <li>Copy the ICS link.</li>
+      </>
+    ),
+  },
+} as const;
+
+/** Each person connects their own Google or Outlook calendar with its private iCal address. */
+function CalendarSettings({ provider }: { provider: CalendarProvider }) {
   const { ui } = useUi();
   const update = useUpdateUi();
   const [link, setLink] = useState("");
   const [checking, setChecking] = useState(false);
-  const cal = ui.calendar;
+  const meta = CALENDARS[provider];
+  const cal = ui[meta.key];
+  const save = (value: ConnectedCalendar | null) => update.save({ [meta.key]: value });
 
   async function connect() {
-    const url = googleIcalUrl(link);
+    const url = icalUrl(link, provider);
     if (!url) {
-      toast.error(
-        "Paste the secret address in iCal format. It starts with https://calendar.google.com/calendar/ical/",
-      );
+      toast.error(meta.bad);
       return;
     }
     setChecking(true);
     try {
       const today = isoDate();
-      const res = await readGoogleCalendar({ data: { url, from: today, to: addDays(today, 14) } });
-      update.save({ calendar: { url, name: res.name, enabled: true } });
+      const res = await readCalendar({ data: { url, from: today, to: addDays(today, 14) } });
+      save({ url, name: res.name, enabled: true });
       setLink("");
       const n = res.events.length;
       toast.success(
@@ -995,7 +1073,7 @@ function GoogleCalendarSettings() {
 
   return (
     <section className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[18px] font-extrabold">Google Calendar</h2>
+      <h2 className="text-[18px] font-extrabold">{meta.name}</h2>
       {cal ? (
         <>
           <p className="mt-1 text-[14px] text-inksoft">
@@ -1006,18 +1084,18 @@ function GoogleCalendarSettings() {
             <input
               type="checkbox"
               checked={cal.enabled}
-              onChange={(e) => update.save({ calendar: { ...cal, enabled: e.target.checked } })}
+              onChange={(e) => save({ ...cal, enabled: e.target.checked })}
               className="h-4 w-4 accent-[var(--olive)]"
             />
-            Include my Google Calendar in DayFlow
+            Include my {meta.name} in DayFlow
           </label>
           <DFButton
             size="sm"
             variant="danger"
             className="mt-4"
             onClick={() => {
-              update.save({ calendar: null });
-              toast("Google Calendar disconnected.");
+              save(null);
+              toast(`${meta.name} disconnected.`);
             }}
           >
             Disconnect
@@ -1026,32 +1104,17 @@ function GoogleCalendarSettings() {
       ) : (
         <>
           <p className="mt-1 text-[14px] text-inksoft">
-            See your Google Calendar events alongside your plan, and let DayFlow schedule around
-            them. Only you can see them.
+            See your {meta.name} events alongside your plan, and let DayFlow schedule around them.
+            Only you can see them.
           </p>
-          <ol className="mt-3 list-decimal space-y-1 pl-5 text-[14px]">
-            <li>
-              Open{" "}
-              <a
-                href="https://calendar.google.com/calendar/r/settings"
-                target="_blank"
-                rel="noreferrer"
-                className="underline"
-              >
-                Google Calendar settings
-              </a>{" "}
-              on a computer.
-            </li>
-            <li>Under "Settings for my calendars", pick your calendar.</li>
-            <li>In "Integrate calendar", copy the "Secret address in iCal format".</li>
-          </ol>
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-[14px]">{meta.steps}</ol>
           <div className="mt-3 flex flex-wrap gap-2">
             <input
               value={link}
               onChange={(e) => setLink(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && connect()}
-              placeholder="https://calendar.google.com/calendar/ical/..."
-              aria-label="Secret address in iCal format"
+              placeholder={meta.placeholder}
+              aria-label={meta.field}
               className={`${input} min-w-[220px] flex-1`}
             />
             <DFButton disabled={!link.trim() || checking} onClick={connect}>
@@ -1060,6 +1123,8 @@ function GoogleCalendarSettings() {
           </div>
           <p className="mt-2 text-[12px] text-inksoft">
             Keep that address private: anyone who has it can see your calendar.
+            {provider === "outlook" &&
+              " Some work and school accounts don't allow publishing; ask your IT team if the option is missing."}
           </p>
         </>
       )}
@@ -1084,8 +1149,15 @@ function HolidaySettings() {
   );
   const festivals = ui.holidays?.festivals ?? true;
   const country = ui.holidays?.country ?? detected ?? "off";
+  // built from the latest saved values, not this screen's last render
   const save = (patch: { country?: string; festivals?: boolean }) =>
-    update.save({ holidays: { country, festivals, ...patch } });
+    update.save((ui) => ({
+      holidays: {
+        country: ui.holidays?.country ?? detected ?? "off",
+        festivals: ui.holidays?.festivals ?? true,
+        ...patch,
+      },
+    }));
 
   return (
     <section className="rounded-2xl border border-line bg-cream p-5">

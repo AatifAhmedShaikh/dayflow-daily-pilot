@@ -37,6 +37,8 @@ export type HeatmapConfig = {
   weeks: number;
 };
 
+export type ConnectedCalendar = { url: string; name: string | null; enabled: boolean };
+
 export type UiPrefs = {
   mode: Mode;
   theme: ThemeName | "auto";
@@ -46,7 +48,8 @@ export type UiPrefs = {
   focusTheme: ThemeName | null;
   heatmaps: HeatmapConfig[];
   /** someone's own Google Calendar, read through its private iCal address */
-  calendar: { url: string; name: string | null; enabled: boolean } | null;
+  calendar: ConnectedCalendar | null;
+  outlook: ConnectedCalendar | null;
   /** whose public holidays and festivals to show; null = detect from the device, "off" = none */
   holidays: { country: string; festivals: boolean } | null;
   alarms: Alarm[];
@@ -67,6 +70,7 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     focusTheme: r.focusTheme ?? null,
     heatmaps: Array.isArray(r.heatmaps) ? r.heatmaps : [],
     calendar: typeof r.calendar?.url === "string" ? r.calendar : null,
+    outlook: typeof r.outlook?.url === "string" ? r.outlook : null,
     intention: typeof r.intention?.text === "string" ? r.intention : null,
     holidays: typeof r.holidays?.country === "string" ? r.holidays : null,
     alarms: readAlarms(r.alarms),
