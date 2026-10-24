@@ -18,6 +18,7 @@ import {
   dailyGreetings,
   guestReminders,
   localStamp,
+  periodReminders,
   planReminders,
   readReminderSettings,
 } from "@/lib/notifications";
@@ -101,6 +102,10 @@ export function useReminders() {
                 alerts: readUi(prefs.data?.ui_preferences).alerts,
               }),
             ),
+            // the year calendar's terms, exams and breaks, a month ahead like the greetings
+            ...(readReminderSettings(prefs.data).deadlines
+              ? periodReminders(readUi(prefs.data?.ui_preferences).year, today, 30)
+              : []),
             // a guest is reminded every fourth day that Settings can keep their progress
             ...(auth.user?.is_anonymous
               ? guestReminders({

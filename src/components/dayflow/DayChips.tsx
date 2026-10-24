@@ -9,13 +9,15 @@ export function DayChips({ holidays, allDay }: { holidays: Holiday[]; allDay: Da
       {holidays.map((h) => (
         <span
           key={h.id}
-          title={h.kind === "public" ? "Public holiday" : "Festival or observance"}
+          title={h.note ?? (h.kind === "public" ? "Public holiday" : "Festival or observance")}
           className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${
             h.kind === "public" ? "bg-amber/30" : "bg-sky/20"
           }`}
         >
           {h.title}
-          {h.kind === "public" && <span className="font-normal"> · holiday</span>}
+          {h.kind === "public" && (
+            <span className="font-normal"> · {h.note ? h.note.toLowerCase() : "holiday"}</span>
+          )}
         </span>
       ))}
       {allDay.map((e) => (

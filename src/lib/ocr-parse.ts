@@ -1,6 +1,7 @@
 import type { BlockType } from "@/lib/api";
 import { Constants } from "@/integrations/supabase/types";
 import { addDays, parseClock, toMinutes } from "@/lib/time";
+import { PERIOD_KINDS, type PeriodKind, type YearPeriod } from "@/lib/year";
 
 export type ParsedBlock = {
   weekday: number;
@@ -12,6 +13,8 @@ export type ParsedBlock = {
 };
 
 export type ParsedTopic = { title: string; hours: number };
+
+export type ParsedPeriod = Pick<YearPeriod, "title" | "start" | "end" | "kind">;
 
 const DEADLINE_KINDS = Constants.public.Enums.deadline_type;
 export type ParsedDeadline = {
@@ -140,4 +143,32 @@ export function normalizeDeadlines(raw: unknown, today: string): ParsedDeadline[
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 60);
+}
+
+/** Cleans a reading of a year calendar: real days, end on or after start, this year and next, no repeats. */
+export function normalizePeriods(raw: unknown, today: string): ParsedPeriod[] {
+  const seen = new Set<string>();
+  const out: ParsedPeriod[] = [];
+  const earliest = addDays(today, -366);
+  const latest = addDays(today, 2 * 366);
+  const day = (v: unknown) => {
+    const d = text(v, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) && addDays(d, 0) === d ? d : null;
+  };
+  for (const item of list(raw, "periods")) {
+    if (!item || typeof item !== "object") continue;
+    const p = item as Record<string, unknown>;
+    const title = text(p["title"] ?? p["name"], 80);
+    const start = day(p["start"] ?? p["date"]);
+    const end = day(p["end"]);
+    if (!title || !start || start > latest) continue;
+    const last = end && end >= start ? end : start;
+    if (last < earliest) continue;
+    const key = `${start}|${title.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const kind = text(p["kind"] ?? p["type"], 10).toLowerCase() as PeriodKind;
+    out.push({ title, start, end: last, kind: PERIOD_KINDS.includes(kind) ? kind : "event" });
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start)).slice(0, 80);
 }

@@ -13,6 +13,8 @@ export type Holiday = {
   date: string;
   end: string;
   kind: "public" | "festival";
+  /** what it is, when it comes from your year calendar rather than a holiday calendar */
+  note?: string;
 };
 
 /** ISO country code → the name Google uses in its holiday calendar address, where it differs. */

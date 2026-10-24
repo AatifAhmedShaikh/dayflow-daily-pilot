@@ -4,13 +4,15 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   normalizeBlocks,
   normalizeDeadlines,
+  normalizePeriods,
   normalizeTopics,
   type ParsedBlock,
   type ParsedDeadline,
+  type ParsedPeriod,
   type ParsedTopic,
 } from "@/lib/ocr-parse";
 
-export type { ParsedBlock, ParsedDeadline, ParsedTopic };
+export type { ParsedBlock, ParsedDeadline, ParsedPeriod, ParsedTopic };
 
 /** What the browser sends after reading a file: page images and/or extracted text. */
 const Document = z
@@ -59,6 +61,22 @@ Return JSON only: {"deadlines":[{"title":"Database Systems final exam","date":"2
 - title: short and specific, with the course or subject if shown (e.g. "DBMS quiz 2", "OS lab report"), under 80 characters.
 - One item per dated thing. Skip weekly class times, holidays and anything without a date. Don't invent dates: leave out anything you can't read.`;
 
+const YEAR = (
+  today: string,
+  who: string,
+) => `You read a whole-year calendar (a college or school academic calendar, a term calendar, an office holiday list) and list every dated period and day on it.
+Return JSON only: {"periods":[{"title":"Term end exams · Term I","start":"2026-11-16","end":"2026-12-03","kind":"exam"}]}
+- start and end: YYYY-MM-DD, end inclusive. A single day has end equal to start. Today is ${today}; when a date has no year, use the year the calendar covers.
+- kind: term (a semester or term, first day to last), exam (tests, exams, re-exams, lab exams, assessment weeks), break (vacations, holidays, closures), event (anything else: orientation, results, fests, office events, the next year starting).
+- A row with a start and an end date is ONE period. A "commencement of term" row with a start and an end is the term itself: name it after the term, e.g. "Odd semester (Term I)".
+- Titles short and specific, under 60 characters, in the calendar's own words. When the same name appears in several terms, add the term, e.g. "Mid term test I · Term II".
+- ${
+  who
+    ? `The calendar may have columns for different programs, years or groups. Use only the dates for: ${who}. Skip rows marked NA or not applicable for them.`
+    : "If the calendar has columns for different programs, years or groups, use the first, most general one and skip rows marked NA."
+}
+- Skip anything without a date. Don't invent dates: leave out anything you can't read.`;
+
 async function read(system: string, intro: string, doc: z.infer<typeof Document>) {
   const { aiJson } = await import("@/lib/ai.server");
   return aiJson(system, [
@@ -94,4 +112,24 @@ export const readDeadlines = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ deadlines: ParsedDeadline[] }> => {
     const raw = await read(DEADLINES(data.today), "List every deadline in this.", data.doc);
     return { deadlines: normalizeDeadlines(raw, data.today) };
+  });
+
+export const readYearCalendar = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z
+      .object({
+        doc: Document,
+        today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        who: z.string().max(120).default(""),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }): Promise<{ periods: ParsedPeriod[] }> => {
+    const raw = await read(
+      YEAR(data.today, data.who.trim()),
+      "List every term, exam, break and event on this calendar.",
+      data.doc,
+    );
+    return { periods: normalizePeriods(raw, data.today) };
   });

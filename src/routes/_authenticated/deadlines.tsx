@@ -12,9 +12,10 @@ import {
   type Deadline,
 } from "@/lib/api";
 import { deadlineUrgency } from "@/lib/academics";
+import { CLASSROOM_CLIENT_ID, loadGoogle, readClassroom } from "@/lib/classroom";
 import { readDocument } from "@/lib/file-reader";
 import { readDeadlines, type ParsedDeadline } from "@/lib/ocr.functions";
-import { Upload } from "lucide-react";
+import { GraduationCap, Upload } from "lucide-react";
 import { daysUntil, fmtTime, isoDate, longDate, parseISODate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/deadlines")({
@@ -322,12 +323,27 @@ function DeadlinesPage() {
 
 type Found = ParsedDeadline & { keep: boolean; dupe: boolean };
 
-/** A photo, screenshot or PDF of due dates becomes deadlines you check before they're added. */
+/** A photo, screenshot or PDF of due dates, or Google Classroom, becomes deadlines you check before they're added. */
 function DeadlineUpload({ existing }: { existing: Deadline[] }) {
   const m = useDeadlineMutations();
   const [reading, setReading] = useState<string | null>(null);
   const [found, setFound] = useState<Found[] | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    // the sign-in pop-up must open straight from the tap, so Google's script loads first
+    if (CLASSROOM_CLIENT_ID) loadGoogle().catch(() => {});
+  }, []);
+
+  function review(list: ParsedDeadline[]) {
+    const onBoard = new Set(existing.map((d) => `${d.date}|${d.title.toLowerCase()}`));
+    setFound(
+      list.map((d) => {
+        const dupe = onBoard.has(`${d.date}|${d.title.toLowerCase()}`);
+        return { ...d, keep: !dupe, dupe };
+      }),
+    );
+  }
 
   async function read(files: File[]) {
     if (!files.length) return;
@@ -341,15 +357,25 @@ function DeadlineUpload({ existing }: { existing: Deadline[] }) {
         toast.error("No upcoming dates were found. Try a sharper photo, or add them above.");
         return;
       }
-      const onBoard = new Set(existing.map((d) => `${d.date}|${d.title.toLowerCase()}`));
-      setFound(
-        res.deadlines.map((d) => {
-          const dupe = onBoard.has(`${d.date}|${d.title.toLowerCase()}`);
-          return { ...d, keep: !dupe, dupe };
-        }),
-      );
+      review(res.deadlines);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Reading that file failed. Try again.");
+    } finally {
+      setReading(null);
+    }
+  }
+
+  async function fromClassroom() {
+    try {
+      setReading("Reading Google Classroom…");
+      const list = await readClassroom(isoDate());
+      if (!list.length) {
+        toast.success("Nothing due in Google Classroom. You're all caught up.");
+        return;
+      }
+      review(list);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Google Classroom didn't answer. Try again.");
     } finally {
       setReading(null);
     }
@@ -386,29 +412,46 @@ function DeadlineUpload({ existing }: { existing: Deadline[] }) {
 
   return (
     <section className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[16px] font-extrabold">Add from a photo or PDF</h2>
+      <h2 className="text-[16px] font-extrabold">Add from a photo, PDF or Google Classroom</h2>
       <p className="mt-1 text-[14px] text-inksoft">
-        Snap an assignment sheet, an exam timetable or your class portal. DayFlow finds the dates,
-        and you check them before they go on the board.
+        Snap an assignment sheet, an exam timetable or your class portal, or bring in what's due in
+        Google Classroom. DayFlow finds the dates, and you check them before they go on the board.
       </p>
       {!found && (
-        <label
-          className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border-2 border-ink px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
-        >
-          <Upload size={16} aria-hidden />
-          {reading ?? "Choose a photo or PDF"}
-          <input
-            type="file"
-            accept="image/*,application/pdf,text/plain,.heic,.heif"
-            multiple
-            className="sr-only"
-            disabled={!!reading}
-            onChange={(e) => {
-              void read([...(e.target.files ?? [])]);
-              e.target.value = "";
-            }}
-          />
-        </label>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <label
+            className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border-2 border-ink px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
+          >
+            <Upload size={16} aria-hidden />
+            {reading ?? "Choose a photo or PDF"}
+            <input
+              type="file"
+              accept="image/*,application/pdf,text/plain,.heic,.heif"
+              multiple
+              className="sr-only"
+              disabled={!!reading}
+              onChange={(e) => {
+                void read([...(e.target.files ?? [])]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={!!reading || !CLASSROOM_CLIENT_ID}
+            onClick={() => void fromClassroom()}
+            className="inline-flex h-10 items-center gap-2 rounded-full border-2 border-ink px-4 text-[14px] font-semibold disabled:opacity-60"
+          >
+            <GraduationCap size={16} aria-hidden />
+            Import from Google Classroom
+          </button>
+        </div>
+      )}
+      {!found && !CLASSROOM_CLIENT_ID && (
+        <p className="mt-2 text-[12px] text-inksoft">
+          Google Classroom import switches on once the app has a Google client ID
+          (VITE_GOOGLE_CLIENT_ID).
+        </p>
       )}
       {found && (
         <>

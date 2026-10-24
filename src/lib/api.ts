@@ -16,6 +16,7 @@ import { wellnessPrefs } from "@/lib/wellness";
 import type { CalendarEvent } from "@/lib/calendar";
 import { readCalendar } from "@/lib/calendar.functions";
 import { detectCountry, holidayCalendarUrl, toHolidays } from "@/lib/holidays";
+import { yearHolidays } from "@/lib/year";
 
 type Tables = Database["public"]["Tables"];
 export type Row<T extends keyof Tables> = Tables[T]["Row"];
@@ -1098,9 +1099,11 @@ function mergeCalendars(results: UseQueryResult<{ events: CalendarEvent[] }>[]) 
 }
 const NO_EVENTS: CalendarEvent[] = [];
 
-/** Public holidays (and festivals, unless switched off) where this person is. */
+/** Public holidays (and festivals, unless switched off) where this person is, plus their year calendar. */
 export function useHolidays(from: string, to: string) {
-  const { ui } = useUi();
+  const { ui, data: prefs } = useUi();
+  // readUi builds a fresh list each render; the saved prefs only change when they're saved
+  const year = useMemo(() => readUi(prefs?.ui_preferences).year, [prefs]);
   const chosen = ui.holidays?.country;
   const country = chosen === "off" ? null : (chosen ?? detectCountry());
   const festivals = ui.holidays?.festivals ?? true;
@@ -1113,8 +1116,11 @@ export function useHolidays(from: string, to: string) {
     queryFn: () => readCalendar({ data: { url: url!, from, to } }),
   });
   const holidays = useMemo(
-    () => toHolidays(query.data?.events ?? [], festivals),
-    [query.data, festivals],
+    () =>
+      [...toHolidays(query.data?.events ?? [], festivals), ...yearHolidays(year, from, to)].sort(
+        (a, b) => a.date.localeCompare(b.date),
+      ),
+    [query.data, festivals, year, from, to],
   );
   return { ...query, country, holidays };
 }
