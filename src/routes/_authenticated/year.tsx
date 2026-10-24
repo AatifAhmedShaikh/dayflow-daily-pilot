@@ -5,7 +5,8 @@ import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
-import { useUi, useUpdateUi } from "@/lib/api";
+import { DEFAULT_WARN } from "@/lib/academics";
+import { useAllDeadlines, useDeadlineMutations, useUi, useUpdateUi } from "@/lib/api";
 import { readDocument } from "@/lib/file-reader";
 import { readYearCalendar, type ParsedPeriod } from "@/lib/ocr.functions";
 import { daysUntil, isoDate, longDate, parseISODate, shortDate } from "@/lib/time";
@@ -300,6 +301,10 @@ function YearUpload({
   const [who, setWho] = useState("");
   const [reading, setReading] = useState<string | null>(null);
   const [found, setFound] = useState<Found[] | null>(null);
+  const [toBoard, setToBoard] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const deadlines = useAllDeadlines();
+  const deadlineM = useDeadlineMutations();
 
   async function read(files: File[]) {
     if (!files.length) return;
@@ -330,6 +335,52 @@ function YearUpload({
   const set = (i: number, patch: Partial<Found>) =>
     setFound((list) => list && list.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   const picked = (found ?? []).filter((f) => f.keep && f.title.trim() && f.start);
+  const today = isoDate();
+  const onBoard = new Set((deadlines.data ?? []).map((d) => `${d.date}|${d.title.toLowerCase()}`));
+  // exams still ahead also go on the Deadlines board, for countdowns and revision planning
+  const exams = picked.filter(
+    (f) =>
+      f.kind === "exam" &&
+      f.start >= today &&
+      !onBoard.has(`${f.start}|${f.title.trim().toLowerCase()}`),
+  );
+
+  async function save() {
+    setSaving(true);
+    onAdd(
+      picked.map((f) => ({
+        title: f.title.trim(),
+        kind: f.kind,
+        start: f.start,
+        end: f.end >= f.start ? f.end : f.start,
+      })),
+    );
+    try {
+      if (toBoard)
+        await Promise.all(
+          exams.map((f) =>
+            deadlineM.create.mutateAsync({
+              title: f.title.trim(),
+              date: f.start,
+              type: "exam",
+              priority: 1,
+              due_time: null,
+              warn_days: DEFAULT_WARN.exam,
+            }),
+          ),
+        );
+      toast.success(
+        `${picked.length} added to your year${toBoard && exams.length ? `, ${exams.length} exam${exams.length === 1 ? "" : "s"} on the Deadlines board` : ""}.`,
+      );
+    } catch (e) {
+      toast.error(
+        `Saved to your year, but the exams didn't reach the Deadlines board: ${e instanceof Error ? e.message : "try adding them there"}.`,
+      );
+    } finally {
+      setSaving(false);
+      setFound(null);
+    }
+  }
 
   return (
     <section className="rounded-2xl border border-line bg-cream p-5">
@@ -424,24 +475,21 @@ function YearUpload({
               </li>
             ))}
           </ul>
+          {exams.length > 0 && (
+            <label className="mt-3 flex items-start gap-2 text-[14px]">
+              <input
+                type="checkbox"
+                checked={toBoard}
+                onChange={(e) => setToBoard(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--olive)]"
+              />
+              Also put {exams.length} upcoming exam{exams.length === 1 ? "" : "s"} on the Deadlines
+              board, with countdowns and revision planning
+            </label>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <DFButton
-              size="sm"
-              disabled={!picked.length}
-              onClick={() => {
-                onAdd(
-                  picked.map((f) => ({
-                    title: f.title.trim(),
-                    kind: f.kind,
-                    start: f.start,
-                    end: f.end >= f.start ? f.end : f.start,
-                  })),
-                );
-                toast.success(`${picked.length} added to your year.`);
-                setFound(null);
-              }}
-            >
-              Add {picked.length} to your year
+            <DFButton size="sm" disabled={!picked.length || saving} onClick={() => void save()}>
+              {saving ? "Adding…" : `Add ${picked.length} to your year`}
             </DFButton>
             <DFButton size="sm" variant="quiet" onClick={() => setFound(null)}>
               Cancel

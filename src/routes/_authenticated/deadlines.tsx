@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -11,7 +11,7 @@ import {
   useDeadlines,
   type Deadline,
 } from "@/lib/api";
-import { deadlineUrgency } from "@/lib/academics";
+import { DEFAULT_WARN, deadlineUrgency } from "@/lib/academics";
 import { CLASSROOM_CLIENT_ID, loadGoogle, readClassroom } from "@/lib/classroom";
 import { readDocument } from "@/lib/file-reader";
 import { readDeadlines, type ParsedDeadline } from "@/lib/ocr.functions";
@@ -37,19 +37,6 @@ export const Route = createFileRoute("/_authenticated/deadlines")({
   }),
   component: DeadlinesPage,
 });
-
-/** How many days ahead each kind usually needs to start worrying. */
-const DEFAULT_WARN: Record<Deadline["type"], number> = {
-  exam: 14,
-  assignment: 5,
-  deadline: 7,
-  event: 2,
-  submission: 7,
-  presentation: 5,
-  interview: 3,
-  bill: 5,
-  milestone: 7,
-};
 
 const input =
   "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
@@ -416,6 +403,13 @@ function DeadlineUpload({ existing }: { existing: Deadline[] }) {
       <p className="mt-1 text-[14px] text-inksoft">
         Snap an assignment sheet, an exam timetable or your class portal, or bring in what's due in
         Google Classroom. DayFlow finds the dates, and you check them before they go on the board.
+      </p>
+      <p className="mt-1 text-[13px] text-inksoft">
+        Got the whole year's academic or office calendar?{" "}
+        <Link to="/year" className="font-semibold underline">
+          Upload it on Year calendar
+        </Link>{" "}
+        to get its terms, breaks and exams in one go.
       </p>
       {!found && (
         <div className="mt-3 flex flex-wrap gap-2">

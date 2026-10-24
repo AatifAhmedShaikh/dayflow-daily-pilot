@@ -104,7 +104,18 @@ export function useReminders() {
             ),
             // the year calendar's terms, exams and breaks, a month ahead like the greetings
             ...(readReminderSettings(prefs.data).deadlines
-              ? periodReminders(readUi(prefs.data?.ui_preferences).year, today, 30)
+              ? periodReminders(
+                  // an exam that's also on the Deadlines board is reminded about from there
+                  readUi(prefs.data?.ui_preferences).year.filter(
+                    (p) =>
+                      !(deadlines.data ?? []).some(
+                        (d) =>
+                          d.date === p.start && d.title.toLowerCase() === p.title.toLowerCase(),
+                      ),
+                  ),
+                  today,
+                  30,
+                )
               : []),
             // a guest is reminded every fourth day that Settings can keep their progress
             ...(auth.user?.is_anonymous
