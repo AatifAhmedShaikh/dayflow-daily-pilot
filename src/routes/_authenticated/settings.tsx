@@ -341,7 +341,7 @@ function SettingsPage() {
               [
                 ["classes", "Before classes and fixed blocks"],
                 ["tasks", "Before things you planned"],
-                ["deadlines", "The evening before and the morning of a deadline"],
+                ["deadlines", "Before deadlines, exams, breaks and terms on your year calendar"],
                 ["focus", "When a focus session or timed task ends"],
               ] as const
             ).map(([key, text]) => (

@@ -154,7 +154,9 @@ export function buildBriefing(a: {
   const holidays = a.holidays ?? [];
   for (const h of holidays.filter((h) => h.date <= a.date && a.date < h.end))
     attention.push(
-      h.kind === "public" ? `Today is ${h.title}, a public holiday.` : `It's ${h.title} today.`,
+      h.kind === "public" && !h.note
+        ? `Today is ${h.title}, a public holiday.`
+        : `It's ${h.title} today.`,
     );
   const nextHoliday = holidays.find(
     (h) => h.kind === "public" && h.date > a.date && daysUntil(h.date, a.date) <= 6,
@@ -162,7 +164,7 @@ export function buildBriefing(a: {
   if (nextHoliday) {
     const away = daysUntil(nextHoliday.date, a.date);
     attention.push(
-      `${nextHoliday.title} is ${away === 1 ? "tomorrow" : `on ${WEEKDAY_FULL[weekdayOf(nextHoliday.date)]}`}, a public holiday.`,
+      `${nextHoliday.title} ${nextHoliday.note ? "starts" : "is"} ${away === 1 ? "tomorrow" : `on ${WEEKDAY_FULL[weekdayOf(nextHoliday.date)]}`}${nextHoliday.note ? "" : ", a public holiday"}.`,
     );
   }
   const holidayLines = attention.length;

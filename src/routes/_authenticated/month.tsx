@@ -405,7 +405,11 @@ function MonthPage() {
                 <li key={h.id} className="py-3">
                   <p className="font-semibold">{h.title}</p>
                   <p className="text-[13px] text-inksoft">
-                    {h.kind === "public" ? "Public holiday" : "Festival or observance"}
+                    {h.note
+                      ? `${h.note} · your year calendar`
+                      : h.kind === "public"
+                        ? "Public holiday"
+                        : "Festival or observance"}
                   </p>
                 </li>
               ))}

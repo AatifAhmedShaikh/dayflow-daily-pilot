@@ -25,6 +25,7 @@ import { Route as AuthenticatedReflectionRouteImport } from './routes/_authentic
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedTodayRouteImport } from './routes/_authenticated/today'
 import { Route as AuthenticatedWeekRouteImport } from './routes/_authenticated/week'
+import { Route as AuthenticatedYearRouteImport } from './routes/_authenticated/year'
 import { Route as ApiPushDispatchRouteImport } from './routes/api/push/dispatch'
 
 const IndexRoute = IndexRouteImport.update({
@@ -106,6 +107,11 @@ const AuthenticatedWeekRoute = AuthenticatedWeekRouteImport.update({
   path: '/week',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedYearRoute = AuthenticatedYearRouteImport.update({
+  id: '/year',
+  path: '/year',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const ApiPushDispatchRoute = ApiPushDispatchRouteImport.update({
   id: '/api/push/dispatch',
   path: '/api/push/dispatch',
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/today': typeof AuthenticatedTodayRoute
   '/week': typeof AuthenticatedWeekRoute
+  '/year': typeof AuthenticatedYearRoute
   '/api/push/dispatch': typeof ApiPushDispatchRoute
 }
 export interface FileRoutesByTo {
@@ -146,6 +153,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/today': typeof AuthenticatedTodayRoute
   '/week': typeof AuthenticatedWeekRoute
+  '/year': typeof AuthenticatedYearRoute
   '/api/push/dispatch': typeof ApiPushDispatchRoute
 }
 export interface FileRoutesById {
@@ -166,6 +174,7 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/today': typeof AuthenticatedTodayRoute
   '/_authenticated/week': typeof AuthenticatedWeekRoute
+  '/_authenticated/year': typeof AuthenticatedYearRoute
   '/api/push/dispatch': typeof ApiPushDispatchRoute
 }
 export interface FileRouteTypes {
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/today'
     | '/week'
+    | '/year'
     | '/api/push/dispatch'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -204,6 +214,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/today'
     | '/week'
+    | '/year'
     | '/api/push/dispatch'
   id:
     | '__root__'
@@ -223,6 +234,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/today'
     | '/_authenticated/week'
+    | '/_authenticated/year'
     | '/api/push/dispatch'
   fileRoutesById: FileRoutesById
 }
@@ -348,6 +360,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWeekRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/year': {
+      id: '/_authenticated/year'
+      path: '/year'
+      fullPath: '/year'
+      preLoaderRoute: typeof AuthenticatedYearRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/api/push/dispatch': {
       id: '/api/push/dispatch'
       path: '/api/push/dispatch'
@@ -371,6 +390,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedTodayRoute: typeof AuthenticatedTodayRoute
   AuthenticatedWeekRoute: typeof AuthenticatedWeekRoute
+  AuthenticatedYearRoute: typeof AuthenticatedYearRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -386,6 +406,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedTodayRoute: AuthenticatedTodayRoute,
   AuthenticatedWeekRoute: AuthenticatedWeekRoute,
+  AuthenticatedYearRoute: AuthenticatedYearRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

@@ -8,9 +8,17 @@ import {
   guestReminders,
   isGuestReminderDay,
   localStamp,
+  periodReminders,
   planReminders,
 } from "@/lib/notifications";
-import { normalizeBlocks, normalizeDeadlines, normalizeTopics } from "@/lib/ocr-parse";
+import {
+  normalizeBlocks,
+  normalizeDeadlines,
+  normalizePeriods,
+  normalizeTopics,
+} from "@/lib/ocr-parse";
+import { readYear, yearHolidays } from "@/lib/year";
+import { courseWorkDeadline } from "@/lib/classroom";
 import { effectiveGoals, stepValue } from "@/lib/planner-rules";
 import { readWellness, stepFor, targetProgress } from "@/lib/wellness";
 import {
@@ -35,7 +43,7 @@ import { buildBriefing } from "@/lib/briefing";
 import { readUi, resolveTheme, shows } from "@/lib/modes";
 import { callName, cheer, countPhrase, daySummary, greetingLine, streakDays } from "@/lib/personal";
 import { b64url, encryptPayload, generateVapidKeys, vapidHeader } from "@/lib/webpush.server";
-import { addDays, parseClock, toMinutes, weekdayOf } from "@/lib/time";
+import { addDays, isoDate, parseClock, toMinutes, weekdayOf } from "@/lib/time";
 import { deadlineUrgency } from "@/lib/academics";
 import { typeLabel } from "@/lib/planner-rules";
 import { nextRing, oneOffDate, readAlarms, repeatLabel, ringTimes, type Alarm } from "@/lib/alarms";
@@ -1243,5 +1251,117 @@ assert.deepEqual(
   ],
 );
 assert.deepEqual(normalizeDeadlines("nothing", "2026-10-21"), []);
+
+// a year calendar: ranges kept whole, single days, bad and far-off rows dropped
+assert.deepEqual(
+  normalizePeriods(
+    {
+      periods: [
+        { title: "Term end exams · Term I", start: "2026-11-16", end: "2026-12-03", kind: "Exam" },
+        { title: "Diwali vacation", start: "2026-11-06", end: "2026-11-12", kind: "break" },
+        { title: "Odd semester (Term I)", start: "2026-07-13", end: "2026-11-05", kind: "term" },
+        { title: "Next year begins", date: "2027-07-12", kind: "party" },
+        { title: "Backwards", start: "2026-12-10", end: "2026-12-01", kind: "exam" },
+        { title: "diwali vacation", start: "2026-11-06", end: "2026-11-12", kind: "break" },
+        { title: "Ancient", start: "2024-01-01", end: "2024-01-05", kind: "term" },
+        { title: "Not a day", start: "2026-02-30", kind: "exam" },
+        { title: "", start: "2026-11-01" },
+      ],
+    },
+    "2026-10-24",
+  ),
+  [
+    { title: "Odd semester (Term I)", start: "2026-07-13", end: "2026-11-05", kind: "term" },
+    { title: "Diwali vacation", start: "2026-11-06", end: "2026-11-12", kind: "break" },
+    { title: "Term end exams · Term I", start: "2026-11-16", end: "2026-12-03", kind: "exam" },
+    { title: "Backwards", start: "2026-12-10", end: "2026-12-10", kind: "exam" },
+    { title: "Next year begins", start: "2027-07-12", end: "2027-07-12", kind: "event" },
+  ],
+);
+const year = readYear([
+  {
+    id: "x",
+    title: "Term end exams",
+    start: "2026-11-16",
+    end: "2026-12-03",
+    kind: "exam",
+    remind: 7,
+  },
+  { id: "t", title: "Odd semester", start: "2026-07-13", end: "2026-11-05", kind: "term" },
+  { id: "b", title: "Diwali vacation", start: "2026-11-06", end: "2026-11-12", kind: "break" },
+  { id: "bad", title: "No start" },
+]);
+assert.deepEqual(
+  year.map((p) => [p.id, p.remind]),
+  [
+    ["t", 3],
+    ["b", 3],
+    ["x", 7],
+  ],
+);
+// a term only marks its last day here; the break shows as a holiday on every day it covers
+assert.deepEqual(
+  yearHolidays(year, "2026-11-01", "2026-11-08").map((h) => [h.title, h.date, h.end, h.kind]),
+  [
+    ["Odd semester ends", "2026-11-05", "2026-11-06", "festival"],
+    ["Diwali vacation", "2026-11-06", "2026-11-13", "public"],
+  ],
+);
+// heads-up a week out, the evening before, the morning of; nothing outside the window
+assert.deepEqual(
+  periodReminders(year, "2026-11-04", 30)
+    .filter((r) => r.title.includes("exams"))
+    .map((r) => [r.title, r.scheduled_for]),
+  [
+    ["Term end exams in 7 days", localStamp("2026-11-09", 9 * 60)],
+    ["Tomorrow: Term end exams", localStamp("2026-11-15", 19 * 60)],
+    ["Term end exams starts today", localStamp("2026-11-16", 9 * 60)],
+  ],
+);
+assert.deepEqual(
+  periodReminders(year, "2026-11-04", 30)
+    .filter((r) => r.title.includes("Diwali"))
+    .map((r) => r.title),
+  ["Tomorrow: Diwali vacation", "Diwali vacation starts today"],
+);
+assert.deepEqual(periodReminders(year, "2026-12-04", 30), []);
+
+// Google Classroom due dates are UTC, with zero hours or minutes left out
+const dueUtc = new Date(Date.UTC(2026, 10, 5, 18, 0));
+assert.deepEqual(
+  courseWorkDeadline(
+    "DBMS",
+    {
+      id: "1",
+      title: "ER diagram",
+      dueDate: { year: 2026, month: 11, day: 5 },
+      dueTime: { hours: 18 },
+    },
+    "2026-10-24",
+  ),
+  {
+    title: "DBMS: ER diagram",
+    date: isoDate(dueUtc),
+    time: `${String(dueUtc.getHours()).padStart(2, "0")}:${String(dueUtc.getMinutes()).padStart(2, "0")}`,
+    type: "assignment",
+  },
+);
+assert.equal(
+  courseWorkDeadline(
+    "OS",
+    { id: "2", title: "Lab 3", dueDate: { year: 2026, month: 11, day: 7 } },
+    "2026-10-24",
+  )?.date,
+  "2026-11-07",
+);
+assert.equal(courseWorkDeadline("OS", { id: "3", title: "No due date" }, "2026-10-24"), null);
+assert.equal(
+  courseWorkDeadline(
+    "OS",
+    { id: "4", dueDate: { year: 2026, month: 9, day: 1 }, dueTime: {} },
+    "2026-10-24",
+  ),
+  null,
+);
 
 console.log("planner checks passed");

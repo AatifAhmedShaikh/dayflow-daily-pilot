@@ -1,7 +1,17 @@
 import type { Block, Deadline, Prefs, Task } from "@/lib/api";
 import { typeLabel } from "@/lib/planner-rules";
 import { countPhrase } from "@/lib/personal";
-import { addDays, daysUntil, fmtTime, fromMinutes, parseISODate, toMinutes } from "@/lib/time";
+import {
+  addDays,
+  daysUntil,
+  fmtTime,
+  fromMinutes,
+  longDate,
+  parseISODate,
+  shortDate,
+  toMinutes,
+} from "@/lib/time";
+import type { YearPeriod } from "@/lib/year";
 
 type ReminderSettings = {
   classes?: boolean;
@@ -197,6 +207,40 @@ export function dailyGreetings(args: {
       scheduled_for: localStamp(args.date, windDown),
     },
   ];
+}
+
+/**
+ * Year-calendar periods starting in the next `days` days: a heads-up `remind` days
+ * ahead, then the evening before and the morning they start.
+ */
+export function periodReminders(
+  periods: YearPeriod[],
+  from: string,
+  days: number,
+): PlannedReminder[] {
+  const until = addDays(from, days);
+  return periods.flatMap((p) => {
+    const span =
+      p.end > p.start ? `${shortDate(p.start)} to ${shortDate(p.end)}` : longDate(p.start);
+    return [
+      ...(p.remind > 1
+        ? [{ date: addDays(p.start, -p.remind), at: 9, title: `${p.title} in ${p.remind} days` }]
+        : []),
+      { date: addDays(p.start, -1), at: 19, title: `Tomorrow: ${p.title}` },
+      {
+        date: p.start,
+        at: 9,
+        title: p.end > p.start ? `${p.title} starts today` : `Today: ${p.title}`,
+      },
+    ]
+      .filter((r) => r.date >= from && r.date < until)
+      .map((r) => ({
+        type: "calendar",
+        title: r.title,
+        message: span,
+        scheduled_for: localStamp(r.date, r.at * 60),
+      }));
+  });
 }
 
 /** Guests hear about saving their progress every fourth day after they start. */

@@ -1,6 +1,7 @@
 import type { Json } from "@/integrations/supabase/types";
 import { readAlarms, type Alarm } from "@/lib/alarms";
 import type { HeatmapActivity } from "@/lib/analytics";
+import { readYear, type YearPeriod } from "@/lib/year";
 
 export type Mode = "general" | "study" | "builder" | "training" | "planning";
 export type ThemeName = "light" | "calm" | "dark" | "contrast";
@@ -53,6 +54,8 @@ export type UiPrefs = {
   /** whose public holidays and festivals to show; null = detect from the device, "off" = none */
   holidays: { country: string; festivals: boolean } | null;
   alarms: Alarm[];
+  /** the academic or office calendar for the year: terms, exams, breaks, events */
+  year: YearPeriod[];
   /** events to be notified about the moment they start (see alertKey) */
   alerts: string[];
   /** a line they set for the day, shown under the greeting */
@@ -74,6 +77,7 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     intention: typeof r.intention?.text === "string" ? r.intention : null,
     holidays: typeof r.holidays?.country === "string" ? r.holidays : null,
     alarms: readAlarms(r.alarms),
+    year: readYear(r.year),
     alerts: Array.isArray(r.alerts) ? r.alerts.filter((k) => typeof k === "string") : [],
   };
 }
