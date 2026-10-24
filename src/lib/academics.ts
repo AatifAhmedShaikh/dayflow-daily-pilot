@@ -48,6 +48,19 @@ export function neededOnRemaining(items: Assessment[], targetPct: number): numbe
   return round1(((targetPct - s.final) * totalWeight) / s.remainingWeight);
 }
 
+/** How many days ahead each kind usually needs to start worrying. */
+export const DEFAULT_WARN: Record<Deadline["type"], number> = {
+  exam: 14,
+  assignment: 5,
+  deadline: 7,
+  event: 2,
+  submission: 7,
+  presentation: 5,
+  interview: 3,
+  bill: 5,
+  milestone: 7,
+};
+
 /** Red when it's close (two days, or the last third of its warning window), amber inside the window. */
 export function deadlineUrgency(daysAway: number, warnDays: number): "urgent" | "soon" | "later" {
   if (daysAway <= Math.max(2, warnDays / 3)) return "urgent";
