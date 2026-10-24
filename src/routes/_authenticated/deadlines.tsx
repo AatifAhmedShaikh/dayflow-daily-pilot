@@ -180,7 +180,8 @@ function DeadlinesPage() {
           </form>
         </section>
 
-        <DeadlineUpload existing={deadlines.data ?? []} />
+        <DeadlineUpload existing={deadlines.data ?? []} source="any" />
+        <DeadlineUpload existing={deadlines.data ?? []} source="classroom" />
 
         {kinds.length > 1 && (
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Show">
@@ -323,7 +324,14 @@ function DeadlinesPage() {
 type Found = ParsedDeadline & { keep: boolean; dupe: boolean };
 
 /** A photo, screenshot or PDF of due dates becomes deadlines you check before they're added. */
-function DeadlineUpload({ existing }: { existing: Deadline[] }) {
+function DeadlineUpload({
+  existing,
+  source,
+}: {
+  existing: Deadline[];
+  source: "any" | "classroom";
+}) {
+  const classroom = source === "classroom";
   const m = useDeadlineMutations();
   const [reading, setReading] = useState<string | null>(null);
   const [found, setFound] = useState<Found[] | null>(null);
@@ -336,9 +344,13 @@ function DeadlineUpload({ existing }: { existing: Deadline[] }) {
       const doc = await readDocument(files, "syllabus");
       setReading("Finding the dates…");
       const today = isoDate();
-      const res = await readDeadlines({ data: { doc, today } });
+      const res = await readDeadlines({ data: { doc, today, source } });
       if (!res.deadlines.length) {
-        toast.error("No upcoming dates were found. Try a sharper photo, or add them above.");
+        toast.error(
+          classroom
+            ? "No assignments with due dates were found. Screenshot the To-do page with the due dates showing."
+            : "No upcoming dates were found. Try a sharper photo, or add them above.",
+        );
         return;
       }
       const onBoard = new Set(existing.map((d) => `${d.date}|${d.title.toLowerCase()}`));
@@ -385,18 +397,47 @@ function DeadlineUpload({ existing }: { existing: Deadline[] }) {
   const count = (found ?? []).filter((f) => f.keep).length;
 
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[16px] font-extrabold">Add from a photo or PDF</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
-        Snap an assignment sheet, an exam timetable or your class portal. DayFlow finds the dates,
-        and you check them before they go on the board.
-      </p>
+    <section
+      id={classroom ? "classroom" : undefined}
+      className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5"
+    >
+      <h2 className="text-[16px] font-extrabold">
+        {classroom ? "Add from Google Classroom" : "Add from a photo or PDF"}
+      </h2>
+      {classroom ? (
+        <>
+          <p className="mt-1 text-[14px] text-inksoft">
+            Turn your Classroom to-do list into deadlines with reminders.
+          </p>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-[14px]">
+            <li>
+              Open{" "}
+              <a
+                href="https://classroom.google.com"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                Classroom
+              </a>{" "}
+              and go to To-do (or a class's Classwork).
+            </li>
+            <li>Take a screenshot with the due dates showing, and scroll for more.</li>
+            <li>Choose the screenshots here. You can pick several at once.</li>
+          </ol>
+        </>
+      ) : (
+        <p className="mt-1 text-[14px] text-inksoft">
+          Snap an assignment sheet, an exam timetable or your class portal. DayFlow finds the dates,
+          and you check them before they go on the board.
+        </p>
+      )}
       {!found && (
         <label
           className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border-2 border-ink px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
         >
           <Upload size={16} aria-hidden />
-          {reading ?? "Choose a photo or PDF"}
+          {reading ?? (classroom ? "Choose Classroom screenshots" : "Choose a photo or PDF")}
           <input
             type="file"
             accept="image/*,application/pdf,text/plain,.heic,.heif"

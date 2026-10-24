@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -325,6 +325,7 @@ function SettingsPage() {
 
         <CalendarSettings provider="google" />
         <CalendarSettings provider="outlook" />
+        <ClassroomSettings />
 
         <HolidaySettings />
 
@@ -1128,6 +1129,26 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
           </p>
         </>
       )}
+    </section>
+  );
+}
+
+/** Classroom assignments come in from a screenshot, so this just points to where that happens. */
+function ClassroomSettings() {
+  return (
+    <section className="rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[18px] font-extrabold">Google Classroom</h2>
+      <p className="mt-1 text-[14px] text-inksoft">
+        Screenshot your Classroom to-do list and DayFlow turns the assignments into deadlines, with
+        reminders the evening before and the morning they're due.
+      </p>
+      <Link
+        to="/deadlines"
+        hash="classroom"
+        className="mt-3 inline-flex h-9 items-center rounded-full border-2 border-ink px-4 text-[14px] font-semibold"
+      >
+        Add from Classroom
+      </Link>
     </section>
   );
 }

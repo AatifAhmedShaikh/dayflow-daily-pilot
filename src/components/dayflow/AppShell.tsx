@@ -4,6 +4,7 @@ import { QuickAddButton } from "./TaskDialog";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   AlarmClock,
+  CalendarCheck,
   CalendarClock,
   CalendarDays,
   CalendarRange,
@@ -34,6 +35,7 @@ const NAV = [
   { to: "/month", label: "Month & exams", short: "Month", icon: CalendarDays },
   { to: "/focus", label: "Focus & alarms", short: "Clock", icon: AlarmClock },
   { to: "/deadlines", label: "Deadlines", short: "Deadlines", icon: Hourglass },
+  { to: "/year", label: "Year calendar", short: "Year", icon: CalendarCheck },
   { to: "/checklists", label: "Checklists", short: "Checklists", icon: ListChecks },
   { to: "/academics", label: "Academics", short: "Academics", icon: GraduationCap },
   { to: "/insights", label: "Insights", short: "Insights", icon: ChartColumn },

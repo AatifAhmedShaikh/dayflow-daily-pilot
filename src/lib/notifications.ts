@@ -1,7 +1,17 @@
 import type { Block, Deadline, Prefs, Task } from "@/lib/api";
 import { typeLabel } from "@/lib/planner-rules";
 import { countPhrase } from "@/lib/personal";
-import { addDays, daysUntil, fmtTime, fromMinutes, parseISODate, toMinutes } from "@/lib/time";
+import {
+  addDays,
+  daysUntil,
+  fmtTime,
+  fromMinutes,
+  longDate,
+  parseISODate,
+  shortDate,
+  toMinutes,
+} from "@/lib/time";
+import type { YearCalendar } from "@/lib/year-calendar";
 
 type ReminderSettings = {
   classes?: boolean;
@@ -223,4 +233,44 @@ export function guestReminders(args: {
         "You're using DayFlow as a guest. Add your email in Settings to save everything to an account.",
       scheduled_for: localStamp(date, at),
     }));
+}
+
+/**
+ * Reminders for the dates in uploaded office and academic calendars: the evening before
+ * each one, and a week ahead for exams and deadlines. Quiet hours are respected.
+ */
+export function yearReminders(args: {
+  calendars: YearCalendar[];
+  from: string;
+  days: number;
+  prefs?: Prefs | null;
+}): PlannedReminder[] {
+  const last = addDays(args.from, args.days);
+  const out: PlannedReminder[] = [];
+  const add = (date: string, minute: number, title: string, message: string) => {
+    if (date < args.from || date > last || inQuietHours(minute, args.prefs)) return;
+    out.push({ type: "calendar", title, message, scheduled_for: localStamp(date, minute) });
+  };
+  for (const c of args.calendars) {
+    if (!c.remind) continue;
+    for (const i of c.items) {
+      const single = i.start === i.end;
+      add(
+        addDays(i.start, -1),
+        19 * 60,
+        `Tomorrow: ${i.title}`,
+        single
+          ? `${i.title} is tomorrow.`
+          : `${i.title} starts tomorrow and runs to ${shortDate(i.end)}.`,
+      );
+      if (i.kind === "exam" || i.kind === "deadline")
+        add(
+          addDays(i.start, -7),
+          9 * 60,
+          `In a week: ${i.title}`,
+          `${i.title} is on ${longDate(i.start)}. A good day to plan for it.`,
+        );
+    }
+  }
+  return out.sort((a, b) => a.scheduled_for.localeCompare(b.scheduled_for));
 }

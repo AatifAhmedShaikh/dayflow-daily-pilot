@@ -20,6 +20,7 @@ import {
   localStamp,
   planReminders,
   readReminderSettings,
+  yearReminders,
 } from "@/lib/notifications";
 import { notificationPermission, notify, subscribePush } from "@/lib/notify";
 import { callName } from "@/lib/personal";
@@ -101,6 +102,13 @@ export function useReminders() {
                 alerts: readUi(prefs.data?.ui_preferences).alerts,
               }),
             ),
+            // the dates in uploaded office and academic calendars
+            ...yearReminders({
+              calendars: readUi(prefs.data?.ui_preferences).yearCalendars,
+              from: today,
+              days: 30,
+              prefs: prefs.data,
+            }),
             // a guest is reminded every fourth day that Settings can keep their progress
             ...(auth.user?.is_anonymous
               ? guestReminders({
