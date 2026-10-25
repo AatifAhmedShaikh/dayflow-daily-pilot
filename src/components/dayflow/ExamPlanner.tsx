@@ -251,7 +251,7 @@ export function ExamPlanner({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-[16px] font-extrabold">Syllabus</h3>
             <div className="flex flex-wrap gap-2">
-              <label className="inline-flex h-9 cursor-pointer items-center rounded-full border-2 border-ink px-3.5 text-[13px] font-semibold focus-within:ring-2 focus-within:ring-olive">
+              <label className="inline-flex h-9 cursor-pointer items-center rounded-full border border-ink/25 px-3.5 text-[13px] font-semibold focus-within:ring-2 focus-within:ring-olive">
                 <input
                   type="file"
                   accept="application/pdf,.pdf,image/*,.heic,.txt,.md"

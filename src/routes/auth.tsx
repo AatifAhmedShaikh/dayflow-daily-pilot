@@ -186,7 +186,7 @@ function AuthPage() {
       </p>
 
       {unconfirmed && mode === "signin" && (
-        <div role="alert" className="mt-6 rounded-2xl border-2 border-ink bg-amber/15 p-4">
+        <div role="alert" className="mt-6 rounded-2xl border border-amber/50 bg-amber/15 p-4">
           <p className="text-[15px] font-semibold">Confirm your email first</p>
           <p className="mt-1 text-[14px] leading-snug">
             When you signed up we sent a link to {email}. Open it (check spam too), then sign in

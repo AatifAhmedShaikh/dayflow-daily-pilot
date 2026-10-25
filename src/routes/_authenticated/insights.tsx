@@ -143,7 +143,7 @@ function InsightsPage() {
           <p className="text-[14px] text-inksoft">Crunching your history…</p>
         ) : (
           <>
-            <section className="space-y-2 rounded-2xl border-2 border-ink bg-amber/15 p-5">
+            <section className="space-y-2 rounded-2xl border border-amber/50 bg-amber/15 p-5">
               <h2 className="text-[16px] font-extrabold">What to change</h2>
               {advice.length ? (
                 advice.map((a) => (

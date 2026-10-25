@@ -30,7 +30,7 @@ export function GuestNudge() {
   return (
     <section
       aria-label="Keep your progress"
-      className="rounded-2xl border-2 border-ink bg-amber/15 p-4"
+      className="rounded-2xl border border-amber/50 bg-amber/15 p-4"
     >
       <div className="flex items-start gap-3">
         <UserRoundPlus size={20} className="mt-0.5 shrink-0" aria-hidden />

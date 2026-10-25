@@ -214,7 +214,7 @@ function DeadlinesPage() {
               const warnSpan = Math.max(1, d.warn_days) * 86_400_000;
               const fill = Math.min(100, Math.max(4, (1 - ms / warnSpan) * 100));
               return (
-                <li key={d.id} className="rounded-2xl border-2 border-ink bg-cream p-4">
+                <li key={d.id} className="rounded-2xl border border-line shadow-sm bg-cream p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-[16px] font-extrabold">{d.title}</p>
@@ -434,7 +434,7 @@ function DeadlineUpload({
       )}
       {!found && (
         <label
-          className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border-2 border-ink px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
+          className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-ink/25 px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
         >
           <Upload size={16} aria-hidden />
           {reading ?? (classroom ? "Choose Classroom screenshots" : "Choose a photo or PDF")}

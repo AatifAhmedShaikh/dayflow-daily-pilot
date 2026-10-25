@@ -253,7 +253,7 @@ function YearPage() {
         </section>
 
         {soon.length > 0 && (
-          <section className="rounded-2xl border-2 border-ink bg-amber/15 p-5">
+          <section className="rounded-2xl border border-amber/50 bg-amber/15 p-5">
             <h2 className="text-[16px] font-extrabold">Coming up</h2>
             <ul className="mt-1 divide-y divide-line">
               {soon.map(({ item, calendar }) => line({ item, calendar }))}
@@ -420,7 +420,7 @@ function YearUpload({
             Many college calendars have a column for each program or year. Say which is yours.
           </p>
           <label
-            className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border-2 border-ink px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
+            className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-ink/25 px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
           >
             <Upload size={16} aria-hidden />
             {reading ?? "Choose a file"}

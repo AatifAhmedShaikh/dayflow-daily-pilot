@@ -20,7 +20,7 @@ import { addDays, daysUntil, fmtTime, shortDate } from "@/lib/time";
 
 const heading = "text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft";
 const linkClass =
-  "inline-flex h-9 items-center rounded-full border-2 border-ink px-3.5 text-[13px] font-semibold hover:bg-ink/5";
+  "inline-flex h-9 items-center rounded-full border border-ink/25 px-3.5 text-[13px] font-semibold hover:bg-ink/5";
 
 const CHECKLIST_MATCH: Record<Exclude<Mode, "general">, RegExp> = {
   study: /college|class|study|exam|revis|lecture/i,
@@ -48,11 +48,11 @@ export function ModeSwitcher({ compact = false }: { compact?: boolean }) {
         aria-label="Mode"
         value={ui.mode}
         onChange={(e) => update.save({ mode: e.target.value as Mode })}
-        className="h-9 w-full rounded-xl border border-line bg-paper px-2 text-[13px] font-semibold"
+        className="h-9 shrink-0 rounded-full border border-line bg-cream px-3 text-[13px] font-semibold"
       >
         {MODES.map((m) => (
           <option key={m.key} value={m.key}>
-            {m.label} mode
+            {m.label}
           </option>
         ))}
       </select>

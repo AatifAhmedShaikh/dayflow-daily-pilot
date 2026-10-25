@@ -135,7 +135,7 @@ function BalancePage() {
         </div>
 
         {notes.length > 0 && (
-          <section className="space-y-2 rounded-2xl border-2 border-ink bg-amber/15 p-4">
+          <section className="space-y-2 rounded-2xl border border-amber/50 bg-amber/15 p-4">
             {notes.map((n) => (
               <p key={n} className="text-[15px] leading-snug">
                 {n}

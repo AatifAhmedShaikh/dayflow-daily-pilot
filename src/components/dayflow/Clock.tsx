@@ -88,7 +88,7 @@ export function StopwatchPanel() {
 
   return (
     <section className="space-y-6">
-      <div className="rounded-3xl border-2 border-ink bg-cream p-7 text-center">
+      <div className="rounded-3xl border border-line shadow-sm bg-cream p-7 text-center">
         <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-inksoft">
           {running ? "Running" : total ? "Paused" : "Stopwatch"}
         </p>
@@ -200,7 +200,7 @@ function AlarmEditor({
   const [days, setDays] = useState(initial.days);
   return (
     <form
-      className="space-y-4 rounded-2xl border-2 border-ink bg-cream p-5"
+      className="space-y-4 rounded-2xl border border-line shadow-sm bg-cream p-5"
       onSubmit={(e) => {
         e.preventDefault();
         if (time) onSave({ time, label: label.trim(), days });
@@ -317,7 +317,7 @@ export function AlarmsPanel() {
 
   return (
     <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-olive/8 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-olive/30 bg-olive/8 p-5">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">Next alarm</p>
           <p className="mt-1 text-[20px] font-extrabold">
@@ -341,7 +341,7 @@ export function AlarmsPanel() {
       {notificationPermission() !== "granted" && (
         <p className="rounded-xl bg-amber/15 px-4 py-3 text-[14px]">
           Alarms ring with sound while DayFlow is open. To get them when it's closed,{" "}
-          <Link to="/settings" className="font-semibold underline">
+          <Link to="/settings" search={{ tab: "reminders" }} className="font-semibold underline">
             turn on notifications
           </Link>
           .

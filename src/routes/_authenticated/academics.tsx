@@ -346,7 +346,7 @@ function CourseCard({ course }: { course: Course }) {
   };
 
   return (
-    <section className="rounded-2xl border-2 border-ink bg-cream p-5">
+    <section className="rounded-2xl border border-line shadow-sm bg-cream p-5">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-[18px] font-extrabold">{course.name}</h2>
         <button

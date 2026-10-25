@@ -217,7 +217,7 @@ function MonthPage() {
                   onClick={() => setSelected(date)}
                   className={`flex h-[64px] min-w-0 flex-col items-stretch overflow-hidden rounded-lg border p-1 text-left sm:h-[112px] sm:p-1.5 ${
                     isToday
-                      ? "border-2 border-ink bg-olive/8"
+                      ? "border border-olive/30 bg-olive/8"
                       : "border-line bg-cream hover:bg-ink/5"
                   }`}
                 >
@@ -389,7 +389,7 @@ function MonthPage() {
               <Link
                 to="/today"
                 search={{ date: selected }}
-                className="inline-flex h-9 items-center rounded-full border-2 border-ink px-3.5 text-[13px] font-semibold hover:bg-ink/5"
+                className="inline-flex h-9 items-center rounded-full border border-ink/25 px-3.5 text-[13px] font-semibold hover:bg-ink/5"
               >
                 Open day
               </Link>

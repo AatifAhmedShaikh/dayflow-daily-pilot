@@ -38,7 +38,7 @@ export function NotificationNudge({ name }: { name: string }) {
   return (
     <section
       aria-label="Turn on notifications"
-      className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-ink bg-amber/15 p-4"
+      className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber/50 bg-amber/15 p-4"
     >
       <BellRing size={20} className="shrink-0 text-amber" aria-hidden />
       <p className="min-w-0 flex-1 text-[14px] leading-snug">{text}</p>

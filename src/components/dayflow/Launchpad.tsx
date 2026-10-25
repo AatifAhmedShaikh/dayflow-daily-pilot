@@ -12,13 +12,12 @@ const KIND_LABEL = { fixed: "fixed", task: "planned", proposed: "suggested" } as
 const heading = "text-[11px] font-bold uppercase tracking-[0.16em]";
 
 /**
- * The morning briefing. Open by default before noon, and it remembers if you
- * put it away for the day.
+ * The morning briefing. Folded to one line so Today stays calm; it remembers
+ * if you open it for the day.
  */
 export function Launchpad({
   briefing,
   date,
-  now,
   name,
   onStart,
   onToggleDone,
@@ -26,7 +25,6 @@ export function Launchpad({
 }: {
   briefing: Briefing;
   date: string;
-  now: number;
   name: string;
   onStart?: ((t: Task) => void) | undefined;
   onToggleDone: (t: Task) => void;
@@ -38,21 +36,20 @@ export function Launchpad({
   const taskM = useTaskMutations();
 
   useEffect(() => {
-    let hidden = false;
+    let opened = false;
     try {
-      hidden = localStorage.getItem(key) === "hidden";
+      opened = localStorage.getItem(key) === "open";
     } catch {
       /* private mode */
     }
-    setOpen(!hidden && now < 12 * 60);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setOpen(opened);
   }, [key]);
 
   function toggle() {
     setOpen(!open);
     try {
-      if (open) localStorage.setItem(key, "hidden");
-      else localStorage.removeItem(key);
+      if (open) localStorage.removeItem(key);
+      else localStorage.setItem(key, "open");
     } catch {
       /* private mode */
     }
@@ -102,7 +99,10 @@ export function Launchpad({
     .join(" · ");
 
   return (
-    <section aria-label="Morning launchpad" className="rounded-2xl border-2 border-ink bg-cream">
+    <section
+      aria-label="Morning launchpad"
+      className="rounded-2xl border border-line shadow-sm bg-cream"
+    >
       <button
         onClick={toggle}
         aria-expanded={open}
