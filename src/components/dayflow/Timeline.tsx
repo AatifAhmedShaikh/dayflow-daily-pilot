@@ -114,7 +114,7 @@ export function Timeline({
                   </button>
                 </div>
               ) : e.kind === "suggestion" && e.suggestion ? (
-                <div className="min-w-0 flex-1 rounded-2xl border-2 border-ink bg-cream p-4">
+                <div className="min-w-0 flex-1 rounded-2xl border border-amber/60 bg-cream shadow-sm p-4">
                   <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft">
                     Suggestion
                   </p>

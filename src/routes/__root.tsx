@@ -62,7 +62,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
           </button>
           <a
             href="/"
-            className="inline-flex h-11 items-center rounded-full border-2 border-ink px-5 text-[14px] font-bold"
+            className="inline-flex h-11 items-center rounded-full border border-ink/25 px-5 text-[14px] font-bold"
           >
             Today
           </a>

@@ -10,7 +10,7 @@ const buttonStyles = cva(
         solid: "bg-ink text-cream hover:bg-ink/90",
         accent: "bg-amber text-ink hover:brightness-[1.03]",
         olive: "bg-olive text-cream hover:brightness-[1.05]",
-        outline: "border-2 border-ink text-ink hover:bg-ink/5",
+        outline: "border border-ink/25 text-ink hover:border-ink/50 hover:bg-ink/5",
         quiet: "border border-line text-inksoft hover:bg-ink/5",
         ghost: "text-inksoft hover:bg-ink/5",
         danger: "border border-rose text-rose hover:bg-rose/10",

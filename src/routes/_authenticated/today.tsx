@@ -11,7 +11,7 @@ import { ModePanel, ModeSwitcher } from "@/components/dayflow/ModePanel";
 import { MoodCard } from "@/components/dayflow/MoodCard";
 import { NotificationNudge } from "@/components/dayflow/NotificationNudge";
 import { GuestNudge } from "@/components/dayflow/GuestNudge";
-import { PersonalStrip } from "@/components/dayflow/PersonalStrip";
+import { Intention, PersonalStrip } from "@/components/dayflow/PersonalStrip";
 import { DayChips } from "@/components/dayflow/DayChips";
 import { Shutdown, closedKey } from "@/components/dayflow/Shutdown";
 import { useRunningTask, useLiveActions } from "@/lib/live-tasks";
@@ -470,9 +470,16 @@ function TodayPage() {
   const examSessions = (planTasks.data ?? []).filter((t) => exam && t.deadline_id === exam.id);
   const examToday = examSessions.filter((t) => t.date === date && t.status !== "done");
 
+  const wrapUp =
+    isToday &&
+    now !== null &&
+    now >= 18 * 60 &&
+    !closed &&
+    (tasks.data ?? []).some((t) => t.status !== "skipped");
+
   return (
     <AppShell>
-      <div className="space-y-6 sm:space-y-8">
+      <div className="space-y-6">
         <PageHeader
           eyebrow={isToday ? longDate(date) : "Planning ahead"}
           title={isToday ? greetingLine(now ?? 9 * 60, name) : longDate(date)}
@@ -483,355 +490,371 @@ function TodayPage() {
           }
         />
 
-        {isToday && <NotificationNudge name={name} />}
-        {isToday && <GuestNudge />}
-
-        {isToday && now !== null && !recentTasks.isLoading && (
-          <PersonalStrip
-            name={name}
-            date={date}
-            now={now}
-            recent={recentTasks.data ?? []}
-            focus={weekFocus.data ?? []}
-            freeToday={freeGaps(dayBlocks, tasks.data ?? [], wake, sleep, 60, { after: now })}
-            balance={balance}
-            allDay={calendarToday.filter((e) => e.start === null)}
-            holidays={holidaysToday}
-            onProtect={(start, end) =>
-              setDraft({
-                ...emptyDraft(date, fromMinutes(start), fromMinutes(end)),
-                title: "Focus block",
-                category: "study",
-                category_key: "study",
-                priority: 1,
-              })
-            }
-          />
-        )}
-        {!isToday && (
+        <div className="space-y-3">
+          {isToday && <Intention date={date} name={name} />}
           <DayChips
             holidays={holidaysToday}
             allDay={calendarToday.filter((e) => e.start === null)}
           />
-        )}
+        </div>
+
+        {isToday && <NotificationNudge name={name} />}
+        {isToday && <GuestNudge />}
         {calendar.error && (
           <p className="rounded-xl bg-rose/10 px-3 py-2 text-[13px]">
             Couldn't read your calendar: {calendar.error.message}{" "}
-            <Link to="/settings" className="underline">
+            <Link to="/settings" search={{ tab: "calendars" }} className="underline">
               Check the link
             </Link>
           </p>
         )}
 
-        <ModeSwitcher />
-
-        <div className="flex items-center gap-2">
-          <DFButton
-            variant="quiet"
-            size="icon"
-            aria-label="Previous day"
-            onClick={() => setDate(addDays(date, -1))}
-          >
-            <ChevronLeft size={18} aria-hidden />
-          </DFButton>
-          {!isToday && (
-            <DFButton variant="quiet" size="sm" onClick={() => setDate(today)}>
-              Today
-            </DFButton>
-          )}
-          <DFButton
-            variant="quiet"
-            size="icon"
-            aria-label="Next day"
-            onClick={() => setDate(addDays(date, 1))}
-          >
-            <ChevronRight size={18} aria-hidden />
-          </DFButton>
-          {isToday && (
-            <DFButton
-              size="sm"
-              variant={closed ? "ghost" : now !== null && now >= 17 * 60 ? "solid" : "outline"}
-              className="ml-auto"
-              onClick={() => setShutdownOpen(true)}
-            >
-              {closed ? "Day closed ✓" : "Close the day"}
-            </DFButton>
-          )}
-        </div>
-
-        {isToday && now !== null && (!runningTask.data || comingUp.length > 0) && (
-          <section
-            aria-label="Your schedule"
-            className="rounded-2xl border-2 border-ink bg-olive/8 p-5"
-          >
-            {!runningTask.data && (
-              <>
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
-                  Right now
-                </p>
-                <p className="mt-1.5 text-[20px] font-extrabold leading-snug">
-                  {current
-                    ? current.title
-                    : comingUp.length
-                      ? "Free time"
-                      : "The rest of today is yours"}
-                </p>
-                <p className="mt-0.5 text-[14px] text-inksoft tnum">
-                  {current
-                    ? `Until ${fromMinutes(current.end)} · ${fmtDuration(current.end - now)} left`
-                    : next
-                      ? `${fmtDuration(next.start - now)} until ${next.title}`
-                      : "Nothing else is scheduled."}
-                </p>
-              </>
-            )}
-            {comingUp.length > 0 && (
-              <div>
-                <p
-                  className={`text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft ${runningTask.data ? "" : "mt-4"}`}
-                >
-                  Coming up today
-                </p>
-                <ol className="mt-1 divide-y divide-ink/10">
-                  {comingUp.map((e) => (
-                    <li key={e.id} className="flex items-baseline gap-3 py-2">
-                      <span className="w-[46px] shrink-0 text-[14px] font-bold tnum">
-                        {fromMinutes(e.start)}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-                        {e.title}
-                        {e.kind === "fixed" && (
-                          <span className="ml-1.5 text-[12px] font-normal text-inksoft">
-                            {e.block && isCalendarBlock(e.block) ? "Google" : "fixed"}
-                          </span>
-                        )}
-                      </span>
-                      <span className="shrink-0 text-[12px] text-inksoft tnum">
-                        in {fmtDuration(e.start - now)}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-          </section>
-        )}
-
-        {isToday &&
-          now !== null &&
-          now >= 18 * 60 &&
-          !closed &&
-          (tasks.data ?? []).some((t) => t.status !== "skipped") && (
-            <section
-              aria-label="Evening wrap-up"
-              className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-ink bg-sky/10 p-5"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-[17px] font-extrabold">
-                  Ready to wrap up{name ? `, ${name}` : ""}?
-                </span>
-                <span className="block text-[14px] text-inksoft">
-                  {(() => {
-                    const list = (tasks.data ?? []).filter((t) => t.status !== "skipped");
-                    const done = list.filter((t) => t.status === "done").length;
-                    return done === list.length
-                      ? `Everything's done today. Set tomorrow's priorities and switch off.`
-                      : `You finished ${done} of ${list.length} today. Two minutes to close the day and you're free.`;
-                  })()}
-                </span>
-              </span>
-              <DFButton onClick={() => setShutdownOpen(true)}>Close the day</DFButton>
-            </section>
-          )}
-
-        {briefing && !tasks.isLoading && !blocks.isLoading && (
-          <Launchpad
-            briefing={briefing}
-            date={date}
-            now={now ?? 0}
-            name={name}
-            onToggleDone={toggleDone}
-            onPlanMission={planMission}
-            onStart={(t) =>
-              live.mutate(
-                { task: t, action: "start" },
-                {
-                  onSuccess: () => toast.success(`Started ${t.title}.`),
-                  onError: (e) => toast.error(e.message),
-                },
-              )
-            }
-          />
-        )}
-
-        <ModePanel
-          mode={mode}
-          date={date}
-          tasks={tasks.data ?? []}
-          deadlines={deadlines.data ?? []}
-          habits={habits.data ?? []}
-          balance={balance}
-          onToggleDone={toggleDone}
-        />
-
-        <section>
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-              Your day
-            </h2>
-            {date >= today && (
+        <div className="space-y-6 xl:grid xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start xl:gap-8 xl:space-y-0">
+          <div className="min-w-0 space-y-6">
+            <div className="flex items-center gap-2">
               <DFButton
-                size="sm"
                 variant="quiet"
-                disabled={engine.isPending}
-                onClick={() => engine.mutate(true)}
+                size="icon"
+                aria-label="Previous day"
+                onClick={() => setDate(addDays(date, -1))}
               >
-                {engine.isPending ? "Looking at your free time…" : "New suggestions"}
+                <ChevronLeft size={18} aria-hidden />
               </DFButton>
-            )}
-          </div>
-          {engineNote && <p className="mb-2 text-[12px] text-inksoft">{engineNote}</p>}
-          {tasks.isLoading || blocks.isLoading ? (
-            <p className="py-8 text-[14px] text-inksoft">Putting your day together…</p>
-          ) : (
-            <Timeline
-              entries={entries}
-              now={isToday ? now : null}
-              onToggleDone={toggleDone}
-              onEditTask={(t) => setDraft(draftFromTask(t))}
-              onNudgeTask={nudge}
-              onResizeTask={resize}
-              onAccept={accept}
-              onSnooze={snooze}
-              onDismiss={(s) => sugM.setStatus.mutate({ id: s.id, status: "dismissed" })}
-              onRestoreTask={(t) =>
-                taskM.update.mutate(
-                  { id: t.id, status: "planned" },
-                  { onSuccess: () => toast(`${t.title} is back on today.`) },
-                )
-              }
-              onPlanGap={(start, end) =>
-                setDraft(
-                  emptyDraft(date, fromMinutes(start + 10), fromMinutes(Math.min(end, start + 70))),
-                )
-              }
-              onStartTask={
-                isToday
-                  ? (t) =>
-                      live.mutate(
-                        { task: t, action: "start" },
-                        {
-                          onSuccess: () => toast.success(`Started ${t.title}.`),
-                          onError: (e) => toast.error(e.message),
-                        },
-                      )
-                  : undefined
-              }
-            />
-          )}
-        </section>
-
-        {exam && shows(mode, "exam") && (
-          <section className="rounded-2xl border-2 border-ink bg-cream p-5" aria-label="Exam mode">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-rose">Exam mode</p>
-            <p className="mt-1.5 text-[19px] font-extrabold leading-snug">
-              {exam.title}{" "}
-              {(() => {
-                const away = daysUntil(exam.date, date);
-                return away === 0 ? "is today" : away === 1 ? "is tomorrow" : `in ${away} days`;
-              })()}
-            </p>
-            {examSessions.length ? (
-              <>
-                <p className="mt-1 text-[14px] text-inksoft">
-                  {examSessions.filter((t) => t.status === "done").length} of {examSessions.length}{" "}
-                  revision sessions done.
-                </p>
-                {examToday.length > 0 && (
-                  <ul className="mt-2 space-y-0.5 text-[14px] tnum">
-                    {examToday.map((t) => (
-                      <li key={t.id}>
-                        {fmtTime(t.start_time)} · {t.title.replace(`${exam.title} · `, "")}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            ) : (
-              <p className="mt-1 text-[14px] text-inksoft">
-                No revision plan yet. DayFlow can spread it around your timetable.
-              </p>
-            )}
-            <Link
-              to="/month"
-              search={{ plan: exam.id }}
-              className="mt-3 inline-flex h-9 items-center rounded-full border-2 border-ink px-3.5 text-[13px] font-semibold hover:bg-ink/5"
-            >
-              {examSessions.length ? "Adjust the plan" : "Plan revision"}
-            </Link>
-          </section>
-        )}
-
-        <section className="grid gap-4 sm:grid-cols-2">
-          {shows(mode, "mood") && (
-            <MoodCard
-              name={name}
-              date={date}
-              today={(moods.data ?? []).find((m) => m.date === date)}
-              report={mood}
-              onAdd={date >= today ? addMoodAction : null}
-            />
-          )}
-
-          {shows(mode, "log") && (
-            <div className="rounded-2xl border border-line bg-cream p-5">
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-[16px] font-extrabold">Quick log</h2>
-                <Link to="/settings" hash="wellness" className="text-[12px] text-inksoft underline">
-                  Edit targets
-                </Link>
-              </div>
-              <ul className="mt-3 space-y-4">
-                {targets.map((t) => {
-                  const done = targetProgress(t, weekHabits.data ?? [], date, week);
-                  return (
-                    <li key={t.key}>
-                      <Stepper
-                        label={t.key === "sleep" ? "Sleep last night" : t.name}
-                        value={habit(t.key)}
-                        step={t.step}
-                        max={t.max}
-                        unit={t.unit}
-                        onChange={(value) => logHabit.mutate({ date, type: t.key, value })}
-                      />
-                      <div
-                        role="progressbar"
-                        aria-label={`${t.name} target progress`}
-                        aria-valuenow={done}
-                        aria-valuemax={t.target}
-                        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"
-                      >
-                        <div
-                          className="h-full rounded-full bg-olive transition-[width]"
-                          style={{ width: `${Math.min(100, (done / t.target) * 100)}%` }}
-                        />
-                      </div>
-                      <p className="mt-1 text-[12px] text-inksoft tnum">
-                        {done} / {t.target} {t.unit}{" "}
-                        {t.per === "week"
-                          ? "this week"
-                          : t.key === "sleep"
-                            ? "last night"
-                            : "today"}
-                        {done >= t.target && " ✓"}
-                      </p>
-                    </li>
-                  );
-                })}
-              </ul>
+              {!isToday && (
+                <DFButton variant="quiet" size="sm" onClick={() => setDate(today)}>
+                  Today
+                </DFButton>
+              )}
+              <DFButton
+                variant="quiet"
+                size="icon"
+                aria-label="Next day"
+                onClick={() => setDate(addDays(date, 1))}
+              >
+                <ChevronRight size={18} aria-hidden />
+              </DFButton>
+              <span className="ml-auto" />
+              <ModeSwitcher compact />
+              {isToday && !wrapUp && (
+                <DFButton
+                  size="sm"
+                  variant={closed ? "ghost" : "quiet"}
+                  onClick={() => setShutdownOpen(true)}
+                >
+                  {closed ? "Day closed ✓" : "Close the day"}
+                </DFButton>
+              )}
             </div>
-          )}
-        </section>
+
+            {isToday && now !== null && (!runningTask.data || comingUp.length > 0) && (
+              <section
+                aria-label="Your schedule"
+                className="rounded-2xl border border-olive/30 bg-olive/8 p-5"
+              >
+                {!runningTask.data && (
+                  <>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
+                      Right now
+                    </p>
+                    <p className="mt-1.5 text-[20px] font-extrabold leading-snug">
+                      {current
+                        ? current.title
+                        : comingUp.length
+                          ? "Free time"
+                          : "The rest of today is yours"}
+                    </p>
+                    <p className="mt-0.5 text-[14px] text-inksoft tnum">
+                      {current
+                        ? `Until ${fromMinutes(current.end)} · ${fmtDuration(current.end - now)} left`
+                        : next
+                          ? `${fmtDuration(next.start - now)} until ${next.title}`
+                          : "Nothing else is scheduled."}
+                    </p>
+                  </>
+                )}
+                {comingUp.length > 0 && (
+                  <div>
+                    <p
+                      className={`text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft ${runningTask.data ? "" : "mt-4"}`}
+                    >
+                      Coming up today
+                    </p>
+                    <ol className="mt-1 divide-y divide-ink/10">
+                      {comingUp.map((e) => (
+                        <li key={e.id} className="flex items-baseline gap-3 py-2">
+                          <span className="w-[46px] shrink-0 text-[14px] font-bold tnum">
+                            {fromMinutes(e.start)}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+                            {e.title}
+                            {e.kind === "fixed" && (
+                              <span className="ml-1.5 text-[12px] font-normal text-inksoft">
+                                {e.block && isCalendarBlock(e.block) ? "Google" : "fixed"}
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-[12px] text-inksoft tnum">
+                            in {fmtDuration(e.start - now)}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {wrapUp && (
+              <section
+                aria-label="Evening wrap-up"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky/30 bg-sky/10 p-5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[17px] font-extrabold">
+                    Ready to wrap up{name ? `, ${name}` : ""}?
+                  </span>
+                  <span className="block text-[14px] text-inksoft">
+                    {(() => {
+                      const list = (tasks.data ?? []).filter((t) => t.status !== "skipped");
+                      const done = list.filter((t) => t.status === "done").length;
+                      return done === list.length
+                        ? `Everything's done today. Set tomorrow's priorities and switch off.`
+                        : `You finished ${done} of ${list.length} today. Two minutes to close the day and you're free.`;
+                    })()}
+                  </span>
+                </span>
+                <DFButton onClick={() => setShutdownOpen(true)}>Close the day</DFButton>
+              </section>
+            )}
+
+            {briefing && !tasks.isLoading && !blocks.isLoading && (
+              <Launchpad
+                briefing={briefing}
+                date={date}
+                name={name}
+                onToggleDone={toggleDone}
+                onPlanMission={planMission}
+                onStart={(t) =>
+                  live.mutate(
+                    { task: t, action: "start" },
+                    {
+                      onSuccess: () => toast.success(`Started ${t.title}.`),
+                      onError: (e) => toast.error(e.message),
+                    },
+                  )
+                }
+              />
+            )}
+
+            <ModePanel
+              mode={mode}
+              date={date}
+              tasks={tasks.data ?? []}
+              deadlines={deadlines.data ?? []}
+              habits={habits.data ?? []}
+              balance={balance}
+              onToggleDone={toggleDone}
+            />
+
+            <section>
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
+                  Your day
+                </h2>
+                {date >= today && (
+                  <DFButton
+                    size="sm"
+                    variant="quiet"
+                    disabled={engine.isPending}
+                    onClick={() => engine.mutate(true)}
+                  >
+                    {engine.isPending ? "Looking at your free time…" : "New suggestions"}
+                  </DFButton>
+                )}
+              </div>
+              {engineNote && <p className="mb-2 text-[12px] text-inksoft">{engineNote}</p>}
+              {tasks.isLoading || blocks.isLoading ? (
+                <p className="py-8 text-[14px] text-inksoft">Putting your day together…</p>
+              ) : (
+                <Timeline
+                  entries={entries}
+                  now={isToday ? now : null}
+                  onToggleDone={toggleDone}
+                  onEditTask={(t) => setDraft(draftFromTask(t))}
+                  onNudgeTask={nudge}
+                  onResizeTask={resize}
+                  onAccept={accept}
+                  onSnooze={snooze}
+                  onDismiss={(s) => sugM.setStatus.mutate({ id: s.id, status: "dismissed" })}
+                  onRestoreTask={(t) =>
+                    taskM.update.mutate(
+                      { id: t.id, status: "planned" },
+                      { onSuccess: () => toast(`${t.title} is back on today.`) },
+                    )
+                  }
+                  onPlanGap={(start, end) =>
+                    setDraft(
+                      emptyDraft(
+                        date,
+                        fromMinutes(start + 10),
+                        fromMinutes(Math.min(end, start + 70)),
+                      ),
+                    )
+                  }
+                  onStartTask={
+                    isToday
+                      ? (t) =>
+                          live.mutate(
+                            { task: t, action: "start" },
+                            {
+                              onSuccess: () => toast.success(`Started ${t.title}.`),
+                              onError: (e) => toast.error(e.message),
+                            },
+                          )
+                      : undefined
+                  }
+                />
+              )}
+            </section>
+          </div>
+
+          <aside className="min-w-0 space-y-6" aria-label="Check in">
+            {exam && shows(mode, "exam") && (
+              <section
+                className="rounded-2xl border border-line shadow-sm bg-cream p-5"
+                aria-label="Exam mode"
+              >
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-rose">
+                  Exam mode
+                </p>
+                <p className="mt-1.5 text-[19px] font-extrabold leading-snug">
+                  {exam.title}{" "}
+                  {(() => {
+                    const away = daysUntil(exam.date, date);
+                    return away === 0 ? "is today" : away === 1 ? "is tomorrow" : `in ${away} days`;
+                  })()}
+                </p>
+                {examSessions.length ? (
+                  <>
+                    <p className="mt-1 text-[14px] text-inksoft">
+                      {examSessions.filter((t) => t.status === "done").length} of{" "}
+                      {examSessions.length} revision sessions done.
+                    </p>
+                    {examToday.length > 0 && (
+                      <ul className="mt-2 space-y-0.5 text-[14px] tnum">
+                        {examToday.map((t) => (
+                          <li key={t.id}>
+                            {fmtTime(t.start_time)} · {t.title.replace(`${exam.title} · `, "")}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                ) : (
+                  <p className="mt-1 text-[14px] text-inksoft">
+                    No revision plan yet. DayFlow can spread it around your timetable.
+                  </p>
+                )}
+                <Link
+                  to="/month"
+                  search={{ plan: exam.id }}
+                  className="mt-3 inline-flex h-9 items-center rounded-full border border-ink/25 px-3.5 text-[13px] font-semibold hover:bg-ink/5"
+                >
+                  {examSessions.length ? "Adjust the plan" : "Plan revision"}
+                </Link>
+              </section>
+            )}
+
+            {shows(mode, "mood") && (
+              <MoodCard
+                name={name}
+                date={date}
+                today={(moods.data ?? []).find((m) => m.date === date)}
+                report={mood}
+                onAdd={date >= today ? addMoodAction : null}
+              />
+            )}
+
+            {shows(mode, "log") && (
+              <div className="rounded-2xl border border-line bg-cream p-5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-[16px] font-extrabold">Quick log</h2>
+                  <Link
+                    to="/settings"
+                    hash="wellness"
+                    className="text-[12px] text-inksoft underline"
+                  >
+                    Edit targets
+                  </Link>
+                </div>
+                <ul className="mt-3 space-y-4">
+                  {targets.map((t) => {
+                    const done = targetProgress(t, weekHabits.data ?? [], date, week);
+                    return (
+                      <li key={t.key}>
+                        <Stepper
+                          label={t.key === "sleep" ? "Sleep last night" : t.name}
+                          value={habit(t.key)}
+                          step={t.step}
+                          max={t.max}
+                          unit={t.unit}
+                          onChange={(value) => logHabit.mutate({ date, type: t.key, value })}
+                        />
+                        <div
+                          role="progressbar"
+                          aria-label={`${t.name} target progress`}
+                          aria-valuenow={done}
+                          aria-valuemax={t.target}
+                          className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"
+                        >
+                          <div
+                            className="h-full rounded-full bg-olive transition-[width]"
+                            style={{ width: `${Math.min(100, (done / t.target) * 100)}%` }}
+                          />
+                        </div>
+                        <p className="mt-1 text-[12px] text-inksoft tnum">
+                          {done} / {t.target} {t.unit}{" "}
+                          {t.per === "week"
+                            ? "this week"
+                            : t.key === "sleep"
+                              ? "last night"
+                              : "today"}
+                          {done >= t.target && " ✓"}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {isToday && now !== null && !recentTasks.isLoading && (
+              <section>
+                <h2 className="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
+                  At a glance
+                </h2>
+                <PersonalStrip
+                  name={name}
+                  date={date}
+                  now={now}
+                  recent={recentTasks.data ?? []}
+                  focus={weekFocus.data ?? []}
+                  freeToday={freeGaps(dayBlocks, tasks.data ?? [], wake, sleep, 60, { after: now })}
+                  balance={balance}
+                  onProtect={(start, end) =>
+                    setDraft({
+                      ...emptyDraft(date, fromMinutes(start), fromMinutes(end)),
+                      title: "Focus block",
+                      category: "study",
+                      category_key: "study",
+                      priority: 1,
+                    })
+                  }
+                />
+              </section>
+            )}
+          </aside>
+        </div>
       </div>
 
       <Shutdown

@@ -227,7 +227,7 @@ function ConnectPage() {
           <Link
             to={guide.action.to}
             hash={guide.action.hash}
-            className="mt-5 inline-flex h-10 items-center rounded-full border-2 border-ink bg-ink px-5 text-[14px] font-semibold text-cream"
+            className="mt-5 inline-flex h-10 items-center rounded-full border border-ink bg-ink px-5 text-[14px] font-semibold text-cream"
           >
             {connected[service] && guide.action.manage ? guide.action.manage : guide.action.label}
           </Link>

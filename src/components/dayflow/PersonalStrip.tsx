@@ -1,13 +1,10 @@
 import { Flame, Sparkles, Target, Zap } from "lucide-react";
-import { DayChips } from "./DayChips";
 import { useState, type ReactNode } from "react";
 
 import { useUi, useUpdateUi, type FocusSession, type Task } from "@/lib/api";
 import { bestWindow, workRhythm } from "@/lib/analytics";
 import { useCategories } from "@/lib/categories";
 import type { BalanceRow } from "@/lib/balance";
-import type { DayEvent } from "@/lib/calendar";
-import type { Holiday } from "@/lib/holidays";
 import { streakDays } from "@/lib/personal";
 import { addDays, toMinutes } from "@/lib/time";
 import type { Gap } from "@/lib/scheduler";
@@ -35,7 +32,7 @@ function Tile({
   );
 }
 
-/** A few things DayFlow knows about you, at the top of your day. */
+/** A few things DayFlow knows about you: streak, yesterday, best hours and the week. */
 export function PersonalStrip({
   name,
   date,
@@ -44,8 +41,6 @@ export function PersonalStrip({
   focus,
   freeToday,
   balance,
-  allDay,
-  holidays,
   onProtect,
 }: {
   name: string;
@@ -57,9 +52,6 @@ export function PersonalStrip({
   /** free stretches left today */
   freeToday: Gap[];
   balance: BalanceRow[];
-  allDay: DayEvent[];
-  /** today's public holidays and festivals */
-  holidays: Holiday[];
   onProtect: (start: number, end: number) => void;
 }) {
   const streak = streakDays(recent, date);
@@ -76,84 +68,80 @@ export function PersonalStrip({
     balance.find((r) => r.status === "behind") ?? [...balance].sort((a, b) => a.pct - b.pct)[0];
 
   return (
-    <div className="space-y-3">
-      <Intention date={date} name={name} />
-      <DayChips holidays={holidays} allDay={allDay} />
-      <ul
-        className="-mx-5 flex snap-x gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:px-0 lg:grid-cols-4"
-        aria-label="About your days"
-      >
+    <ul
+      className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:px-0"
+      aria-label="About your days"
+    >
+      <Tile
+        icon={<Flame size={18} className={streak ? "text-rose" : "text-inksoft"} aria-hidden />}
+        title={
+          streak >= 2 ? `${streak}-day streak` : streak === 1 ? "Streak started" : "No streak yet"
+        }
+        note={
+          streak >= 2
+            ? "Something finished every day. Keep it going."
+            : streak === 1
+              ? "Finish something tomorrow to make it two."
+              : "Finish one thing today to start one."
+        }
+      />
+      {yesterday.length > 0 ? (
         <Tile
-          icon={<Flame size={18} className={streak ? "text-rose" : "text-inksoft"} aria-hidden />}
-          title={
-            streak >= 2 ? `${streak}-day streak` : streak === 1 ? "Streak started" : "No streak yet"
-          }
+          icon={<Sparkles size={18} className="text-amber" aria-hidden />}
+          title={`${yesterdayDone} of ${yesterday.length} done yesterday`}
           note={
-            streak >= 2
-              ? "Something finished every day. Keep it going."
-              : streak === 1
-                ? "Finish something tomorrow to make it two."
-                : "Finish one thing today to start one."
+            yesterdayDone === yesterday.length
+              ? `A clean sweep${name ? `, ${name}` : ""}.`
+              : yesterdayDone
+                ? "Progress is progress."
+                : "A fresh start today."
           }
         />
-        {yesterday.length > 0 ? (
-          <Tile
-            icon={<Sparkles size={18} className="text-amber" aria-hidden />}
-            title={`${yesterdayDone} of ${yesterday.length} done yesterday`}
-            note={
-              yesterdayDone === yesterday.length
-                ? `A clean sweep${name ? `, ${name}` : ""}.`
-                : yesterdayDone
-                  ? "Progress is progress."
-                  : "A fresh start today."
-            }
-          />
-        ) : (
-          <Tile
-            icon={<Sparkles size={18} className="text-amber" aria-hidden />}
-            title="A fresh page"
-            note="Nothing was planned yesterday."
-          />
-        )}
+      ) : (
         <Tile
-          icon={<Zap size={18} className="text-olive" aria-hidden />}
-          title={best ? `Best focus ${best.start}-${best.end}` : "Learning your rhythm"}
-          note={
-            best
-              ? bestFree
-                ? "It's free today."
-                : bestStart + 120 <= now
-                  ? "That window has passed for today."
-                  : "It's booked today."
-              : "Finish a few timed tasks and DayFlow will spot your best hours."
-          }
-          action={
-            bestFree && (
-              <button
-                onClick={() => onProtect(bestStart, bestStart + 90)}
-                className="mt-1 text-[12px] font-semibold text-olive underline"
-              >
-                Protect it
-              </button>
-            )
-          }
+          icon={<Sparkles size={18} className="text-amber" aria-hidden />}
+          title="A fresh page"
+          note="Nothing was planned yesterday."
         />
-        <Tile
-          icon={<Target size={18} className="text-sky" aria-hidden />}
-          title={goal ? `${goal.actual} of ${goal.target} ${goal.unit}` : "No weekly goals"}
-          note={
-            goal
-              ? `${categories.find(goal.categoryKey).name} this week${goal.status === "behind" ? ", behind pace" : ""}.`
-              : "Set one on the Balance page."
-          }
-        />
-      </ul>
-    </div>
+      )}
+      <Tile
+        icon={<Zap size={18} className="text-olive" aria-hidden />}
+        title={best ? `Best focus ${best.start}-${best.end}` : "Learning your rhythm"}
+        note={
+          best
+            ? bestFree
+              ? "It's free today."
+              : bestStart + 120 <= now
+                ? "That window has passed for today."
+                : "It's booked today."
+            : "Finish a few timed tasks and DayFlow will spot your best hours."
+        }
+        action={
+          bestFree && (
+            <button
+              onClick={() => onProtect(bestStart, bestStart + 90)}
+              className="mt-1 text-[12px] font-semibold text-olive underline"
+            >
+              Protect it
+            </button>
+          )
+        }
+      />
+      <Tile
+        icon={<Target size={18} className="text-sky" aria-hidden />}
+        title={goal ? `${goal.actual} of ${goal.target} ${goal.unit}` : "No weekly goals"}
+        note={
+          goal
+            ? `${categories.find(goal.categoryKey).name} this week${goal.status === "behind" ? ", behind pace" : ""}.`
+            : "Set one on the Balance page."
+        }
+      />
+    </ul>
   );
 }
 
 /** One line you set for the day, shown under your greeting. */
-function Intention({ date, name }: { date: string; name: string }) {
+export function Intention({ date, name }: { date: string; name: string }) {
   const { ui } = useUi();
   const update = useUpdateUi();
   const today = ui.intention?.date === date ? ui.intention.text : "";

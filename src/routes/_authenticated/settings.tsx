@@ -1,4 +1,4 @@
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -50,7 +50,27 @@ import { readWellness, wellnessPrefs, WELLNESS_DEFAULTS } from "@/lib/wellness";
 import { Stepper } from "@/components/dayflow/Stepper";
 import { Plus, X } from "lucide-react";
 
+const TABS = [
+  { key: "you", label: "You" },
+  { key: "timetable", label: "Timetable" },
+  { key: "calendars", label: "Calendars" },
+  { key: "reminders", label: "Reminders" },
+  { key: "wellness", label: "Wellness" },
+] as const;
+type Tab = (typeof TABS)[number]["key"];
+// older links point at a card by its id, so they open the tab that holds it
+const HASH_TAB: Record<string, Tab> = {
+  "google-calendar": "calendars",
+  "outlook-calendar": "calendars",
+  "google-classroom": "calendars",
+  wellness: "wellness",
+};
+
 export const Route = createFileRoute("/_authenticated/settings")({
+  // an explicit undefined replaces a bad value, which the router would otherwise keep as typed
+  validateSearch: (search: Record<string, unknown>): { tab?: Tab | undefined } => ({
+    tab: TABS.some((t) => t.key === search["tab"]) ? (search["tab"] as Tab) : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Settings | DayFlow" },
@@ -90,6 +110,9 @@ type SuggestionPrefs = {
 
 function SettingsPage() {
   const navigate = useNavigate();
+  const search = Route.useSearch();
+  const hash = useLocation({ select: (l) => l.hash });
+  const tab = search.tab ?? HASH_TAB[hash] ?? "you";
   const profile = useProfile();
   const prefs = usePrefs();
   const updateProfile = useUpdateProfile();
@@ -223,266 +246,313 @@ function SettingsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-9">
+      <div className="space-y-6">
         <PageHeader eyebrow="Your setup" title="Settings" />
 
-        <AccountAccess />
+        <nav
+          aria-label="Settings sections"
+          className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
+        >
+          {TABS.map((t) => (
+            <Link
+              key={t.key}
+              to="/settings"
+              search={{ tab: t.key }}
+              replace
+              aria-current={t.key === tab ? "page" : undefined}
+              className={`-mb-px shrink-0 border-b-2 px-3 pb-2.5 pt-1 text-[14px] font-semibold transition-colors ${
+                t.key === tab
+                  ? "border-ink text-ink"
+                  : "border-transparent text-inksoft hover:text-ink"
+              }`}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
 
-        <section className="rounded-2xl border border-line bg-cream p-5">
-          <h2 className="text-[18px] font-extrabold">You and your day</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <label className="block">
-              <span className={label}>Name</span>
-              <input value={name} onChange={(e) => setName(e.target.value)} className={input} />
-            </label>
-            <label className="block sm:col-span-2">
-              <span className={label}>What should DayFlow call you?</span>
-              <input
-                value={preferred}
-                maxLength={40}
-                onChange={(e) => setPreferred(e.target.value)}
-                placeholder={name.trim().split(/\s+/)[0] || "A nickname"}
-                className={input}
-              />
-            </label>
-            <label className="block">
-              <span className={label}>Wake</span>
-              <input
-                type="time"
-                value={wake}
-                onChange={(e) => setWake(e.target.value)}
-                className={input}
-              />
-            </label>
-            <label className="block">
-              <span className={label}>Sleep</span>
-              <input
-                type="time"
-                value={sleep}
-                onChange={(e) => setSleep(e.target.value)}
-                className={input}
-              />
-            </label>
-          </div>
-          <DFButton className="mt-4" size="sm" onClick={saveBasics}>
-            Save
-          </DFButton>
-        </section>
+        {tab === "you" && <AccountAccess />}
 
-        <LookAndModes />
-
-        <section className="rounded-2xl border border-line bg-cream px-5 pb-5 pt-5">
-          <h2 className="text-[18px] font-extrabold">Your fixed week</h2>
-          <p className="mt-1 text-[14px] text-inksoft">
-            Everything here is treated as unmovable. DayFlow plans around it.
-          </p>
-          <TimetableEditor
-            blocks={drafts}
-            onChange={(i, patch) =>
-              setDrafts((prev) => prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)))
-            }
-            onRemove={(i) => {
-              const target = drafts[i];
-              if (target?.id) blockM.remove.mutate(target.id);
-              setDrafts((prev) => prev.filter((_, idx) => idx !== i));
-            }}
-          />
-          {newBlocks.length > 0 && (
-            <div className="mt-2 border-t border-line pt-2">
-              <p className={label}>New blocks</p>
-              <TimetableEditor
-                blocks={newBlocks}
-                onChange={(i, patch) =>
-                  setNewBlocks((prev) => prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)))
-                }
-                onRemove={(i) => setNewBlocks((prev) => prev.filter((_, idx) => idx !== i))}
-              />
+        {tab === "you" && (
+          <section className="rounded-2xl border border-line bg-cream p-5">
+            <h2 className="text-[18px] font-extrabold">You and your day</h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <label className="block">
+                <span className={label}>Name</span>
+                <input value={name} onChange={(e) => setName(e.target.value)} className={input} />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className={label}>What should DayFlow call you?</span>
+                <input
+                  value={preferred}
+                  maxLength={40}
+                  onChange={(e) => setPreferred(e.target.value)}
+                  placeholder={name.trim().split(/\s+/)[0] || "A nickname"}
+                  className={input}
+                />
+              </label>
+              <label className="block">
+                <span className={label}>Wake</span>
+                <input
+                  type="time"
+                  value={wake}
+                  onChange={(e) => setWake(e.target.value)}
+                  className={input}
+                />
+              </label>
+              <label className="block">
+                <span className={label}>Sleep</span>
+                <input
+                  type="time"
+                  value={sleep}
+                  onChange={(e) => setSleep(e.target.value)}
+                  className={input}
+                />
+              </label>
             </div>
-          )}
-          <div className="mt-4">
-            <TimetableUpload
-              onBlocks={(found) => {
-                const known = new Set(
-                  drafts
-                    .concat(newBlocks)
-                    .map((b) => `${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`),
-                );
-                const fresh = found.filter(
-                  (b) => !known.has(`${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`),
-                );
-                setNewBlocks((prev) => [...prev, ...fresh]);
-                if (fresh.length < found.length)
-                  toast(
-                    `${found.length - fresh.length} were already in your timetable and were skipped.`,
-                  );
+            <DFButton className="mt-4" size="sm" onClick={saveBasics}>
+              Save
+            </DFButton>
+          </section>
+        )}
+
+        {tab === "you" && <LookAndModes />}
+
+        {tab === "timetable" && (
+          <section className="rounded-2xl border border-line bg-cream px-5 pb-5 pt-5">
+            <h2 className="text-[18px] font-extrabold">Your fixed week</h2>
+            <p className="mt-1 text-[14px] text-inksoft">
+              Everything here is treated as unmovable. DayFlow plans around it.
+            </p>
+            <TimetableEditor
+              blocks={drafts}
+              onChange={(i, patch) =>
+                setDrafts((prev) => prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)))
+              }
+              onRemove={(i) => {
+                const target = drafts[i];
+                if (target?.id) blockM.remove.mutate(target.id);
+                setDrafts((prev) => prev.filter((_, idx) => idx !== i));
               }}
             />
-          </div>
-          <AddBlockRow onAdd={(wd) => setNewBlocks((prev) => [...prev, newBlockDraft(wd)])} />
-          <DFButton className="mt-4" size="sm" onClick={saveTimetable}>
-            Save timetable
-          </DFButton>
-        </section>
-
-        <CalendarSettings provider="google" />
-        <CalendarSettings provider="outlook" />
-        <ClassroomSettings />
-
-        <HolidaySettings />
-
-        <section className="rounded-2xl border border-line bg-cream p-5">
-          <h2 className="text-[18px] font-extrabold">Reminders</h2>
-          <NotificationSetup />
-          <SampleNotifications />
-          <p className="mt-3 text-[14px] text-inksoft">
-            Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
-            minutes before bed. Those two are always on.
-          </p>
-          <div className="mt-3 space-y-2">
-            {(
-              [
-                ["classes", "Before classes and fixed blocks"],
-                ["tasks", "Before things you planned"],
-                ["deadlines", "The evening before and the morning of a deadline"],
-                ["focus", "When a focus session or timed task ends"],
-              ] as const
-            ).map(([key, text]) => (
-              <label key={key} className="flex items-center gap-3 text-[15px]">
-                <input
-                  type="checkbox"
-                  checked={reminders[key]}
-                  onChange={(e) =>
-                    updatePrefs.mutate({
-                      reminder_settings: { ...reminders, [key]: e.target.checked },
-                    })
+            {newBlocks.length > 0 && (
+              <div className="mt-2 border-t border-line pt-2">
+                <p className={label}>New blocks</p>
+                <TimetableEditor
+                  blocks={newBlocks}
+                  onChange={(i, patch) =>
+                    setNewBlocks((prev) =>
+                      prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)),
+                    )
                   }
-                  className="h-4 w-4 accent-[oklch(0.5343_0.0946_154.63)]"
+                  onRemove={(i) => setNewBlocks((prev) => prev.filter((_, idx) => idx !== i))}
                 />
-                {text}
-              </label>
-            ))}
-          </div>
+              </div>
+            )}
+            <div className="mt-4">
+              <TimetableUpload
+                onBlocks={(found) => {
+                  const known = new Set(
+                    drafts
+                      .concat(newBlocks)
+                      .map((b) => `${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`),
+                  );
+                  const fresh = found.filter(
+                    (b) =>
+                      !known.has(`${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`),
+                  );
+                  setNewBlocks((prev) => [...prev, ...fresh]);
+                  if (fresh.length < found.length)
+                    toast(
+                      `${found.length - fresh.length} were already in your timetable and were skipped.`,
+                    );
+                }}
+              />
+            </div>
+            <AddBlockRow onAdd={(wd) => setNewBlocks((prev) => [...prev, newBlockDraft(wd)])} />
+            <DFButton className="mt-4" size="sm" onClick={saveTimetable}>
+              Save timetable
+            </DFButton>
+          </section>
+        )}
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <label className="block">
-              <span className={label}>Remind me this early</span>
-              <select
-                value={reminders.lead_minutes}
-                onChange={(e) =>
-                  updatePrefs.mutate({
-                    reminder_settings: { ...reminders, lead_minutes: Number(e.target.value) },
-                  })
-                }
-                className={input}
-              >
-                {[0, 5, 10, 15, 30, 60].map((m) => (
-                  <option key={m} value={m}>
-                    {m === 0
-                      ? "When it starts"
-                      : m === 60
-                        ? "1 hour before"
-                        : `${m} minutes before`}
-                  </option>
+        {tab === "calendars" && (
+          <>
+            <p className="text-[14px] text-inksoft">
+              New to this?{" "}
+              <Link to="/connect" className="font-semibold text-ink underline">
+                See how to connect, step by step
+              </Link>
+            </p>
+            <CalendarSettings provider="google" />
+            <CalendarSettings provider="outlook" />
+            <ClassroomSettings />
+            <HolidaySettings />
+          </>
+        )}
+
+        {tab === "reminders" && (
+          <>
+            <section className="rounded-2xl border border-line bg-cream p-5">
+              <h2 className="text-[18px] font-extrabold">Reminders</h2>
+              <NotificationSetup />
+              <SampleNotifications />
+              <p className="mt-3 text-[14px] text-inksoft">
+                Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
+                minutes before bed. Those two are always on.
+              </p>
+              <div className="mt-3 space-y-2">
+                {(
+                  [
+                    ["classes", "Before classes and fixed blocks"],
+                    ["tasks", "Before things you planned"],
+                    ["deadlines", "The evening before and the morning of a deadline"],
+                    ["focus", "When a focus session or timed task ends"],
+                  ] as const
+                ).map(([key, text]) => (
+                  <label key={key} className="flex items-center gap-3 text-[15px]">
+                    <input
+                      type="checkbox"
+                      checked={reminders[key]}
+                      onChange={(e) =>
+                        updatePrefs.mutate({
+                          reminder_settings: { ...reminders, [key]: e.target.checked },
+                        })
+                      }
+                      className="h-4 w-4 accent-[oklch(0.5343_0.0946_154.63)]"
+                    />
+                    {text}
+                  </label>
                 ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className={label}>Quiet from</span>
-              <input
-                type="time"
-                value={fmtTime(prefs.data?.quiet_hours_start) || "22:30"}
-                onChange={(e) => updatePrefs.mutate({ quiet_hours_start: e.target.value })}
-                className={input}
-              />
-            </label>
-            <label className="block">
-              <span className={label}>Quiet until</span>
-              <input
-                type="time"
-                value={fmtTime(prefs.data?.quiet_hours_end) || "07:00"}
-                onChange={(e) => updatePrefs.mutate({ quiet_hours_end: e.target.value })}
-                className={input}
-              />
-            </label>
-          </div>
-        </section>
+              </div>
 
-        <section className="rounded-2xl border border-line bg-cream p-5">
-          <h2 className="text-[18px] font-extrabold">Suggestions</h2>
-          <p className="mt-1 text-[14px] text-inksoft">
-            Turn off anything you'd rather DayFlow didn't bring up.
-          </p>
-          <div className="mt-3 space-y-2">
-            {(
-              [
-                ["study", "Study and revision"],
-                ["fitness", "Movement and exercise"],
-                ["social", "Friends and family"],
-                ["rest", "Rest and downtime"],
-              ] as const
-            ).map(([key, text]) => (
-              <label key={key} className="flex items-center gap-3 text-[15px]">
-                <input
-                  type="checkbox"
-                  checked={sugg[key]}
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className={label}>Remind me this early</span>
+                  <select
+                    value={reminders.lead_minutes}
+                    onChange={(e) =>
+                      updatePrefs.mutate({
+                        reminder_settings: { ...reminders, lead_minutes: Number(e.target.value) },
+                      })
+                    }
+                    className={input}
+                  >
+                    {[0, 5, 10, 15, 30, 60].map((m) => (
+                      <option key={m} value={m}>
+                        {m === 0
+                          ? "When it starts"
+                          : m === 60
+                            ? "1 hour before"
+                            : `${m} minutes before`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className={label}>Quiet from</span>
+                  <input
+                    type="time"
+                    value={fmtTime(prefs.data?.quiet_hours_start) || "22:30"}
+                    onChange={(e) => updatePrefs.mutate({ quiet_hours_start: e.target.value })}
+                    className={input}
+                  />
+                </label>
+                <label className="block">
+                  <span className={label}>Quiet until</span>
+                  <input
+                    type="time"
+                    value={fmtTime(prefs.data?.quiet_hours_end) || "07:00"}
+                    onChange={(e) => updatePrefs.mutate({ quiet_hours_end: e.target.value })}
+                    className={input}
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-line bg-cream p-5">
+              <h2 className="text-[18px] font-extrabold">Suggestions</h2>
+              <p className="mt-1 text-[14px] text-inksoft">
+                Turn off anything you'd rather DayFlow didn't bring up.
+              </p>
+              <div className="mt-3 space-y-2">
+                {(
+                  [
+                    ["study", "Study and revision"],
+                    ["fitness", "Movement and exercise"],
+                    ["social", "Friends and family"],
+                    ["rest", "Rest and downtime"],
+                  ] as const
+                ).map(([key, text]) => (
+                  <label key={key} className="flex items-center gap-3 text-[15px]">
+                    <input
+                      type="checkbox"
+                      checked={sugg[key]}
+                      onChange={(e) =>
+                        updatePrefs.mutate({
+                          suggestion_preferences: { ...sugg, [key]: e.target.checked },
+                        })
+                      }
+                      className="h-4 w-4 accent-[oklch(0.5343_0.0946_154.63)]"
+                    />
+                    {text}
+                  </label>
+                ))}
+              </div>
+              <label className="mt-4 block max-w-xs">
+                <span className={label}>At most per day</span>
+                <select
+                  value={sugg.max_per_day}
                   onChange={(e) =>
                     updatePrefs.mutate({
-                      suggestion_preferences: { ...sugg, [key]: e.target.checked },
+                      suggestion_preferences: { ...sugg, max_per_day: Number(e.target.value) },
                     })
                   }
-                  className="h-4 w-4 accent-[oklch(0.5343_0.0946_154.63)]"
-                />
-                {text}
+                  className={input}
+                >
+                  {[2, 3, 4, 5, 6].map((n) => (
+                    <option key={n} value={n}>
+                      {n} suggestions
+                    </option>
+                  ))}
+                </select>
               </label>
-            ))}
-          </div>
-          <label className="mt-4 block max-w-xs">
-            <span className={label}>At most per day</span>
-            <select
-              value={sugg.max_per_day}
-              onChange={(e) =>
-                updatePrefs.mutate({
-                  suggestion_preferences: { ...sugg, max_per_day: Number(e.target.value) },
-                })
-              }
-              className={input}
-            >
-              {[2, 3, 4, 5, 6].map((n) => (
-                <option key={n} value={n}>
-                  {n} suggestions
-                </option>
-              ))}
-            </select>
-          </label>
-        </section>
+            </section>
+          </>
+        )}
 
-        <WellnessTargets />
+        {tab === "wellness" && (
+          <>
+            <WellnessTargets />
+            <ManageCategories />
+          </>
+        )}
 
-        <ManageCategories />
-
-        <section className="rounded-2xl border border-line bg-cream p-5">
-          <h2 className="text-[18px] font-extrabold">Account</h2>
-          <p className="mt-1 text-[14px] text-inksoft">
-            Redo setup walks you through your basics, fixed week and priorities again, starting from
-            what you have now.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <DFButton variant="outline" size="sm" onClick={() => navigate({ to: "/onboarding" })}>
-              Redo setup
-            </DFButton>
-            <ResetAccount />
-            <PasswordButton />
-            <DFButton
-              variant="quiet"
-              size="sm"
-              onClick={async () => {
-                if (await signOut()) navigate({ to: "/auth" });
-              }}
-            >
-              Sign out
-            </DFButton>
-          </div>
-        </section>
+        {tab === "you" && (
+          <section className="rounded-2xl border border-line bg-cream p-5">
+            <h2 className="text-[18px] font-extrabold">Account</h2>
+            <p className="mt-1 text-[14px] text-inksoft">
+              Redo setup walks you through your basics, fixed week and priorities again, starting
+              from what you have now.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <DFButton variant="outline" size="sm" onClick={() => navigate({ to: "/onboarding" })}>
+                Redo setup
+              </DFButton>
+              <ResetAccount />
+              <PasswordButton />
+              <DFButton
+                variant="quiet"
+                size="sm"
+                onClick={async () => {
+                  if (await signOut()) navigate({ to: "/auth" });
+                }}
+              >
+                Sign out
+              </DFButton>
+            </div>
+          </section>
+        )}
       </div>
     </AppShell>
   );
@@ -786,7 +856,7 @@ function AccountAccess() {
 
   if (user.is_anonymous)
     return (
-      <section className="rounded-2xl border-2 border-ink bg-amber/15 p-5">
+      <section className="rounded-2xl border border-amber/50 bg-amber/15 p-5">
         <h2 className="text-[18px] font-extrabold">You're using DayFlow as a guest</h2>
         <p className="mt-1 text-[14px] leading-snug">
           Your progress is saved on this device. Add your email to keep it safe and open it on your
@@ -1118,7 +1188,7 @@ function ClassroomSettings() {
       <Link
         to="/deadlines"
         hash="classroom"
-        className="mt-3 inline-flex h-9 items-center rounded-full border-2 border-ink px-4 text-[14px] font-semibold"
+        className="mt-3 inline-flex h-9 items-center rounded-full border border-ink/25 px-4 text-[14px] font-semibold"
       >
         Add from Classroom
       </Link>
@@ -1281,51 +1351,59 @@ function LookAndModes() {
           </>
         )}
       </div>
-      <p className={`${label} mt-5`}>Theme for each mode</p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {MODES.map((m) => (
-          <label key={m.key} className="flex items-center gap-3 text-[14px]">
-            <span className="w-24 shrink-0">{m.label}</span>
-            <select
-              aria-label={`Theme in ${m.label} mode`}
-              value={ui.modeThemes[m.key] ?? ""}
-              onChange={(e) => {
-                const next = { ...ui.modeThemes };
-                if (e.target.value) next[m.key] = e.target.value as ThemeName;
-                else delete next[m.key];
-                update.save({ modeThemes: next });
-              }}
-              className={input}
-            >
-              <option value="">Main theme</option>
-              {themes}
-            </select>
-          </label>
-        ))}
-      </div>
-      <label className="mt-4 block max-w-xs">
-        <span className={label}>During a focus session</span>
-        <select
-          value={ui.focusTheme ?? ""}
-          onChange={(e) =>
-            update.save({ focusTheme: (e.target.value || null) as ThemeName | null })
+      <details className="mt-5 rounded-xl border border-line px-4 py-3">
+        <summary className="cursor-pointer list-none text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
+          More theme options
+          <span className="block text-[13px] font-normal text-inksoft">
+            Per mode and during a focus session
+          </span>
+        </summary>
+        <p className={`${label} mt-4`}>Theme for each mode</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {MODES.map((m) => (
+            <label key={m.key} className="flex items-center gap-3 text-[14px]">
+              <span className="w-24 shrink-0">{m.label}</span>
+              <select
+                aria-label={`Theme in ${m.label} mode`}
+                value={ui.modeThemes[m.key] ?? ""}
+                onChange={(e) => {
+                  const next = { ...ui.modeThemes };
+                  if (e.target.value) next[m.key] = e.target.value as ThemeName;
+                  else delete next[m.key];
+                  update.save({ modeThemes: next });
+                }}
+                className={input}
+              >
+                <option value="">Main theme</option>
+                {themes}
+              </select>
+            </label>
+          ))}
+        </div>
+        <label className="mt-4 block max-w-xs">
+          <span className={label}>During a focus session</span>
+          <select
+            value={ui.focusTheme ?? ""}
+            onChange={(e) =>
+              update.save({ focusTheme: (e.target.value || null) as ThemeName | null })
+            }
+            className={input}
+          >
+            <option value="">No change</option>
+            {themes}
+          </select>
+        </label>
+        <DFButton
+          size="sm"
+          variant="quiet"
+          className="mt-4 whitespace-normal text-left"
+          onClick={() =>
+            update.save({ modeThemes: { ...ui.modeThemes, study: "calm", builder: "contrast" } })
           }
-          className={input}
         >
-          <option value="">No change</option>
-          {themes}
-        </select>
-      </label>
-      <DFButton
-        size="sm"
-        variant="quiet"
-        className="mt-4 whitespace-normal text-left"
-        onClick={() =>
-          update.save({ modeThemes: { ...ui.modeThemes, study: "calm", builder: "contrast" } })
-        }
-      >
-        Calm for studying, high contrast for coding
-      </DFButton>
+          Calm for studying, high contrast for coding
+        </DFButton>
+      </details>
     </section>
   );
 }

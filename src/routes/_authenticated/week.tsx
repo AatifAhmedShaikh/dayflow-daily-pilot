@@ -132,7 +132,7 @@ function WeekPage() {
             <section
               key={date}
               className={`rounded-2xl border p-4 ${
-                date === today ? "border-2 border-ink bg-olive/8" : "border-line bg-cream"
+                date === today ? "border border-olive/30 bg-olive/8" : "border-line bg-cream"
               }`}
             >
               <div className="flex items-baseline justify-between">

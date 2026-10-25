@@ -261,7 +261,7 @@ function ChecklistCard({
     );
 
   return (
-    <section className="rounded-2xl border-2 border-ink bg-cream p-5">
+    <section className="rounded-2xl border border-line shadow-sm bg-cream p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-[18px] font-extrabold">{active.title}</h2>
@@ -380,7 +380,7 @@ function Editor({
     .filter(Boolean);
   const ok = title.trim().length > 0 && items.length > 0;
   return (
-    <section className="rounded-2xl border-2 border-ink bg-cream p-5">
+    <section className="rounded-2xl border border-line shadow-sm bg-cream p-5">
       <label className="block text-[13px] font-semibold">
         Name
         <input

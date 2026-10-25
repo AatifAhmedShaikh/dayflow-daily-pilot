@@ -129,7 +129,7 @@ function FocusPage() {
         {tab === "alarms" && <AlarmsPanel />}
         {tab === "focus" && (
           <>
-            <section className="rounded-3xl border-2 border-ink bg-cream p-7 text-center">
+            <section className="rounded-3xl border border-line shadow-sm bg-cream p-7 text-center">
               <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-inksoft">
                 {timer
                   ? timer.endsAt === null

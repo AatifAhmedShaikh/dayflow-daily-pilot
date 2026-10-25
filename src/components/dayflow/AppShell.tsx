@@ -1,78 +1,127 @@
 import { RunningTaskCard, StartNowButton } from "./StartNow";
-import { CategoryLabel } from "./Categories";
 import { QuickAddButton } from "./TaskDialog";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
   AlarmClock,
-  CalendarCheck,
   CalendarClock,
   CalendarDays,
-  CalendarRange,
   ChartColumn,
+  ChevronRight,
   Ellipsis,
   GraduationCap,
   Hourglass,
   ListChecks,
-  NotebookPen,
-  Plug,
-  Scale,
+  LogOut,
   Settings,
+  X,
+  type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { ModeSwitcher } from "./ModePanel";
 import { AlarmWatcher } from "./Clock";
 import { signOut } from "@/hooks/useAuth";
-import { computeBalance } from "@/lib/balance";
 import { useFocusState } from "@/lib/focus-timer";
 import { resolveTheme } from "@/lib/modes";
 import { REMEMBERED_NAME, callName } from "@/lib/personal";
-import { useGoals, useHabits, useProfile, useSuggestions, useTasks, useUi } from "@/lib/api";
-import { isoDate, weekStart, addDays, nowMinutes } from "@/lib/time";
+import { useProfile, useSuggestions, useUi } from "@/lib/api";
+import { isoDate, nowMinutes } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
 
-const NAV = [
-  { to: "/today", label: "Today", short: "Today", icon: CalendarClock },
-  { to: "/week", label: "Week", short: "Week", icon: CalendarRange },
-  { to: "/month", label: "Month & exams", short: "Month", icon: CalendarDays },
-  { to: "/focus", label: "Focus & alarms", short: "Clock", icon: AlarmClock },
-  { to: "/deadlines", label: "Deadlines", short: "Deadlines", icon: Hourglass },
-  { to: "/year", label: "Year calendar", short: "Year", icon: CalendarCheck },
-  { to: "/checklists", label: "Checklists", short: "Checklists", icon: ListChecks },
-  { to: "/academics", label: "Academics", short: "Academics", icon: GraduationCap },
-  { to: "/insights", label: "Insights", short: "Insights", icon: ChartColumn },
-  { to: "/balance", label: "Balance", short: "Balance", icon: Scale },
-  { to: "/reflection", label: "Reflection", short: "Reflection", icon: NotebookPen },
-  { to: "/connect", label: "How to connect", short: "Connect", icon: Plug },
-  { to: "/settings", label: "Settings", short: "Settings", icon: Settings },
-] as const;
+type Page = { to: string; label: string };
+type Section = { key: string; label: string; icon: LucideIcon; blurb: string; pages: Page[] };
 
-// phones get the four daily screens as tabs; the rest sit under "More"
-const TABS = NAV.slice(0, 4);
-const MORE = NAV.slice(4);
+/** Every screen, grouped: a section with more than one page gets tabs at the top. */
+const SECTIONS: Section[] = [
+  {
+    key: "today",
+    label: "Today",
+    icon: CalendarClock,
+    blurb: "Your plan for the day",
+    pages: [{ to: "/today", label: "Today" }],
+  },
+  {
+    key: "calendar",
+    label: "Calendar",
+    icon: CalendarDays,
+    blurb: "Week, month and the whole year",
+    pages: [
+      { to: "/week", label: "Week" },
+      { to: "/month", label: "Month" },
+      { to: "/year", label: "Year" },
+    ],
+  },
+  {
+    key: "deadlines",
+    label: "Deadlines",
+    icon: Hourglass,
+    blurb: "Exams, bills and due dates",
+    pages: [{ to: "/deadlines", label: "Deadlines" }],
+  },
+  {
+    key: "focus",
+    label: "Focus",
+    icon: AlarmClock,
+    blurb: "Timer, stopwatch and alarms",
+    pages: [{ to: "/focus", label: "Focus" }],
+  },
+  {
+    key: "progress",
+    label: "Progress",
+    icon: ChartColumn,
+    blurb: "Insights, balance and reflection",
+    pages: [
+      { to: "/insights", label: "Insights" },
+      { to: "/balance", label: "Balance" },
+      { to: "/reflection", label: "Reflection" },
+    ],
+  },
+  {
+    key: "checklists",
+    label: "Checklists",
+    icon: ListChecks,
+    blurb: "Routines you repeat",
+    pages: [{ to: "/checklists", label: "Checklists" }],
+  },
+  {
+    key: "academics",
+    label: "Academics",
+    icon: GraduationCap,
+    blurb: "Attendance and grades",
+    pages: [{ to: "/academics", label: "Academics" }],
+  },
+  {
+    key: "settings",
+    label: "Settings",
+    icon: Settings,
+    blurb: "Timetable, calendars and reminders",
+    pages: [
+      { to: "/settings", label: "Settings" },
+      { to: "/connect", label: "How to connect" },
+    ],
+  },
+];
 
-const BAR_COLOR: Record<string, string> = {
-  study: "bg-olive",
-  coding: "bg-olive",
-  career: "bg-sky",
-  fitness: "bg-amber",
-  friends: "bg-rose",
-  family: "bg-rose",
-  rest: "bg-inksoft",
-};
+// phones get the four everyday sections as tabs; the rest sit under "More"
+const TAB_KEYS = ["today", "calendar", "deadlines", "focus"];
+
+const sectionOf = (pathname: string) =>
+  SECTIONS.find((s) => s.pages.some((p) => pathname.startsWith(p.to)));
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { data: profile, isLoading } = useProfile();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const inMore = MORE.some((m) => pathname.startsWith(m.to));
-  const today = isoDate();
-  const week = weekStart(today);
-  const { data: goals = [] } = useGoals(week);
-  const { data: weekTasks = [] } = useTasks(week, addDays(week, 6));
-  const { data: habits = [] } = useHabits(week, addDays(week, 6));
-  const { data: suggestions = [] } = useSuggestions(today);
-  const rows = computeBalance(goals, weekTasks, habits);
+  const active = sectionOf(pathname);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { data: suggestions = [] } = useSuggestions(isoDate());
   const pending = suggestions.filter((s) => s.status === "pending").length;
+  // the grades and attendance page is only for students
+  const sections = SECTIONS.filter(
+    (s) => s.key !== "academics" || profile?.role !== "professional" || active?.key === s.key,
+  );
+  const tabs = sections.filter((s) => TAB_KEYS.includes(s.key));
+  const more = sections.filter((s) => !TAB_KEYS.includes(s.key));
+  const inMore = !!active && more.includes(active);
 
   // theme rules: a running focus session, then the mode, then the time of day
   const { ui } = useUi();
@@ -113,150 +162,114 @@ export function AppShell({ children }: { children: ReactNode }) {
       .slice(0, 2)
       .join("")
       .toUpperCase() || "Y";
+  const leave = async () => {
+    if (await signOut()) navigate({ to: "/auth", replace: true });
+  };
 
   return (
-    <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[248px_1fr]">
-      <aside className="sticky top-0 z-30 border-b-[3px] border-ink bg-cream px-4 py-2.5 min-[900px]:flex min-[900px]:h-screen min-[900px]:flex-col min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r-[3px] min-[900px]:p-6">
+    <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[232px_1fr]">
+      <aside className="sticky top-0 z-30 border-b border-line bg-cream/95 px-4 py-2.5 backdrop-blur min-[900px]:flex min-[900px]:h-screen min-[900px]:flex-col min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r min-[900px]:bg-cream min-[900px]:px-4 min-[900px]:py-6">
         <div className="flex items-center justify-between gap-2 min-[900px]:block">
-          <Link to="/today" className="flex items-center gap-2.5">
-            <img
-              src="/logo.png"
-              alt=""
-              width={36}
-              height={36}
-              className="size-8 shrink-0 min-[900px]:size-10"
-            />
-            <span className="leading-tight">
-              <span className="block text-[19px] font-extrabold tracking-tight min-[900px]:text-[22px]">
-                DayFlow
-              </span>
-              <span className="hidden text-[11px] text-inksoft min-[900px]:block">
-                your day, planned
-              </span>
-            </span>
+          <Link to="/today" className="flex items-center gap-2.5 min-[900px]:px-2">
+            <img src="/logo.png" alt="" width={36} height={36} className="size-8 shrink-0" />
+            <span className="text-[19px] font-extrabold tracking-tight">DayFlow</span>
           </Link>
-          <div className="flex gap-2 min-[900px]:mt-5">
+          <div className="flex gap-2 min-[900px]:mt-6 min-[900px]:px-1">
             <StartNowButton compact />
             <QuickAddButton compact />
           </div>
         </div>
 
-        <div className="mt-5 hidden min-[900px]:block">
-          <ModeSwitcher compact />
-        </div>
-
-        <nav
-          aria-label="Main"
-          className="mt-4 hidden space-y-0.5 text-[14px] font-medium min-[900px]:block"
-        >
-          {NAV.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-inksoft transition-colors hover:bg-ink/5"
-              activeProps={{ className: "bg-ink text-cream font-bold hover:bg-ink" }}
-            >
-              <item.icon size={17} aria-hidden />
-              <span className="flex-1">{item.label}</span>
-              {item.to === "/today" && pending > 0 && (
-                <span className="rounded-full bg-amber px-2 py-0.5 text-[11px] font-semibold text-ink">
-                  {pending}
-                </span>
-              )}
-            </Link>
-          ))}
+        <nav aria-label="Main" className="mt-6 hidden space-y-1 min-[900px]:block">
+          {sections.map((s) => {
+            const on = s === active;
+            return (
+              <Link
+                key={s.key}
+                to={s.pages[0]!.to}
+                aria-current={on ? "page" : undefined}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] transition-colors ${
+                  on
+                    ? "bg-ink font-semibold text-cream"
+                    : "text-inksoft hover:bg-ink/5 hover:text-ink"
+                }`}
+              >
+                <s.icon size={18} aria-hidden />
+                <span className="flex-1">{s.label}</span>
+                {s.key === "today" && pending > 0 && (
+                  <span
+                    className="rounded-full bg-amber px-2 py-0.5 text-[11px] font-semibold text-ink"
+                    aria-label={`${pending} suggestions`}
+                  >
+                    {pending}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
         </nav>
 
-        {rows.length > 0 && (
-          <div className="mt-5 hidden min-[900px]:block">
-            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-inksoft">
-              This week
-            </p>
-            <div className="space-y-3 px-3">
-              {rows.slice(0, 4).map((r) => (
-                <div key={r.categoryKey}>
-                  <div className="mb-1 flex justify-between text-[12px] font-medium capitalize">
-                    <CategoryLabel categoryKey={r.categoryKey} />
-                    <span className="text-inksoft tnum">
-                      {r.actual}
-                      {r.unit === "hours" ? "h" : ""} / {r.target}
-                      {r.unit === "hours" ? "h" : ""}
-                    </span>
-                  </div>
-                  <div className="h-2 rounded-full bg-ink/10">
-                    <div
-                      className={`h-full rounded-full ${BAR_COLOR[r.category] ?? "bg-ink"}`}
-                      style={{ width: `${r.pct}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="mt-6 hidden border-t border-line pt-4 min-[900px]:mt-auto min-[900px]:block">
-          <div className="flex items-center gap-3 px-3">
-            <span className="grid size-9 place-items-center rounded-full bg-amber text-[13px] font-bold text-ink">
+        <div className="mt-auto hidden border-t border-line pt-4 min-[900px]:block">
+          <div className="flex items-center gap-3 px-2">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-amber text-[13px] font-bold text-ink">
               {initials}
             </span>
-            <span className="leading-tight">
-              <span className="block text-[13px] font-semibold">{profile?.name || "You"}</span>
-              <span className="block text-[11px] capitalize text-inksoft">
-                {profile?.role === "professional" ? "Working professional" : "Student"}
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-[13px] font-semibold">
+                {profile?.name || "You"}
               </span>
+              <button onClick={leave} className="text-[12px] text-inksoft hover:underline">
+                Sign out
+              </button>
             </span>
           </div>
-          <button
-            onClick={async () => {
-              if (await signOut()) navigate({ to: "/auth", replace: true });
-            }}
-            className="mt-3 px-3 text-[13px] text-inksoft underline"
-          >
-            Sign out
-          </button>
         </div>
       </aside>
 
-      <main className="px-5 pb-28 pt-5 sm:px-7 sm:pt-7 min-[900px]:p-10 min-[900px]:pb-14">
-        <RunningTaskCard />
-        <AlarmWatcher />
-        {children}
+      <main className="px-4 pb-28 pt-5 sm:px-7 sm:pt-7 min-[900px]:px-10 min-[900px]:pb-14 min-[900px]:pt-9">
+        <div className="mx-auto w-full max-w-[1080px]">
+          {active && active.pages.length > 1 && <SectionTabs section={active} />}
+          <RunningTaskCard />
+          <AlarmWatcher />
+          {children}
+        </div>
       </main>
 
       <nav
         aria-label="Sections"
-        className="fixed inset-x-0 bottom-0 z-20 border-t-[3px] border-ink bg-cream pb-[env(safe-area-inset-bottom)] min-[900px]:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur min-[900px]:hidden"
       >
         <div className="flex items-stretch">
-          {TABS.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              onClick={() => haptic(8)}
-              className="relative flex flex-1 flex-col items-center gap-1 pb-2 pt-1.5 text-[11px] font-medium text-inksoft"
-              activeProps={{ className: "font-bold !text-ink" }}
-            >
-              {({ isActive }) => (
-                <>
-                  <TabIcon active={isActive}>
-                    <item.icon size={20} aria-hidden />
-                  </TabIcon>
-                  {item.short}
-                  {item.to === "/today" && pending > 0 && (
-                    <span
-                      className="absolute right-[calc(50%-26px)] top-1 h-2.5 w-2.5 rounded-full border-2 border-cream bg-amber"
-                      aria-label={`${pending} suggestions`}
-                    />
-                  )}
-                </>
-              )}
-            </Link>
-          ))}
-          <details className="relative flex flex-1">
-            <summary
+          {tabs.map((s) => {
+            const on = s === active;
+            return (
+              <Link
+                key={s.key}
+                to={s.pages[0]!.to}
+                aria-current={on ? "page" : undefined}
+                onClick={() => haptic(8)}
+                className={`relative flex flex-1 flex-col items-center gap-0.5 pb-2 pt-1.5 text-[11px] ${
+                  on ? "font-bold text-ink" : "font-medium text-inksoft"
+                }`}
+              >
+                <TabIcon active={on}>
+                  <s.icon size={20} aria-hidden />
+                </TabIcon>
+                {s.label}
+                {s.key === "today" && pending > 0 && (
+                  <span
+                    className="absolute right-[calc(50%-26px)] top-1 h-2.5 w-2.5 rounded-full border-2 border-cream bg-amber"
+                    aria-label={`${pending} suggestions`}
+                  />
+                )}
+              </Link>
+            );
+          })}
+          <Dialog.Root open={moreOpen} onOpenChange={setMoreOpen}>
+            <Dialog.Trigger
               aria-current={inMore ? "page" : undefined}
-              className={`flex flex-1 cursor-pointer list-none flex-col items-center gap-1 pb-2 pt-1.5 text-[11px] [&::-webkit-details-marker]:hidden ${
+              onClick={() => haptic(8)}
+              className={`flex flex-1 flex-col items-center gap-0.5 pb-2 pt-1.5 text-[11px] ${
                 inMore ? "font-bold text-ink" : "font-medium text-inksoft"
               }`}
             >
@@ -264,32 +277,87 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Ellipsis size={20} aria-hidden />
               </TabIcon>
               More
-            </summary>
-            <div className="absolute bottom-full right-2 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-2xl border-2 border-ink bg-cream p-2">
-              {MORE.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] text-ink hover:bg-ink/5"
-                  activeProps={{ className: "bg-ink/10 font-bold" }}
-                >
-                  <item.icon size={18} aria-hidden />
-                  {item.label}
-                </Link>
-              ))}
-              <button
-                onClick={async () => {
-                  if (await signOut()) navigate({ to: "/auth", replace: true });
-                }}
-                className="mt-1 w-full rounded-xl border-t border-line px-3 py-2.5 text-left text-[14px] text-inksoft"
-              >
-                Sign out
-              </button>
-            </div>
-          </details>
+            </Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+              <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-cream px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3 shadow-2xl outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom">
+                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" aria-hidden />
+                <div className="flex items-center justify-between px-1">
+                  <Dialog.Title className="text-[18px] font-extrabold">More</Dialog.Title>
+                  <Dialog.Close
+                    aria-label="Close"
+                    className="grid size-9 place-items-center rounded-full text-inksoft hover:bg-ink/5"
+                  >
+                    <X size={18} aria-hidden />
+                  </Dialog.Close>
+                </div>
+                <Dialog.Description className="sr-only">
+                  Everything else in DayFlow
+                </Dialog.Description>
+                <ul className="mt-2 space-y-1">
+                  {more.map((s) => (
+                    <li key={s.key}>
+                      <Link
+                        to={s.pages[0]!.to}
+                        onClick={() => setMoreOpen(false)}
+                        className={`flex items-center gap-3 rounded-2xl px-3 py-3 ${
+                          s === active ? "bg-ink/8" : "hover:bg-ink/5"
+                        }`}
+                      >
+                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-paper">
+                          <s.icon size={19} aria-hidden />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[15px] font-semibold">{s.label}</span>
+                          <span className="block text-[13px] text-inksoft">{s.blurb}</span>
+                        </span>
+                        <ChevronRight size={18} className="text-inksoft" aria-hidden />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-3 flex items-center gap-3 border-t border-line px-3 pt-4">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-amber text-[13px] font-bold text-ink">
+                    {initials}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">
+                    {profile?.name || "You"}
+                  </span>
+                  <button
+                    onClick={leave}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-[13px] font-semibold text-inksoft"
+                  >
+                    <LogOut size={15} aria-hidden />
+                    Sign out
+                  </button>
+                </div>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
         </div>
       </nav>
     </div>
+  );
+}
+
+/** Week, Month and Year (and the other grouped pages) switch with one tap from the top. */
+function SectionTabs({ section }: { section: Section }) {
+  return (
+    <nav
+      aria-label={section.label}
+      className="mb-6 flex w-full gap-1 rounded-full bg-ink/6 p-1 sm:w-fit"
+    >
+      {section.pages.map((p) => (
+        <Link
+          key={p.to}
+          to={p.to}
+          className="flex h-9 flex-1 items-center justify-center rounded-full px-4 text-[13px] font-semibold text-inksoft transition-colors hover:text-ink sm:flex-none"
+          activeProps={{ className: "bg-cream !text-ink shadow-sm" }}
+        >
+          {p.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -319,9 +387,9 @@ export function PageHeader({
 }) {
   return (
     <header className="flex items-start justify-between gap-4">
-      <div>
+      <div className="min-w-0">
         <p className="text-[13px] font-semibold text-olive">{eyebrow}</p>
-        <h1 className="mt-1 text-[30px] font-extrabold leading-[0.98] tracking-tight sm:text-[40px]">
+        <h1 className="mt-1 text-[28px] font-extrabold leading-[1.05] tracking-tight sm:text-[34px]">
           {title}
         </h1>
         {subtitle && (
