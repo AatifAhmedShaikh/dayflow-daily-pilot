@@ -16,6 +16,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAcademicsRouteImport } from './routes/_authenticated/academics'
 import { Route as AuthenticatedBalanceRouteImport } from './routes/_authenticated/balance'
 import { Route as AuthenticatedChecklistsRouteImport } from './routes/_authenticated/checklists'
+import { Route as AuthenticatedConnectRouteImport } from './routes/_authenticated/connect'
 import { Route as AuthenticatedDeadlinesRouteImport } from './routes/_authenticated/deadlines'
 import { Route as AuthenticatedFocusRouteImport } from './routes/_authenticated/focus'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
@@ -60,6 +61,11 @@ const AuthenticatedBalanceRoute = AuthenticatedBalanceRouteImport.update({
 const AuthenticatedChecklistsRoute = AuthenticatedChecklistsRouteImport.update({
   id: '/checklists',
   path: '/checklists',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedConnectRoute = AuthenticatedConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedDeadlinesRoute = AuthenticatedDeadlinesRouteImport.update({
@@ -125,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/academics': typeof AuthenticatedAcademicsRoute
   '/balance': typeof AuthenticatedBalanceRoute
   '/checklists': typeof AuthenticatedChecklistsRoute
+  '/connect': typeof AuthenticatedConnectRoute
   '/deadlines': typeof AuthenticatedDeadlinesRoute
   '/focus': typeof AuthenticatedFocusRoute
   '/insights': typeof AuthenticatedInsightsRoute
@@ -144,6 +151,7 @@ export interface FileRoutesByTo {
   '/academics': typeof AuthenticatedAcademicsRoute
   '/balance': typeof AuthenticatedBalanceRoute
   '/checklists': typeof AuthenticatedChecklistsRoute
+  '/connect': typeof AuthenticatedConnectRoute
   '/deadlines': typeof AuthenticatedDeadlinesRoute
   '/focus': typeof AuthenticatedFocusRoute
   '/insights': typeof AuthenticatedInsightsRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/_authenticated/academics': typeof AuthenticatedAcademicsRoute
   '/_authenticated/balance': typeof AuthenticatedBalanceRoute
   '/_authenticated/checklists': typeof AuthenticatedChecklistsRoute
+  '/_authenticated/connect': typeof AuthenticatedConnectRoute
   '/_authenticated/deadlines': typeof AuthenticatedDeadlinesRoute
   '/_authenticated/focus': typeof AuthenticatedFocusRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/academics'
     | '/balance'
     | '/checklists'
+    | '/connect'
     | '/deadlines'
     | '/focus'
     | '/insights'
@@ -205,6 +215,7 @@ export interface FileRouteTypes {
     | '/academics'
     | '/balance'
     | '/checklists'
+    | '/connect'
     | '/deadlines'
     | '/focus'
     | '/insights'
@@ -225,6 +236,7 @@ export interface FileRouteTypes {
     | '/_authenticated/academics'
     | '/_authenticated/balance'
     | '/_authenticated/checklists'
+    | '/_authenticated/connect'
     | '/_authenticated/deadlines'
     | '/_authenticated/focus'
     | '/_authenticated/insights'
@@ -295,6 +307,13 @@ declare module '@tanstack/react-router' {
       path: '/checklists'
       fullPath: '/checklists'
       preLoaderRoute: typeof AuthenticatedChecklistsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/connect': {
+      id: '/_authenticated/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof AuthenticatedConnectRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/deadlines': {
@@ -381,6 +400,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAcademicsRoute: typeof AuthenticatedAcademicsRoute
   AuthenticatedBalanceRoute: typeof AuthenticatedBalanceRoute
   AuthenticatedChecklistsRoute: typeof AuthenticatedChecklistsRoute
+  AuthenticatedConnectRoute: typeof AuthenticatedConnectRoute
   AuthenticatedDeadlinesRoute: typeof AuthenticatedDeadlinesRoute
   AuthenticatedFocusRoute: typeof AuthenticatedFocusRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
@@ -397,6 +417,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAcademicsRoute: AuthenticatedAcademicsRoute,
   AuthenticatedBalanceRoute: AuthenticatedBalanceRoute,
   AuthenticatedChecklistsRoute: AuthenticatedChecklistsRoute,
+  AuthenticatedConnectRoute: AuthenticatedConnectRoute,
   AuthenticatedDeadlinesRoute: AuthenticatedDeadlinesRoute,
   AuthenticatedFocusRoute: AuthenticatedFocusRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,

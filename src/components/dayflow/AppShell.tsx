@@ -14,6 +14,7 @@ import {
   Hourglass,
   ListChecks,
   NotebookPen,
+  Plug,
   Scale,
   Settings,
 } from "lucide-react";
@@ -41,6 +42,7 @@ const NAV = [
   { to: "/insights", label: "Insights", short: "Insights", icon: ChartColumn },
   { to: "/balance", label: "Balance", short: "Balance", icon: Scale },
   { to: "/reflection", label: "Reflection", short: "Reflection", icon: NotebookPen },
+  { to: "/connect", label: "How to connect", short: "Connect", icon: Plug },
   { to: "/settings", label: "Settings", short: "Settings", icon: Settings },
 ] as const;
 

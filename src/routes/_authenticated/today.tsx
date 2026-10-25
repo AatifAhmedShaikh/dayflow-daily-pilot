@@ -78,10 +78,13 @@ import {
 import { haptic } from "@/lib/haptics";
 
 export const Route = createFileRoute("/_authenticated/today")({
-  validateSearch: (search: Record<string, unknown>): { date?: string } =>
-    typeof search["date"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search["date"])
-      ? { date: search["date"] }
-      : {},
+  // an explicit undefined replaces a bad value, which the router would otherwise keep as typed
+  validateSearch: (search: Record<string, unknown>): { date?: string | undefined } => {
+    const date = search["date"];
+    const real =
+      typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) && addDays(date, 0) === date;
+    return { date: real ? date : undefined };
+  },
   head: () => ({
     meta: [
       { title: "Today | DayFlow" },
