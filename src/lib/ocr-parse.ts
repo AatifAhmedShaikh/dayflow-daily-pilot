@@ -1,6 +1,7 @@
 import type { BlockType } from "@/lib/api";
 import { Constants } from "@/integrations/supabase/types";
 import { addDays, parseClock, toMinutes } from "@/lib/time";
+import { YEAR_KINDS, kindOf, type ParsedYearItem } from "@/lib/year-calendar";
 
 export type ParsedBlock = {
   weekday: number;
@@ -140,4 +141,38 @@ export function normalizeDeadlines(raw: unknown, today: string): ParsedDeadline[
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 60);
+}
+
+/** Cleans a reading of a whole-year calendar: real days, sane ranges, known kinds, no repeats. */
+export function normalizeYearItems(
+  raw: unknown,
+  today: string,
+): { name: string; items: ParsedYearItem[] } {
+  const seen = new Set<string>();
+  const items: ParsedYearItem[] = [];
+  const earliest = addDays(today, -400);
+  const latest = addDays(today, 800);
+  const day = (v: unknown) => {
+    const d = text(v, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) && addDays(d, 0) === d ? d : null;
+  };
+  for (const item of list(raw, "items")) {
+    if (!item || typeof item !== "object") continue;
+    const d = item as Record<string, unknown>;
+    const title = text(d["title"] ?? d["name"], 120);
+    const start = day(d["start"] ?? d["date"]);
+    if (!title || !start || start < earliest || start > latest) continue;
+    const given = day(d["end"]);
+    const end = given && given > start ? (given <= addDays(start, 400) ? given : start) : start;
+    const key = `${start}|${title.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const kind = text(d["kind"] ?? d["type"], 20).toLowerCase() as ParsedYearItem["kind"];
+    items.push({ title, start, end, kind: YEAR_KINDS.includes(kind) ? kind : kindOf(title) });
+  }
+  const name =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? text((raw as Record<string, unknown>)["name"], 60)
+      : "";
+  return { name, items: items.sort((a, b) => a.start.localeCompare(b.start)).slice(0, 400) };
 }

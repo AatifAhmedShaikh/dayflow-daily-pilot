@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -44,6 +44,7 @@ import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readCalendar } from "@/lib/calendar.functions";
 import { callName } from "@/lib/personal";
 import { addDays, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
+import { CALENDAR_STEPS } from "@/components/dayflow/ConnectSteps";
 import { haptic } from "@/lib/haptics";
 import { readWellness, wellnessPrefs, WELLNESS_DEFAULTS } from "@/lib/wellness";
 import { Stepper } from "@/components/dayflow/Stepper";
@@ -325,6 +326,7 @@ function SettingsPage() {
 
         <CalendarSettings provider="google" />
         <CalendarSettings provider="outlook" />
+        <ClassroomSettings />
 
         <HolidaySettings />
 
@@ -981,24 +983,7 @@ const CALENDARS = {
     placeholder: "https://calendar.google.com/calendar/ical/...",
     field: "Secret address in iCal format",
     bad: "Paste the secret address in iCal format. It starts with https://calendar.google.com/calendar/ical/",
-    steps: (
-      <>
-        <li>
-          Open{" "}
-          <a
-            href="https://calendar.google.com/calendar/r/settings"
-            target="_blank"
-            rel="noreferrer"
-            className="underline"
-          >
-            Google Calendar settings
-          </a>{" "}
-          on a computer.
-        </li>
-        <li>Under "Settings for my calendars", pick your calendar.</li>
-        <li>In "Integrate calendar", copy the "Secret address in iCal format".</li>
-      </>
-    ),
+    steps: CALENDAR_STEPS.google,
   },
   outlook: {
     name: "Outlook Calendar",
@@ -1006,35 +991,7 @@ const CALENDARS = {
     placeholder: "https://outlook.office365.com/owa/calendar/.../calendar.ics",
     field: "Outlook ICS link",
     bad: "Paste the ICS link Outlook gives you when you publish a calendar. It starts with https://outlook.",
-    steps: (
-      <>
-        <li>
-          Open Outlook on a computer:{" "}
-          <a
-            href="https://outlook.office.com/calendar/options/calendar/SharedCalendars"
-            target="_blank"
-            rel="noreferrer"
-            className="underline"
-          >
-            work or school
-          </a>{" "}
-          or{" "}
-          <a
-            href="https://outlook.live.com/calendar/0/options/calendar/SharedCalendars"
-            target="_blank"
-            rel="noreferrer"
-            className="underline"
-          >
-            personal
-          </a>
-          .
-        </li>
-        <li>
-          Under "Publish a calendar", pick your calendar and "Can view all details", then Publish.
-        </li>
-        <li>Copy the ICS link.</li>
-      </>
-    ),
+    steps: CALENDAR_STEPS.outlook,
   },
 } as const;
 
@@ -1072,7 +1029,10 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
+    <section
+      id={`${provider}-calendar`}
+      className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5"
+    >
       <h2 className="text-[18px] font-extrabold">{meta.name}</h2>
       {cal ? (
         <>
@@ -1107,7 +1067,11 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
             See your {meta.name} events alongside your plan, and let DayFlow schedule around them.
             Only you can see them.
           </p>
-          <ol className="mt-3 list-decimal space-y-1 pl-5 text-[14px]">{meta.steps}</ol>
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-[14px]">
+            {meta.steps.map((step, i) => (
+              <li key={i}>{step}</li>
+            ))}
+          </ol>
           <div className="mt-3 flex flex-wrap gap-2">
             <input
               value={link}
@@ -1122,12 +1086,49 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
             </DFButton>
           </div>
           <p className="mt-2 text-[12px] text-inksoft">
+            <Link
+              to="/connect"
+              search={{ service: provider }}
+              className="font-semibold text-ink underline"
+            >
+              Stuck? See how to connect.
+            </Link>{" "}
             Keep that address private: anyone who has it can see your calendar.
             {provider === "outlook" &&
               " Some work and school accounts don't allow publishing; ask your IT team if the option is missing."}
           </p>
         </>
       )}
+    </section>
+  );
+}
+
+/** Classroom assignments come in from a screenshot, so this just points to where that happens. */
+function ClassroomSettings() {
+  return (
+    <section
+      id="google-classroom"
+      className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5"
+    >
+      <h2 className="text-[18px] font-extrabold">Google Classroom</h2>
+      <p className="mt-1 text-[14px] text-inksoft">
+        Screenshot your Classroom to-do list and DayFlow turns the assignments into deadlines, with
+        reminders the evening before and the morning they're due.
+      </p>
+      <Link
+        to="/deadlines"
+        hash="classroom"
+        className="mt-3 inline-flex h-9 items-center rounded-full border-2 border-ink px-4 text-[14px] font-semibold"
+      >
+        Add from Classroom
+      </Link>
+      <Link
+        to="/connect"
+        search={{ service: "classroom" }}
+        className="ml-3 text-[14px] font-semibold underline"
+      >
+        How it works
+      </Link>
     </section>
   );
 }

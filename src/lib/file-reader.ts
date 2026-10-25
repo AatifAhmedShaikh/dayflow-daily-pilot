@@ -92,21 +92,22 @@ async function readPdf(
 }
 
 /**
- * Timetables need the page layout, so PDF pages are always rendered.
+ * Timetables and year calendars need the page layout, so PDF pages are always rendered.
  * Syllabi read better as text; pages are only rendered when the PDF is a scan.
  */
 export async function readDocument(
   files: File[],
-  kind: "timetable" | "syllabus",
+  kind: "timetable" | "syllabus" | "calendar",
 ): Promise<ReadDocument> {
   const out: ReadDocument = { images: [], text: "" };
   for (const file of files) {
     if (file.size > 25_000_000)
       throw new Error(`${file.name} is over 25 MB. Try a smaller export or a screenshot.`);
     if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+      // a year planner is a grid, so its pages are always rendered as well as read
       const pdf = await readPdf(
         file,
-        kind === "timetable" ? "always" : "if-scanned",
+        kind === "syllabus" ? "if-scanned" : "always",
         kind === "timetable" ? 4 : 6,
       );
       out.images.push(...pdf.images);

@@ -1,10 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { ParsedYearItem } from "@/lib/year-calendar";
 import {
   normalizeBlocks,
   normalizeDeadlines,
   normalizeTopics,
+  normalizeYearItems,
   type ParsedBlock,
   type ParsedDeadline,
   type ParsedTopic,
@@ -49,15 +51,36 @@ Return JSON only: {"subject":"Database Systems","topics":[{"title":"Normalizatio
 - Ignore admin: grading, attendance, policies, contact details, office hours, textbook lists.
 - subject: the course name if shown, else a short descriptive name.`;
 
-const DEADLINES = (
-  today: string,
-) => `You read anything that lists due dates (assignment sheets, exam timetables, syllabus schedules, notices, emails, screenshots of a class portal, bills) and pull out every dated thing someone has to be ready for.
+const weekdayName = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+
+const CLASSROOM = `
+This is from Google Classroom (the To-do, Assigned or Classwork page, or a class's stream). Rows show the class name, the assignment title and a due line such as "Due Oct 28", "Due tomorrow, 11:59 PM" or "Due today". Make each title "Class: assignment" (e.g. "Physics: Lab report 3"), type assignment (exam if it's a quiz or test), and resolve "today", "tomorrow" and weekday names from today's date. Skip anything marked Done, Turned in, Graded or without a due date, and announcements.`;
+
+const DEADLINES = (today: string, source: "any" | "classroom") =>
+  `You read anything that lists due dates (assignment sheets, exam timetables, syllabus schedules, notices, emails, screenshots of a class portal, bills) and pull out every dated thing someone has to be ready for.
 Return JSON only: {"deadlines":[{"title":"Database Systems final exam","date":"2026-11-24","time":"09:30","type":"exam"}]}
-- date: YYYY-MM-DD. Today is ${today}. When no year is written, use the next time that date comes round.
+- date: YYYY-MM-DD. Today is ${today} (a ${weekdayName(today)}). When no year is written, use the next time that date comes round.
 - time: 24-hour HH:MM if one is shown, else null.
 - type: one of exam, assignment, deadline, event, submission, presentation, interview, bill, milestone. Quizzes, tests, midterms and finals are exam; homework, labs and problem sets are assignment; reports, essays and projects handed in are submission.
 - title: short and specific, with the course or subject if shown (e.g. "DBMS quiz 2", "OS lab report"), under 80 characters.
-- One item per dated thing. Skip weekly class times, holidays and anything without a date. Don't invent dates: leave out anything you can't read.`;
+- One item per dated thing. Skip weekly class times, holidays and anything without a date. Don't invent dates: leave out anything you can't read.${source === "classroom" ? CLASSROOM : ""}`;
+
+const YEAR_CALENDAR = (today: string, who: string) =>
+  `You read a whole-year calendar: an academic calendar, term dates, an exam schedule, or an office or company calendar with holidays and key dates. It may be a photo, a screenshot, a scanned page, a PDF, a spreadsheet export or plain text. Pull out every dated thing.
+Return JSON only: {"name":"Academic Calendar 2026-27","items":[{"title":"Mid-semester exams","start":"2026-10-12","end":"2026-10-16","kind":"exam"}]}
+- Dates are YYYY-MM-DD. Today is ${today}. When the year isn't printed, take it from the calendar's own title or header (a 2026-27 calendar runs August 2026 to July 2027); otherwise use the nearest year that fits.
+- end is the last day of a range ("12 to 16 Oct", "Oct 12-16", "Week of Oct 12"); for a single day leave it out.
+- kind is one of: term (semester or term start and end, classes begin or end, orientation, convocation), exam (exams, tests, vivas, practicals), holiday (public holidays, festivals, office closed, vacations, breaks, recess), deadline (fee dates, registration, application and submission dates), event (everything else: fests, workshops, meetings, result days).
+- A row with a start and an end date is ONE item. A "commencement of term" row with both is the term itself: name it after the term (e.g. "Odd semester").
+- title: short, in the document's own words, under 80 characters. One item per dated thing, and a range is one item. When the same name appears in several terms, add the term to tell them apart (e.g. "Mid term test I, Term I").
+- ${
+    who
+      ? `The calendar may have columns for different programs, years or groups. Use only the dates for: ${who}. Skip rows marked NA or not applicable for them.`
+      : "If the calendar has columns for different programs, years or groups, use the first, most general one and skip rows marked NA."
+  }
+- Include dates that are already past. Skip weekly timetables and anything without a readable date. Don't invent anything: leave out what you can't read.
+- name: the calendar's title if it has one, else a short description.`;
 
 async function read(system: string, intro: string, doc: z.infer<typeof Document>) {
   const { aiJson } = await import("@/lib/ai.server");
@@ -86,12 +109,32 @@ export const readSyllabus = createServerFn({ method: "POST" })
     return normalizeTopics(raw);
   });
 
+const Dated = z.object({ doc: Document, today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
+
 export const readDeadlines = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) =>
-    z.object({ doc: Document, today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(data),
+    Dated.extend({ source: z.enum(["any", "classroom"]).default("any") }).parse(data),
   )
   .handler(async ({ data }): Promise<{ deadlines: ParsedDeadline[] }> => {
-    const raw = await read(DEADLINES(data.today), "List every deadline in this.", data.doc);
+    const raw = await read(
+      DEADLINES(data.today, data.source),
+      "List every deadline in this.",
+      data.doc,
+    );
     return { deadlines: normalizeDeadlines(raw, data.today) };
+  });
+
+export const readYearCalendar = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    Dated.extend({ who: z.string().max(120).default("") }).parse(data),
+  )
+  .handler(async ({ data }): Promise<{ name: string; items: ParsedYearItem[] }> => {
+    const raw = await read(
+      YEAR_CALENDAR(data.today, data.who.trim()),
+      "List every dated item in this calendar.",
+      data.doc,
+    );
+    return normalizeYearItems(raw, data.today);
   });

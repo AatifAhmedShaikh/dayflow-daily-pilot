@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { addDays, isoDate, parseISODate, weekStart } from "@/lib/time";
 import { readUi } from "@/lib/modes";
 import { wellnessPrefs } from "@/lib/wellness";
+import { yearEvents } from "@/lib/year-calendar";
 import type { CalendarEvent } from "@/lib/calendar";
 import { readCalendar } from "@/lib/calendar.functions";
 import { detectCountry, holidayCalendarUrl, toHolidays } from "@/lib/holidays";
@@ -1068,11 +1069,14 @@ export function useCourseMutations() {
 /* ---------------- the person's own Google Calendar ---------------- */
 
 /** Their Google Calendar events between two dates, when they've connected it and switched it on. */
-/** Events from the Google and Outlook calendars this person connected, side by side. */
+/**
+ * Events from the Google and Outlook calendars this person connected, plus the dates
+ * from any office or academic calendars they uploaded, all in one list.
+ */
 export function useCalendarEvents(from: string, to: string) {
   const { ui } = useUi();
   const urls = [ui.calendar, ui.outlook].flatMap((c) => (c?.enabled ? [c.url] : []));
-  const merged = useQueries({
+  const connected = useQueries({
     queries: urls.map((url) => ({
       queryKey: ["calendar", url, from, to],
       staleTime: 10 * 60_000,
@@ -1081,7 +1085,16 @@ export function useCalendarEvents(from: string, to: string) {
     })),
     combine: mergeCalendars,
   });
-  return { on: urls.length > 0, ...merged };
+  const saved = ui.yearCalendars;
+  const year = useMemo(() => yearEvents(saved), [saved]);
+  const events = useMemo(
+    () =>
+      year.length
+        ? [...connected.events, ...year].sort((a, b) => a.start.localeCompare(b.start))
+        : connected.events,
+    [connected.events, year],
+  );
+  return { on: urls.length > 0 || year.length > 0, ...connected, events };
 }
 
 function mergeCalendars(results: UseQueryResult<{ events: CalendarEvent[] }>[]) {

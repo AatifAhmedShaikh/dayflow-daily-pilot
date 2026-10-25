@@ -9,8 +9,23 @@ import {
   isGuestReminderDay,
   localStamp,
   planReminders,
+  yearReminders,
 } from "@/lib/notifications";
-import { normalizeBlocks, normalizeDeadlines, normalizeTopics } from "@/lib/ocr-parse";
+import {
+  normalizeBlocks,
+  normalizeDeadlines,
+  normalizeTopics,
+  normalizeYearItems,
+} from "@/lib/ocr-parse";
+import {
+  comingUp,
+  itemsFromEvents,
+  kindOf,
+  readYearCalendars,
+  whenLabel,
+  yearEvents,
+  type YearCalendar,
+} from "@/lib/year-calendar";
 import { effectiveGoals, stepValue } from "@/lib/planner-rules";
 import { readWellness, stepFor, targetProgress } from "@/lib/wellness";
 import {
@@ -1243,5 +1258,244 @@ assert.deepEqual(
   ],
 );
 assert.deepEqual(normalizeDeadlines("nothing", "2026-10-21"), []);
+
+// whole-year office and academic calendars
+{
+  const ACADEMIC = [
+    "BEGIN:VCALENDAR",
+    "X-WR-CALNAME:Academic Calendar 2026-27",
+    "BEGIN:VEVENT",
+    "UID:t1",
+    "SUMMARY:Autumn semester begins",
+    "DTSTART;VALUE=DATE:20260803",
+    "DTEND;VALUE=DATE:20260804",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:t2",
+    "SUMMARY:Mid-semester exams",
+    "DTSTART;VALUE=DATE:20261012",
+    "DTEND;VALUE=DATE:20261017",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:t3",
+    "SUMMARY:Diwali break",
+    "DTSTART;VALUE=DATE:20261108",
+    "DTEND;VALUE=DATE:20261111",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:t4",
+    "SUMMARY:Last date to pay fees",
+    "DTSTART;VALUE=DATE:20261120",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:t5",
+    "SUMMARY:Faculty meeting",
+    "DTSTART:20261014T100000Z",
+    "DTEND:20261014T110000Z",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:t6",
+    "SUMMARY:Tech fest",
+    "DTSTART;VALUE=DATE:20261201",
+    "DTEND;VALUE=DATE:20261202",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:t7",
+    "SUMMARY:Winter vacation",
+    "DTSTART;VALUE=DATE:20261220",
+    "DTEND;VALUE=DATE:20270106",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+  const read = expandEvents(ACADEMIC, Date.UTC(2026, 0, 1), Date.UTC(2027, 11, 31));
+  const parsed = itemsFromEvents(read.events);
+  // the timed meeting is left out; a multi-day all-day event keeps its last day, not the day after
+  assert.deepEqual(
+    parsed.map((i) => [i.title, i.start, i.end, i.kind]),
+    [
+      ["Autumn semester begins", "2026-08-03", "2026-08-03", "term"],
+      ["Mid-semester exams", "2026-10-12", "2026-10-16", "exam"],
+      ["Diwali break", "2026-11-08", "2026-11-10", "holiday"],
+      ["Last date to pay fees", "2026-11-20", "2026-11-20", "deadline"],
+      ["Tech fest", "2026-12-01", "2026-12-01", "event"],
+      ["Winter vacation", "2026-12-20", "2027-01-05", "holiday"],
+    ],
+  );
+  for (const [t, k] of [
+    ["Kick-off party", "event"],
+    ["Viva voce", "exam"],
+    ["Registration closes", "deadline"],
+    ["Christmas", "holiday"],
+    ["Mid-term exam", "exam"],
+    ["Orientation week", "term"],
+    ["Results declared", "event"],
+  ] as const)
+    assert.equal(kindOf(t), k, t);
+
+  const cal: YearCalendar = {
+    id: "c1",
+    name: "Academic 2026-27",
+    remind: true,
+    items: parsed.map((i, n) => ({ ...i, id: `i${n}` })),
+  };
+  // a long break or term marks its two ends instead of sitting on every day
+  const ev = yearEvents([cal]);
+  const titles = ev.map((e) => e.title);
+  assert.ok(titles.includes("Mid-semester exams"));
+  assert.ok(titles.includes("Winter vacation begins") && titles.includes("Winter vacation ends"));
+  assert.ok(!titles.includes("Winter vacation"));
+  const exam = ev.find((e) => e.title === "Mid-semester exams")!;
+  assert.deepEqual([exam.start, exam.end, exam.allDay], ["2026-10-12", "2026-10-17", true]);
+  assert.deepEqual(
+    eventsOn(ev, "2026-10-14").map((e) => e.title),
+    ["Mid-semester exams"],
+  );
+  assert.deepEqual(eventsOn(ev, "2026-10-17"), []);
+  assert.deepEqual(
+    eventsOn(ev, "2027-01-05").map((e) => e.title),
+    ["Winter vacation ends"],
+  );
+  assert.deepEqual(eventsOn(ev, "2026-12-28"), []);
+
+  assert.deepEqual(
+    comingUp([cal], "2026-10-14", 3).map((c) => c.item.title),
+    ["Mid-semester exams", "Diwali break", "Last date to pay fees"],
+  );
+  assert.equal(whenLabel(cal.items[1]!, "2026-10-14"), "on now");
+  assert.equal(whenLabel(cal.items[1]!, "2026-10-11"), "tomorrow");
+  assert.equal(whenLabel(cal.items[1]!, "2026-10-05"), "in 7 days");
+  assert.equal(whenLabel(cal.items[3]!, "2026-11-20"), "today");
+  assert.equal(whenLabel(cal.items[1]!, "2026-10-18"), "2 days ago");
+
+  // reminders: the evening before, and a week ahead for exams and deadlines
+  const rem = yearReminders({ calendars: [cal], from: "2026-10-01", days: 60, prefs: null });
+  const on = (title: string) => rem.filter((r) => r.title === title).map((r) => r.scheduled_for);
+  assert.deepEqual(on("Tomorrow: Mid-semester exams"), [localStamp("2026-10-11", 19 * 60)]);
+  assert.deepEqual(on("In a week: Mid-semester exams"), [localStamp("2026-10-05", 9 * 60)]);
+  assert.deepEqual(on("In a week: Last date to pay fees"), [localStamp("2026-11-13", 9 * 60)]);
+  assert.deepEqual(on("Tomorrow: Diwali break"), [localStamp("2026-11-07", 19 * 60)]);
+  assert.deepEqual(on("In a week: Diwali break"), [], "holidays get no week-ahead");
+  // the morning of an exam, deadline or term, but not of a holiday or event
+  assert.deepEqual(on("Mid-semester exams starts today"), [localStamp("2026-10-12", 9 * 60)]);
+  assert.deepEqual(on("Today: Last date to pay fees"), [localStamp("2026-11-20", 9 * 60)]);
+  assert.deepEqual(on("Diwali break starts today"), [], "holidays get no morning-of");
+  assert.deepEqual(on("Today: Tech fest"), [], "events get no morning-of");
+  assert.deepEqual(on("Tomorrow: Winter vacation"), [], "past the 60-day window");
+  assert.match(
+    rem.find((r) => r.title === "Tomorrow: Diwali break")!.message ?? "",
+    /starts tomorrow/,
+  );
+  assert.equal(
+    rem.find((r) => r.title === "Tomorrow: Tech fest")?.message,
+    "Tech fest is tomorrow.",
+  );
+  assert.equal(
+    rem.every((r) => r.type === "calendar"),
+    true,
+  );
+  assert.deepEqual(
+    rem.map((r) => r.scheduled_for),
+    [...rem.map((r) => r.scheduled_for)].sort(),
+  );
+  assert.deepEqual(
+    yearReminders({
+      calendars: [{ ...cal, remind: false }],
+      from: "2026-10-01",
+      days: 60,
+      prefs: null,
+    }),
+    [],
+  );
+  // quiet hours from 6pm hold back the evening-before nudge but not the morning one
+  const quiet = { ...prefs, quiet_hours_start: "18:00:00", quiet_hours_end: "07:00:00" } as Prefs;
+  const q = yearReminders({ calendars: [cal], from: "2026-10-01", days: 60, prefs: quiet });
+  assert.equal(
+    q.some((r) => r.title.startsWith("Tomorrow:")),
+    false,
+  );
+  assert.equal(
+    q.some((r) => r.title.startsWith("In a week:")),
+    true,
+  );
+  assert.equal(
+    q.some((r) => r.title.endsWith("starts today") || r.title.startsWith("Today:")),
+    true,
+  );
+
+  // an exam already on the Deadlines board is announced from there, not twice
+  const board = new Set(["2026-10-12|mid-semester exams", "2026-11-20|last date to pay fees"]);
+  const b = yearReminders({
+    calendars: [cal],
+    from: "2026-10-01",
+    days: 60,
+    prefs: null,
+    onBoard: board,
+  });
+  const onB = (title: string) => b.filter((r) => r.title === title).length;
+  assert.equal(onB("Tomorrow: Mid-semester exams"), 0);
+  assert.equal(onB("Mid-semester exams starts today"), 0);
+  assert.equal(onB("In a week: Mid-semester exams"), 1, "the week-ahead heads-up stays");
+  assert.equal(onB("Tomorrow: Diwali break"), 1);
+  // only exams are covered by the board; a deadline-kind date still gets its own
+  assert.equal(onB("Tomorrow: Last date to pay fees"), 1);
+  assert.equal(onB("Today: Last date to pay fees"), 1);
+
+  // what a model returns is cleaned up: real days, ranges kept sane, kinds known, no repeats
+  const norm = normalizeYearItems(
+    {
+      name: "  College Calendar 2026-27 ",
+      items: [
+        { title: "Mid-sem exams", start: "2026-10-12", end: "2026-10-16", kind: "Exam" },
+        { title: "mid-sem exams", start: "2026-10-12", kind: "exam" },
+        { title: "Republic Day", date: "2027-01-26", kind: "holiday" },
+        { title: "Reversed range", start: "2026-11-10", end: "2026-11-02", kind: "event" },
+        { title: "Fee last date", start: "2026-11-30", kind: "fees" },
+        { title: "Way back", start: "2020-01-01", kind: "event" },
+        { title: "Not a day", start: "2026-02-30", kind: "event" },
+        { title: "", start: "2026-12-01" },
+        "junk",
+      ],
+    },
+    "2026-10-24",
+  );
+  assert.equal(norm.name, "College Calendar 2026-27");
+  assert.deepEqual(
+    norm.items.map((i) => [i.title, i.start, i.end, i.kind]),
+    [
+      ["Mid-sem exams", "2026-10-12", "2026-10-16", "exam"],
+      ["Reversed range", "2026-11-10", "2026-11-10", "event"],
+      ["Fee last date", "2026-11-30", "2026-11-30", "deadline"],
+      ["Republic Day", "2027-01-26", "2027-01-26", "holiday"],
+    ],
+  );
+  assert.deepEqual(normalizeYearItems("nothing", "2026-10-24"), { name: "", items: [] });
+
+  // saved settings are read back defensively
+  const saved = readYearCalendars([
+    {
+      id: "a",
+      name: "  ",
+      items: [
+        { id: "1", title: "Exam", start: "2026-10-12", end: "2026-10-10", kind: "exam" },
+        { id: "2", title: "Bad day", start: "2026-13-01", kind: "exam" },
+        { id: "3", title: "No kind", start: "2026-10-13", kind: "party" },
+        { title: "No id", start: "2026-10-14" },
+      ],
+    },
+    { id: "b" },
+    "junk",
+  ]);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0]!.name, "My calendar");
+  assert.equal(saved[0]!.remind, true);
+  assert.deepEqual(
+    saved[0]!.items.map((i) => [i.id, i.end, i.kind]),
+    [
+      ["1", "2026-10-12", "exam"],
+      ["3", "2026-10-13", "event"],
+    ],
+  );
+  assert.deepEqual(readYearCalendars(undefined), []);
+}
 
 console.log("planner checks passed");
