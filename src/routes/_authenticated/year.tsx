@@ -6,11 +6,11 @@ import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { useClock } from "@/hooks/useClock";
-import { useUi, useUpdateUi } from "@/lib/api";
+import { useAllDeadlines, useDeadlineMutations, useUi, useUpdateUi } from "@/lib/api";
 import { expandEvents } from "@/lib/calendar";
 import { readDocument } from "@/lib/file-reader";
 import { readYearCalendar } from "@/lib/ocr.functions";
-import { addDays, parseISODate } from "@/lib/time";
+import { addDays, isoDate, parseISODate } from "@/lib/time";
 import {
   YEAR_KINDS,
   YEAR_KIND_LABEL,
@@ -69,11 +69,28 @@ const monthLabel = (key: string) =>
 
 type Row = { item: YearItem; calendar: string };
 
+/** The calendar that holds dates added by hand. */
+const MINE = "mine";
+
 function YearPage() {
   const { today } = useClock();
   const { ui } = useUi();
   const update = useUpdateUi();
   const calendars = ui.yearCalendars;
+  const [kind, setKind] = useState<YearKind>("event");
+  const board = useAllDeadlines();
+  const deadlineM = useDeadlineMutations();
+
+  // dates typed in by hand live in their own calendar, made the first time one is added
+  const addMine = (item: ParsedYearItem) =>
+    update.save((u) => {
+      const entry = { ...item, id: newYearId() };
+      return {
+        yearCalendars: u.yearCalendars.some((c) => c.id === MINE)
+          ? u.yearCalendars.map((c) => (c.id === MINE ? { ...c, items: [...c.items, entry] } : c))
+          : [...u.yearCalendars, { id: MINE, name: "My dates", remind: true, items: [entry] }],
+      };
+    });
 
   const rows: Row[] = calendars
     .flatMap((c) => c.items.map((item) => ({ item, calendar: c.name })))
@@ -133,7 +150,7 @@ function YearPage() {
         />
 
         <YearUpload
-          onAdd={(name, items) => {
+          onAdd={(name, items, toBoard) => {
             update.save((u) => ({
               yearCalendars: [
                 ...u.yearCalendars,
@@ -145,9 +162,95 @@ function YearPage() {
                 },
               ],
             }));
-            toast.success(`${name} added. You'll get a reminder before each date.`);
+            // upcoming exams also go on the Deadlines board, skipping any already there
+            const have = new Set(
+              (board.data ?? []).map((d) => `${d.date}|${d.title.toLowerCase()}`),
+            );
+            const exams = toBoard
+              ? items.filter(
+                  (i) =>
+                    i.kind === "exam" &&
+                    i.start >= today &&
+                    !have.has(`${i.start}|${i.title.toLowerCase()}`),
+                )
+              : [];
+            const done = `${name} added. You'll get a reminder before each date.`;
+            if (!exams.length) return void toast.success(done);
+            Promise.all(
+              exams.map((i) =>
+                deadlineM.create.mutateAsync({
+                  title: i.title,
+                  date: i.start,
+                  type: "exam",
+                  priority: 1,
+                  due_time: null,
+                  warn_days: 14,
+                }),
+              ),
+            ).then(
+              () =>
+                toast.success(
+                  `${done} ${exams.length} exam${exams.length === 1 ? " is" : "s are"} on your Deadlines board too.`,
+                ),
+              (e: Error) => toast.error(`${done} The exams didn't reach Deadlines: ${e.message}`),
+            );
           }}
         />
+
+        <section className="rounded-2xl border border-line bg-cream p-5">
+          <h2 className="text-[16px] font-extrabold">Add one yourself</h2>
+          <form
+            className="mt-3 space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const data = new FormData(form);
+              const title = String(data.get("title") ?? "").trim();
+              const start = String(data.get("start") ?? "");
+              const end = String(data.get("end") ?? "");
+              if (!title || !start) {
+                toast.error("It needs a name and a first day.");
+                return;
+              }
+              addMine({ title, kind, start, end: end >= start ? end : start });
+              form.reset();
+              toast.success(`${title} is on your year.`);
+            }}
+          >
+            <input
+              name="title"
+              placeholder="Diwali vacation"
+              aria-label="Name"
+              maxLength={80}
+              className={`${input} h-11 w-full`}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                aria-label="Kind"
+                value={kind}
+                onChange={(e) => setKind(e.target.value as YearKind)}
+                className={`${input} col-span-2 w-full`}
+              >
+                {YEAR_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {YEAR_KIND_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+              <label className="block text-[12px] text-inksoft">
+                First day
+                <input name="start" type="date" className={`${input} mt-1 w-full`} />
+              </label>
+              <label className="block text-[12px] text-inksoft">
+                Last day (optional)
+                <input name="end" type="date" className={`${input} mt-1 w-full`} />
+              </label>
+            </div>
+            <DFButton type="submit" size="sm">
+              Add
+            </DFButton>
+          </form>
+        </section>
 
         {soon.length > 0 && (
           <section className="rounded-2xl border-2 border-ink bg-amber/15 p-5">
@@ -236,9 +339,15 @@ function YearPage() {
 type Found = ParsedYearItem & { keep: boolean };
 
 /** A photo, PDF, spreadsheet or .ics file of a whole year's dates, checked before it's added. */
-function YearUpload({ onAdd }: { onAdd: (name: string, items: ParsedYearItem[]) => void }) {
+function YearUpload({
+  onAdd,
+}: {
+  onAdd: (name: string, items: ParsedYearItem[], toBoard: boolean) => void;
+}) {
   const [reading, setReading] = useState<string | null>(null);
   const [found, setFound] = useState<{ name: string; items: Found[] } | null>(null);
+  const [who, setWho] = useState("");
+  const [toBoard, setToBoard] = useState(true);
 
   async function read(files: File[]) {
     if (!files.length) return;
@@ -263,7 +372,7 @@ function YearUpload({ onAdd }: { onAdd: (name: string, items: ParsedYearItem[]) 
       } else {
         const doc = await readDocument(files, "calendar");
         setReading("Finding the dates…");
-        ({ name, items } = await readYearCalendar({ data: { doc, today } }));
+        ({ name, items } = await readYearCalendar({ data: { doc, today, who: who.trim() } }));
       }
       if (!items.length) {
         toast.error(
@@ -287,6 +396,7 @@ function YearUpload({ onAdd }: { onAdd: (name: string, items: ParsedYearItem[]) 
       (f) => f && { ...f, items: f.items.map((x, j) => (j === i ? { ...x, ...patch } : x)) },
     );
   const kept = found?.items.filter((i) => i.keep && i.title.trim()) ?? [];
+  const upcomingExams = kept.filter((i) => i.kind === "exam" && i.start >= isoDate()).length;
 
   return (
     <section className="rounded-2xl border border-line bg-cream p-5">
@@ -297,6 +407,17 @@ function YearUpload({ onAdd }: { onAdd: (name: string, items: ParsedYearItem[]) 
             A photo, screenshot or PDF of your academic year or office calendar, a spreadsheet saved
             as CSV, or an .ics file. DayFlow finds the dates and you check them before they're
             added.
+          </p>
+          <input
+            value={who}
+            onChange={(e) => setWho(e.target.value)}
+            maxLength={120}
+            placeholder="Your column, e.g. B Tech year 3 (optional)"
+            aria-label="Which program, year or group's dates to use"
+            className={`${input} mt-3 h-11 w-full`}
+          />
+          <p className="mt-1 text-[12px] text-inksoft">
+            Many college calendars have a column for each program or year. Say which is yours.
           </p>
           <label
             className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border-2 border-ink px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
@@ -404,6 +525,18 @@ function YearUpload({ onAdd }: { onAdd: (name: string, items: ParsedYearItem[]) 
               </li>
             ))}
           </ul>
+          {upcomingExams > 0 && (
+            <label className="mt-3 flex items-start gap-2.5 text-[14px] leading-snug">
+              <input
+                type="checkbox"
+                checked={toBoard}
+                onChange={(e) => setToBoard(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--olive)]"
+              />
+              Also put the {upcomingExams} upcoming exam{upcomingExams === 1 ? "" : "s"} on my
+              Deadlines board, for the countdown and revision planning
+            </label>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
             <DFButton
               size="sm"
@@ -412,6 +545,7 @@ function YearUpload({ onAdd }: { onAdd: (name: string, items: ParsedYearItem[]) 
                 onAdd(
                   found.name.trim(),
                   kept.map(({ keep: _keep, ...item }) => item),
+                  toBoard && upcomingExams > 0,
                 );
                 setFound(null);
               }}

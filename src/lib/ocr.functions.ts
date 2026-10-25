@@ -66,13 +66,19 @@ Return JSON only: {"deadlines":[{"title":"Database Systems final exam","date":"2
 - title: short and specific, with the course or subject if shown (e.g. "DBMS quiz 2", "OS lab report"), under 80 characters.
 - One item per dated thing. Skip weekly class times, holidays and anything without a date. Don't invent dates: leave out anything you can't read.${source === "classroom" ? CLASSROOM : ""}`;
 
-const YEAR_CALENDAR = (today: string) =>
+const YEAR_CALENDAR = (today: string, who: string) =>
   `You read a whole-year calendar: an academic calendar, term dates, an exam schedule, or an office or company calendar with holidays and key dates. It may be a photo, a screenshot, a scanned page, a PDF, a spreadsheet export or plain text. Pull out every dated thing.
 Return JSON only: {"name":"Academic Calendar 2026-27","items":[{"title":"Mid-semester exams","start":"2026-10-12","end":"2026-10-16","kind":"exam"}]}
 - Dates are YYYY-MM-DD. Today is ${today}. When the year isn't printed, take it from the calendar's own title or header (a 2026-27 calendar runs August 2026 to July 2027); otherwise use the nearest year that fits.
 - end is the last day of a range ("12 to 16 Oct", "Oct 12-16", "Week of Oct 12"); for a single day leave it out.
 - kind is one of: term (semester or term start and end, classes begin or end, orientation, convocation), exam (exams, tests, vivas, practicals), holiday (public holidays, festivals, office closed, vacations, breaks, recess), deadline (fee dates, registration, application and submission dates), event (everything else: fests, workshops, meetings, result days).
-- title: short, in the document's own words, under 80 characters. One item per dated thing, and a range is one item.
+- A row with a start and an end date is ONE item. A "commencement of term" row with both is the term itself: name it after the term (e.g. "Odd semester").
+- title: short, in the document's own words, under 80 characters. One item per dated thing, and a range is one item. When the same name appears in several terms, add the term to tell them apart (e.g. "Mid term test I, Term I").
+- ${
+    who
+      ? `The calendar may have columns for different programs, years or groups. Use only the dates for: ${who}. Skip rows marked NA or not applicable for them.`
+      : "If the calendar has columns for different programs, years or groups, use the first, most general one and skip rows marked NA."
+  }
 - Include dates that are already past. Skip weekly timetables and anything without a readable date. Don't invent anything: leave out what you can't read.
 - name: the calendar's title if it has one, else a short description.`;
 
@@ -121,10 +127,12 @@ export const readDeadlines = createServerFn({ method: "POST" })
 
 export const readYearCalendar = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => Dated.parse(data))
+  .inputValidator((data: unknown) =>
+    Dated.extend({ who: z.string().max(120).default("") }).parse(data),
+  )
   .handler(async ({ data }): Promise<{ name: string; items: ParsedYearItem[] }> => {
     const raw = await read(
-      YEAR_CALENDAR(data.today),
+      YEAR_CALENDAR(data.today, data.who.trim()),
       "List every dated item in this calendar.",
       data.doc,
     );

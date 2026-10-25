@@ -1375,6 +1375,11 @@ assert.deepEqual(normalizeDeadlines("nothing", "2026-10-21"), []);
   assert.deepEqual(on("In a week: Last date to pay fees"), [localStamp("2026-11-13", 9 * 60)]);
   assert.deepEqual(on("Tomorrow: Diwali break"), [localStamp("2026-11-07", 19 * 60)]);
   assert.deepEqual(on("In a week: Diwali break"), [], "holidays get no week-ahead");
+  // the morning of an exam, deadline or term, but not of a holiday or event
+  assert.deepEqual(on("Mid-semester exams starts today"), [localStamp("2026-10-12", 9 * 60)]);
+  assert.deepEqual(on("Today: Last date to pay fees"), [localStamp("2026-11-20", 9 * 60)]);
+  assert.deepEqual(on("Diwali break starts today"), [], "holidays get no morning-of");
+  assert.deepEqual(on("Today: Tech fest"), [], "events get no morning-of");
   assert.deepEqual(on("Tomorrow: Winter vacation"), [], "past the 60-day window");
   assert.match(
     rem.find((r) => r.title === "Tomorrow: Diwali break")!.message ?? "",
@@ -1412,6 +1417,28 @@ assert.deepEqual(normalizeDeadlines("nothing", "2026-10-21"), []);
     q.some((r) => r.title.startsWith("In a week:")),
     true,
   );
+  assert.equal(
+    q.some((r) => r.title.endsWith("starts today") || r.title.startsWith("Today:")),
+    true,
+  );
+
+  // an exam already on the Deadlines board is announced from there, not twice
+  const board = new Set(["2026-10-12|mid-semester exams", "2026-11-20|last date to pay fees"]);
+  const b = yearReminders({
+    calendars: [cal],
+    from: "2026-10-01",
+    days: 60,
+    prefs: null,
+    onBoard: board,
+  });
+  const onB = (title: string) => b.filter((r) => r.title === title).length;
+  assert.equal(onB("Tomorrow: Mid-semester exams"), 0);
+  assert.equal(onB("Mid-semester exams starts today"), 0);
+  assert.equal(onB("In a week: Mid-semester exams"), 1, "the week-ahead heads-up stays");
+  assert.equal(onB("Tomorrow: Diwali break"), 1);
+  // only exams are covered by the board; a deadline-kind date still gets its own
+  assert.equal(onB("Tomorrow: Last date to pay fees"), 1);
+  assert.equal(onB("Today: Last date to pay fees"), 1);
 
   // what a model returns is cleaned up: real days, ranges kept sane, kinds known, no repeats
   const norm = normalizeYearItems(

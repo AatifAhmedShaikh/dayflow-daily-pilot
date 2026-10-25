@@ -108,6 +108,10 @@ export function useReminders() {
               from: today,
               days: 30,
               prefs: prefs.data,
+              // exams already on the Deadlines board are announced from there
+              onBoard: readReminderSettings(prefs.data).deadlines
+                ? new Set((deadlines.data ?? []).map((d) => `${d.date}|${d.title.toLowerCase()}`))
+                : undefined,
             }),
             // a guest is reminded every fourth day that Settings can keep their progress
             ...(auth.user?.is_anonymous

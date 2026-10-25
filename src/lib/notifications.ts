@@ -237,13 +237,17 @@ export function guestReminders(args: {
 
 /**
  * Reminders for the dates in uploaded office and academic calendars: the evening before
- * each one, and a week ahead for exams and deadlines. Quiet hours are respected.
+ * each one, the morning of an exam, deadline or start of term, and a week ahead for exams
+ * and deadlines. Quiet hours are respected. An exam that's already on the Deadlines board
+ * (`onBoard`, as "date|title in lower case") is reminded about from there, so it isn't
+ * announced twice, but still gets the week-ahead heads-up.
  */
 export function yearReminders(args: {
   calendars: YearCalendar[];
   from: string;
   days: number;
   prefs?: Prefs | null;
+  onBoard?: ReadonlySet<string> | undefined;
 }): PlannedReminder[] {
   const last = addDays(args.from, args.days);
   const out: PlannedReminder[] = [];
@@ -255,14 +259,24 @@ export function yearReminders(args: {
     if (!c.remind) continue;
     for (const i of c.items) {
       const single = i.start === i.end;
-      add(
-        addDays(i.start, -1),
-        19 * 60,
-        `Tomorrow: ${i.title}`,
-        single
-          ? `${i.title} is tomorrow.`
-          : `${i.title} starts tomorrow and runs to ${shortDate(i.end)}.`,
-      );
+      const covered = i.kind === "exam" && args.onBoard?.has(`${i.start}|${i.title.toLowerCase()}`);
+      if (!covered) {
+        add(
+          addDays(i.start, -1),
+          19 * 60,
+          `Tomorrow: ${i.title}`,
+          single
+            ? `${i.title} is tomorrow.`
+            : `${i.title} starts tomorrow and runs to ${shortDate(i.end)}.`,
+        );
+        if (i.kind === "exam" || i.kind === "deadline" || i.kind === "term")
+          add(
+            i.start,
+            9 * 60,
+            single ? `Today: ${i.title}` : `${i.title} starts today`,
+            single ? `${i.title} is today.` : `${i.title} runs to ${shortDate(i.end)}.`,
+          );
+      }
       if (i.kind === "exam" || i.kind === "deadline")
         add(
           addDays(i.start, -7),
