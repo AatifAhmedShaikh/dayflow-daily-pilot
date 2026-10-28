@@ -36,41 +36,8 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
-  console.error(error);
-  const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
+const ErrorComponent = lazy(() => import("@/components/dayflow/RouteError"));
 
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-paper px-6">
-      <div className="max-w-sm">
-        <h1 className="text-[26px] font-extrabold leading-tight">This screen didn't load</h1>
-        <p className="mt-2 text-[15px] text-inksoft">
-          Something went wrong on our side. Try again, or go back to today.
-        </p>
-        <div className="mt-6 flex gap-2">
-          <button
-            onClick={() => {
-              router.invalidate();
-              reset();
-            }}
-            className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-[14px] font-bold text-cream"
-          >
-            Try again
-          </button>
-          <a
-            href="/"
-            className="inline-flex h-11 items-center rounded-full border border-ink/25 px-5 text-[14px] font-bold"
-          >
-            Today
-          </a>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
