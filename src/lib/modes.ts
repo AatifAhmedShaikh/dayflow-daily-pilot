@@ -62,7 +62,12 @@ export type UiPrefs = {
   intention: { date: string; text: string } | null;
   /** things to do one day, with no date yet */
   someday: { id: string; title: string }[];
+  /** checklists that show up on Today at a part of the day, by checklist title */
+  routines: Routine[];
 };
+
+export type Routine = { title: string; when: "morning" | "afternoon" | "evening"; days: number[] };
+const WHEN = ["morning", "afternoon", "evening"];
 
 export function readUi(raw: Json | undefined | null): UiPrefs {
   const r = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Partial<UiPrefs>;
@@ -84,6 +89,11 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     someday: Array.isArray(r.someday)
       ? r.someday.filter((x) => typeof x?.id === "string" && typeof x?.title === "string")
       : [],
+    routines: Array.isArray(r.routines)
+      ? r.routines.filter(
+          (x) => typeof x?.title === "string" && WHEN.includes(x?.when) && Array.isArray(x?.days),
+        )
+      : [],
   };
 }
 
@@ -103,4 +113,12 @@ export function resolveTheme(
   const dark =
     from < until ? at.minute >= from && at.minute < until : at.minute >= from || at.minute < until;
   return dark ? "dark" : "light";
+}
+
+/** Which part of the day a minute falls in, given when someone wakes and sleeps. */
+export function partOfDay(at: number, wake: string, sleep: string): Routine["when"] | null {
+  // a bedtime after midnight means the evening runs to the end of the day
+  const end = minute(sleep) > minute(wake) ? minute(sleep) : 24 * 60;
+  if (at < minute(wake) || at >= end) return null;
+  return at < 12 * 60 ? "morning" : at < 17 * 60 ? "afternoon" : "evening";
 }

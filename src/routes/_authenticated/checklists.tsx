@@ -7,12 +7,12 @@ import { DFButton } from "@/components/dayflow/Button";
 import {
   checklistItems,
   useChecklistMutations,
-  useChecklistRuns,
   useChecklists,
+  useUpdateUi,
   type Checklist,
 } from "@/lib/api";
+import { RoutineSchedule, RoutineTicks, useRun } from "@/components/dayflow/Routines";
 import { isoDate, shortDate } from "@/lib/time";
-import { haptic } from "@/lib/haptics";
 import { useQueryClient } from "@tanstack/react-query";
 import { removeWithUndo } from "@/lib/undo";
 import { EmptyState, LoadingRows } from "@/components/dayflow/States";
@@ -220,30 +220,12 @@ function ChecklistCard({
 }) {
   const m = useChecklistMutations();
   const qc = useQueryClient();
-  const runs = useChecklistRuns(date);
+  const updateUi = useUpdateUi();
   const [editing, setEditing] = useState(false);
-  const items = checklistItems(active);
-  const run = (runs.data ?? []).find((r) => r.checklist_id === active.id);
-  const done = new Set(Array.isArray(run?.done) ? (run.done as number[]) : []);
+  const { items, done, reset } = useRun(active, date);
   const ordered = [...versions].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const previous = ordered[ordered.indexOf(active) - 1];
   const changes = previous ? diff(checklistItems(previous), items) : null;
-
-  const tick = (i: number) => {
-    const next = new Set(done);
-    if (next.has(i)) next.delete(i);
-    else next.add(i);
-    m.tick.mutate(
-      { checklist_id: active.id, date, done: [...next].sort((a, b) => a - b) },
-      {
-        onSuccess: () => {
-          if (next.size === items.length && items.length)
-            toast.success(`${active.title}: all done.`);
-        },
-      },
-    );
-  };
-
   if (editing)
     return (
       <Editor
@@ -254,8 +236,12 @@ function ChecklistCard({
         onSave={async (title, list, asNew) => {
           try {
             // a rename applies to every version so they stay together
-            if (title !== active.title)
+            if (title !== active.title) {
               await Promise.all(versions.map((v) => m.update.mutateAsync({ id: v.id, title })));
+              updateUi.save((cur) => ({
+                routines: cur.routines.map((r) => (r.title === active.title ? { ...r, title } : r)),
+              }));
+            }
             if (asNew) {
               const n = Math.max(
                 0,
@@ -303,31 +289,8 @@ function ChecklistCard({
         )}
       </div>
 
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
-        <div
-          className="h-full rounded-full bg-olive transition-[width]"
-          style={{ width: `${items.length ? (done.size / items.length) * 100 : 0}%` }}
-        />
-      </div>
-
-      <ul className="mt-3 space-y-1">
-        {items.map((item, i) => (
-          <li key={`${i}-${item}`}>
-            <label className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 text-body hover:bg-ink/5">
-              <input
-                type="checkbox"
-                checked={done.has(i)}
-                onChange={() => {
-                  haptic(done.has(i) ? 8 : [12, 40, 16]);
-                  tick(i);
-                }}
-                className="size-4 accent-[var(--olive)]"
-              />
-              <span className={done.has(i) ? "text-inksoft line-through" : ""}>{item}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
+      <RoutineTicks list={active} date={date} />
+      <RoutineSchedule title={active.title} />
 
       {changes && (changes.added.length > 0 || changes.removed.length > 0) && (
         <p className="mt-3 text-caption text-inksoft">
@@ -346,10 +309,7 @@ function ChecklistCard({
           Edit
         </button>
         {done.size > 0 && (
-          <button
-            className="underline"
-            onClick={() => m.tick.mutate({ checklist_id: active.id, date, done: [] })}
-          >
+          <button className="underline" onClick={reset}>
             Reset today
           </button>
         )}

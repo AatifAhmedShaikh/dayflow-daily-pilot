@@ -81,6 +81,7 @@ import {
 } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
 import { removeWithUndo, toastUndo } from "@/lib/undo";
+import { TodayRoutines } from "@/components/dayflow/Routines";
 import { LoadingRows } from "@/components/dayflow/States";
 
 export const Route = createFileRoute("/_authenticated/today")({
@@ -687,6 +688,10 @@ function TodayPage() {
                   </div>
                 )}
               </section>
+            )}
+
+            {isToday && now !== null && (
+              <TodayRoutines date={date} minute={now} wake={wake} sleep={sleep} />
             )}
 
             {wrapUp && (

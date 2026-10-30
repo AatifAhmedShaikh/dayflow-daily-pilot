@@ -1604,4 +1604,19 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.equal(dayLoad(blocks, [task(MON, null, null, { status: "done" })], "08:00", "22:00").need, 0);
 }
 
+// routines show in their part of the day; steps read safely from stored JSON
+{
+  const { partOfDay } = await import("@/lib/modes");
+  const { readSteps } = await import("@/lib/steps");
+  assert.equal(partOfDay(6 * 60, "07:00", "23:00"), null, "before waking");
+  assert.equal(partOfDay(7 * 60, "07:00", "23:00"), "morning");
+  assert.equal(partOfDay(13 * 60, "07:00", "23:00"), "afternoon");
+  assert.equal(partOfDay(22 * 60 + 59, "07:00", "23:00"), "evening");
+  assert.equal(partOfDay(23 * 60, "07:00", "23:00"), null, "after bedtime");
+  assert.equal(partOfDay(23 * 60 + 30, "08:00", "01:00"), "evening", "a bedtime after midnight");
+  assert.deepEqual(readUi({ routines: [{ title: "Gym", when: "noon", days: [] }, { title: "Day", when: "evening", days: [1] }] }).routines, [{ title: "Day", when: "evening", days: [1] }]);
+  assert.deepEqual(readSteps([{ id: "a", title: "Outline", done: true }, { title: 3 }, "x", null]), [{ id: "a", title: "Outline", done: true }]);
+  assert.deepEqual(readSteps(null), []);
+}
+
 console.log("planner checks passed");
