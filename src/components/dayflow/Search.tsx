@@ -1,9 +1,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
-import { Search as SearchIcon } from "lucide-react";
+import { Search as SearchIcon, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { openAsk } from "./Ask";
 import { typeLabel, useAllDeadlines, useTasks, useUi } from "@/lib/api";
 import { addDays, fmtTime, isoDate, shortDate } from "@/lib/time";
 
@@ -78,6 +79,7 @@ function Results({ onPick }: { onPick: () => void }) {
   const tasks = useTasks(addDays(today, -60), addDays(today, 120));
   const deadlines = useAllDeadlines();
   const { ui } = useUi();
+  const [text, setText] = useState("");
   const go = (to: string, search?: Record<string, string>) => {
     onPick();
     void navigate({ to, ...(search ? { search } : {}) } as never);
@@ -89,6 +91,8 @@ function Results({ onPick }: { onPick: () => void }) {
         <SearchIcon size={17} className="shrink-0 text-inksoft" aria-hidden />
         <Command.Input
           autoFocus
+          value={text}
+          onValueChange={setText}
           placeholder="Search tasks, deadlines and pages"
           className="h-14 w-full bg-transparent text-lead outline-none placeholder:text-inksoft"
         />
@@ -97,6 +101,21 @@ function Results({ onPick }: { onPick: () => void }) {
         <Command.Empty className="px-4 py-6 text-center text-body-sm text-inksoft">
           Nothing matches that.
         </Command.Empty>
+        {text.trim().length > 2 && (
+          <Command.Group heading="Ask" className={group}>
+            <Command.Item
+              value={`ask dayflow ${text}`}
+              onSelect={() => {
+                onPick();
+                openAsk(text);
+              }}
+              className={item}
+            >
+              <Sparkles size={15} className="shrink-0 self-center text-olive" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">Ask DayFlow: “{text.trim()}”</span>
+            </Command.Item>
+          </Command.Group>
+        )}
         {(tasks.data?.length ?? 0) > 0 && (
           <Command.Group heading="Tasks" className={group}>
             {[...(tasks.data ?? [])]

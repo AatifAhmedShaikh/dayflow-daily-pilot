@@ -1619,4 +1619,61 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.deepEqual(readSteps(null), []);
 }
 
+// Ask DayFlow: only changes that really fit are offered
+{
+  const { acceptPlanChanges } = await import("@/lib/ai-validate");
+  const T = "2026-10-30";
+  const gym = task(T, "18:00:00", "19:00:00", { id: "gym", title: "Gym" });
+  const read = task(T, null, null, { id: "read", title: "Read" });
+  const done = task(T, null, null, { id: "old", status: "done" });
+  const ctx = {
+    today: T,
+    until: "2026-11-05",
+    now: 10 * 60,
+    wake: "07:00",
+    sleep: "23:00",
+    fixed: { [T]: [{ start: 14 * 60, end: 16 * 60 }] },
+    tasks: [gym, read, done],
+    allowed: new Set(["study", "fitness", "personal"]),
+  };
+  const r = acceptPlanChanges(
+    {
+      answer: "Here you go \u2014 a plan.",
+      add: [
+        { title: "Study DSA", date: T, start: "16:00", minutes: 120, category_key: "study" },
+        { title: "Clash with class", date: T, start: "15:00", minutes: 30 },
+        { title: "Too early", date: T, start: "09:00", minutes: 30 },
+        { title: "Clash with the new study block", date: T, start: "17:30", minutes: 30 },
+        { title: "Someday", date: "2026-12-01", start: null },
+        { title: "Anytime tomorrow", date: "2026-10-31", start: null, category_key: "made-up" },
+      ],
+      move: [
+        { task_id: "gym", date: "2026-10-31", start: null },
+        { task_id: "read", date: "2026-10-31", start: "07:00" },
+        { task_id: "old", date: "2026-10-31" },
+        { task_id: "nope", date: "2026-10-31" },
+      ],
+    },
+    ctx,
+  );
+  assert.equal(r.answer, "Here you go, a plan.");
+  assert.deepEqual(r.add, [
+    { title: "Study DSA", date: T, start: "16:00", end: "18:00", category_key: "study" },
+    { title: "Anytime tomorrow", date: "2026-10-31", start: null, end: null, category_key: "personal" },
+  ]);
+  assert.deepEqual(
+    r.move.map((m) => [m.id, m.date, m.start, m.end]),
+    [["gym", "2026-10-31", "18:00", "19:00"], ["read", "2026-10-31", "07:00", "08:00"]],
+    "a timed task keeps its time on the new day",
+  );
+  assert.equal(r.dropped, 6, "clashes, too early, out of range, finished and unknown tasks are left out");
+  // moves come first, so gym's old spot is free for something new
+  const later = acceptPlanChanges(
+    { move: [{ task_id: "gym", date: "2026-10-31" }], add: [{ title: "Walk", date: T, start: "18:00", minutes: 30 }] },
+    ctx,
+  );
+  assert.deepEqual(later.add.map((x) => x.start), ["18:00"], "something new can take a moved task's old spot");
+  assert.deepEqual(acceptPlanChanges("nonsense", ctx), { answer: "", add: [], move: [], dropped: 0 });
+}
+
 console.log("planner checks passed");

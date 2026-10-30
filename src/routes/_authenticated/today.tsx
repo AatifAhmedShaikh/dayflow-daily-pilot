@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
@@ -82,6 +82,7 @@ import {
 import { haptic } from "@/lib/haptics";
 import { removeWithUndo, toastUndo } from "@/lib/undo";
 import { TodayRoutines } from "@/components/dayflow/Routines";
+import { openAsk } from "@/components/dayflow/Ask";
 import { LoadingRows } from "@/components/dayflow/States";
 
 export const Route = createFileRoute("/_authenticated/today")({
@@ -789,6 +790,11 @@ function TodayPage() {
             >
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="caps text-inksoft">Your day</h2>
+                <span className="flex-1" />
+                <DFButton size="sm" variant="quiet" onClick={() => openAsk()}>
+                  <Sparkles size={15} aria-hidden />
+                  Ask DayFlow
+                </DFButton>
                 {date >= today && (
                   <DFButton
                     size="sm"

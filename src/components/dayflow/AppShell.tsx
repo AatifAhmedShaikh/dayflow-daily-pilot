@@ -20,6 +20,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AlarmWatcher } from "./Clock";
 import { FocusBar } from "./FocusBar";
 import { Sheet } from "./Sheet";
+import { AskDayFlow } from "./Ask";
 import { SearchButton } from "./Search";
 import { signOut } from "@/hooks/useAuth";
 import { useFocusState } from "@/lib/focus-timer";
@@ -256,6 +257,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <RunningTaskCard />
           <FocusBar />
           <AlarmWatcher />
+          <AskDayFlow />
           <div className="animate-fade">{children}</div>
         </div>
       </main>

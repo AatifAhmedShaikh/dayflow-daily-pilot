@@ -1,0 +1,190 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { acceptPlanChanges, type PlanAdd, type PlanMove } from "@/lib/ai-validate";
+import { callName } from "@/lib/personal";
+import { BUILTIN_KEYS, categoryName } from "@/lib/planner-rules";
+import { blocksForDate, freeGaps, taskSpan, type Gap } from "@/lib/scheduler";
+import { readSteps } from "@/lib/steps";
+import {
+  WEEKDAY_FULL,
+  addDays,
+  daysUntil,
+  fmtTime,
+  fromMinutes,
+  toMinutes,
+  weekdayOf,
+} from "@/lib/time";
+
+/**
+ * Ask DayFlow: questions about your own plan in plain words ("when am I free?", "move my
+ * flexible tasks to tomorrow", "college until 2, I need two hours of study and a workout").
+ * The model sees the coming week and answers; anything it proposes to add or move is
+ * checked against the real free time before it's offered, and nothing changes until the
+ * person taps Apply.
+ */
+
+const DAYS = 7;
+
+const Input = z.object({
+  question: z.string().trim().min(1).max(500),
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  now: z.number().int().min(0).max(1439).nullable(),
+  /** the last few turns, so "and tomorrow?" makes sense */
+  history: z
+    .array(z.object({ q: z.string().max(500), a: z.string().max(1200) }))
+    .max(4)
+    .default([]),
+  /** calendar events in the coming week, local minutes */
+  busy: z
+    .array(
+      z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        title: z.string().max(300),
+        start: z.number().int().min(0).max(1439),
+        end: z.number().int().min(1).max(1440),
+      }),
+    )
+    .max(200)
+    .default([]),
+});
+
+const SYSTEM = `You are Ask DayFlow, the planning assistant inside DayFlow, a calm day planner for students and young professionals. You answer questions about the person's own schedule using only the data given, and you can propose changes.
+Answering:
+- Be brief and specific: at most four short sentences, or a short list with one item per line starting with "- ". Use the 24-hour times from the data.
+- When you rank or prioritise, say why in a few words (deadline in 2 days, high priority, postponed 3 times).
+- If the question isn't about their time or plans, answer in one line and offer to help plan.
+- Never judge, never give medical advice. Never use em dashes or en dashes.
+Proposing changes (only when they ask you to plan, schedule, add, move, reschedule or free up time; otherwise leave add and move empty):
+- add: new tasks. "start" must sit inside that date's free_slots and start + minutes must end by that slot's "to". Use null for start when no particular time is needed.
+- move: existing tasks by their id, to a date and optionally a start inside that date's free_slots. Only tasks listed with an id can move. Classes and calendar events never move.
+- "Flexible tasks" means tasks with anytime true and no deadline.
+- Respect constraints stated in the question even if the data doesn't show them, such as "college until 2 PM".
+- When planning a day, be realistic: keep breaks between blocks, leave time for meals around 13:00 and 19:30, and don't fill every free minute.
+- Dates must be between today and the last date in days.
+Return JSON only: {"answer":"...","add":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"minutes":60,"category_key":"study"}],"move":[{"task_id":"...","date":"YYYY-MM-DD","start":"HH:MM" or null}]}`;
+
+export type AskResult = { answer: string; add: PlanAdd[]; move: PlanMove[]; dropped: number };
+
+export const askPlanner = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => Input.parse(data))
+  .handler(async ({ data, context }): Promise<AskResult> => {
+    const db = context.supabase;
+    const { today, now } = data;
+    const until = addDays(today, DAYS - 1);
+    const [profile, blocks, tasks, deadlines, custom] = await Promise.all([
+      db.from("profiles").select("*").eq("id", context.userId).maybeSingle(),
+      db.from("timetable_blocks").select("*"),
+      db.from("tasks").select("*").gte("date", addDays(today, -7)).lte("date", until),
+      db.from("exams_deadlines").select("*").gte("date", today).lte("date", addDays(today, 45)),
+      db.from("custom_categories").select("*"),
+    ]);
+    for (const r of [profile, blocks, tasks, deadlines, custom])
+      if (r.error) throw new Error(r.error.message);
+
+    const wake = fmtTime(profile.data?.wake_time) || "07:00";
+    const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
+    const names = new Map<string, string>([
+      ...BUILTIN_KEYS.map((k) => [k, categoryName(k)] as [string, string]),
+      ...(custom.data ?? []).map((c) => [`custom:${c.id}`, c.name] as [string, string]),
+    ]);
+    const nameOf = (k: string) => names.get(k) ?? categoryName(k);
+    const deadlineTitle = new Map((deadlines.data ?? []).map((d) => [d.id, d.title]));
+    const allTasks = tasks.data ?? [];
+
+    const fixed: Record<string, Gap[]> = {};
+    const days = Array.from({ length: DAYS }, (_, i) => {
+      const date = addDays(today, i);
+      const classes = blocksForDate(blocks.data ?? [], date);
+      const events = data.busy.filter((e) => e.date === date);
+      fixed[date] = [
+        ...classes.map((b) => ({ start: toMinutes(b.start_time), end: toMinutes(b.end_time) })),
+        ...events,
+      ];
+      const dayTasks = allTasks.filter((t) => t.date === date && t.status !== "skipped");
+      const gaps = freeGaps(classes, dayTasks, wake, sleep, 15, {
+        busy: events,
+        after: date === today ? now : null,
+      });
+      return {
+        date,
+        weekday: WEEKDAY_FULL[weekdayOf(date)],
+        fixed: [
+          ...classes.map((b) => ({
+            title: b.title,
+            from: fmtTime(b.start_time),
+            to: fmtTime(b.end_time),
+          })),
+          ...events.map((e) => ({
+            title: e.title,
+            from: fromMinutes(e.start),
+            to: fromMinutes(e.end),
+          })),
+        ].sort((a, b) => a.from.localeCompare(b.from)),
+        tasks: dayTasks.map((t) => {
+          const steps = readSteps(t.steps);
+          return {
+            id: t.id,
+            title: t.title,
+            from: t.start_time ? fmtTime(t.start_time) : null,
+            to: t.start_time ? fromMinutes(taskSpan(t)!.end) : null,
+            anytime: !t.start_time,
+            status: t.status,
+            priority: t.priority,
+            category: nameOf(t.category_key ?? t.category),
+            deadline: t.deadline_id ? (deadlineTitle.get(t.deadline_id) ?? "yes") : null,
+            postponed: t.postpone_count,
+            ...(steps.length
+              ? { steps: `${steps.filter((s) => s.done).length} of ${steps.length} done` }
+              : {}),
+          };
+        }),
+        free_slots: gaps.map((g) => ({
+          from: fromMinutes(g.start),
+          to: fromMinutes(g.end),
+          minutes: g.end - g.start,
+        })),
+      };
+    });
+
+    const { aiJson } = await import("@/lib/ai.server");
+    const raw = await aiJson(
+      SYSTEM,
+      JSON.stringify({
+        question: data.question,
+        earlier_in_this_chat: data.history,
+        today: `${today} (${WEEKDAY_FULL[weekdayOf(today)]})`,
+        now: now === null ? null : fromMinutes(now),
+        person: {
+          name: callName(profile.data) || null,
+          role: profile.data?.role ?? null,
+          wake,
+          sleep,
+          priorities: (profile.data?.priorities ?? []).map(nameOf),
+        },
+        days,
+        unfinished_from_last_week: allTasks
+          .filter((t) => t.date < today && t.status === "planned")
+          .map((t) => ({ id: t.id, title: t.title, was_on: t.date, priority: t.priority })),
+        deadlines: (deadlines.data ?? []).map((d) => ({
+          title: d.title,
+          type: d.type,
+          date: d.date,
+          in_days: daysUntil(d.date, today),
+        })),
+        categories: [...names].map(([key, name]) => ({ key, name })),
+      }),
+      { timeoutMs: 30_000 },
+    );
+    return acceptPlanChanges(raw, {
+      today,
+      until,
+      now,
+      wake,
+      sleep,
+      fixed,
+      tasks: allTasks,
+      allowed: new Set(names.keys()),
+    });
+  });
