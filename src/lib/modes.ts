@@ -66,9 +66,25 @@ export type UiPrefs = {
   routines: Routine[];
   /** achievements and XP: shown at all, and whether unlocking one pops up a note */
   rewards: { on: boolean; notify: boolean };
+  /** days off: routines rest unless they're set to run on vacation */
+  vacation: { from: string; to: string } | null;
 };
 
-export type Routine = { title: string; when: "morning" | "afternoon" | "evening"; days: number[] };
+export type Routine = {
+  title: string;
+  when: "morning" | "afternoon" | "evening";
+  days: number[];
+  /** which kinds of day it runs on; unset = normal days and exam weeks */
+  during?: ("normal" | "exams" | "vacation")[];
+  /** set aside until resumed */
+  paused?: boolean;
+  /** a date it's skipped on */
+  skip?: string;
+  /** a nudge when a step's time is up; on unless switched off */
+  remind?: boolean;
+  /** the day it was first put on Today, so history starts there */
+  since?: string;
+};
 const WHEN = ["morning", "afternoon", "evening"];
 
 export function readUi(raw: Json | undefined | null): UiPrefs {
@@ -92,6 +108,10 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       ? r.someday.filter((x) => typeof x?.id === "string" && typeof x?.title === "string")
       : [],
     rewards: { on: r.rewards?.on !== false, notify: r.rewards?.notify !== false },
+    vacation:
+      typeof r.vacation?.from === "string" && typeof r.vacation?.to === "string"
+        ? r.vacation
+        : null,
     routines: Array.isArray(r.routines)
       ? r.routines.filter(
           (x) => typeof x?.title === "string" && WHEN.includes(x?.when) && Array.isArray(x?.days),

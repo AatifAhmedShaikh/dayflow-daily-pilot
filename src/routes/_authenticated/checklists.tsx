@@ -8,10 +8,16 @@ import {
   checklistItems,
   useChecklistMutations,
   useChecklists,
+  useUi,
   useUpdateUi,
   type Checklist,
 } from "@/lib/api";
-import { RoutineSchedule, RoutineTicks, useRun } from "@/components/dayflow/Routines";
+import {
+  RoutineHistory,
+  RoutineSchedule,
+  RoutineTicks,
+  useRun,
+} from "@/components/dayflow/Routines";
 import { isoDate, shortDate } from "@/lib/time";
 import { useQueryClient } from "@tanstack/react-query";
 import { removeWithUndo } from "@/lib/undo";
@@ -38,7 +44,59 @@ export const Route = createFileRoute("/_authenticated/checklists")({
   component: ChecklistsPage,
 });
 
+// "(5 min)" at the end of a step gives it a time limit when the routine runs
 const TEMPLATES: { title: string; items: string[] }[] = [
+  {
+    title: "Morning routine",
+    items: [
+      "Drink a glass of water (2 min)",
+      "Stretch (5 min)",
+      "Shower and get ready (20 min)",
+      "Breakfast (15 min)",
+      "Look over today's plan (5 min)",
+    ],
+  },
+  {
+    title: "Study session",
+    items: [
+      "Clear the desk and silence your phone (2 min)",
+      "Review last session's notes (10 min)",
+      "Focused study block (25 min)",
+      "Short break (5 min)",
+      "Second study block (25 min)",
+      "Test yourself on what you covered (10 min)",
+      "Note what to do next time (3 min)",
+    ],
+  },
+  {
+    title: "Work day start",
+    items: [
+      "Check calendar and messages (10 min)",
+      "Pick today's top three (5 min)",
+      "First deep work block (50 min)",
+      "Stand up and stretch (5 min)",
+    ],
+  },
+  {
+    title: "Home workout",
+    items: [
+      "Warm-up (5 min)",
+      "Strength circuit (20 min)",
+      "Cardio (10 min)",
+      "Cool down and stretch (5 min)",
+      "Drink water and log the workout (2 min)",
+    ],
+  },
+  {
+    title: "Evening wind-down",
+    items: [
+      "Tidy the desk (5 min)",
+      "Set out tomorrow's things (5 min)",
+      "Close the day in DayFlow (3 min)",
+      "Screens off and read (20 min)",
+      "Lights out",
+    ],
+  },
   {
     title: "Gym session",
     items: [
@@ -154,6 +212,7 @@ function ChecklistsPage() {
           subtitle="Tick through them each day. Change one and save it as a new version, so you can always go back."
         />
 
+        {groups.length > 0 && <Vacation />}
         {!groups.length && templates}
 
         {creating && (
@@ -291,6 +350,7 @@ function ChecklistCard({
 
       <RoutineTicks list={active} date={date} />
       <RoutineSchedule title={active.title} />
+      <RoutineHistory list={active} />
 
       {changes && (changes.added.length > 0 || changes.removed.length > 0) && (
         <p className="mt-3 text-caption text-inksoft">
@@ -370,6 +430,9 @@ function Editor({
       </label>
       <label className="mt-3 block text-meta font-semibold">
         Items, one per line
+        <span className="block font-normal text-inksoft">
+          End a line with (5 min) to give that step a time limit.
+        </span>
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -395,6 +458,75 @@ function Editor({
           Cancel
         </DFButton>
       </div>
+    </section>
+  );
+}
+
+/** Days off: routines take a break unless they're set to run on vacation. */
+function Vacation() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const today = isoDate();
+  const [from, setFrom] = useState(ui.vacation?.from ?? today);
+  const [to, setTo] = useState(ui.vacation?.to ?? today);
+  const on = ui.vacation && ui.vacation.to >= today;
+  return (
+    <section className="card p-5" aria-label="Vacation and exam weeks">
+      <h2 className="text-lead font-bold">Vacation and exam weeks</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
+        Exam weeks are worked out from your exams: the seven days before each one. On vacation,
+        routines rest unless you've set them to run on vacation too.
+      </p>
+      {on ? (
+        <p className="mt-3 flex flex-wrap items-center gap-3 text-body-sm">
+          <span className="font-semibold">
+            On vacation {shortDate(ui.vacation!.from)} to {shortDate(ui.vacation!.to)}
+          </span>
+          <button
+            type="button"
+            className="font-semibold underline"
+            onClick={() => updateUi.save({ vacation: null })}
+          >
+            End it
+          </button>
+        </p>
+      ) : (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (to < from) {
+              toast.error("The vacation needs to end after it starts.");
+              return;
+            }
+            updateUi.save({ vacation: { from, to } });
+            toast.success(`Vacation set, ${shortDate(from)} to ${shortDate(to)}.`);
+          }}
+        >
+          <label className="text-meta font-semibold">
+            From
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              className="field-sm mt-1 block"
+            />
+          </label>
+          <label className="text-meta font-semibold">
+            To
+            <input
+              type="date"
+              value={to}
+              min={from}
+              onChange={(e) => setTo(e.target.value)}
+              className="field-sm mt-1 block"
+            />
+          </label>
+          <DFButton size="sm" type="submit">
+            Set vacation
+          </DFButton>
+        </form>
+      )}
     </section>
   );
 }

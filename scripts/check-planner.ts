@@ -1973,4 +1973,55 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.ok(FUN_FACTS.includes(funFactFor("2020-02-29")), "dates before the start still work");
 }
 
+// routines: step time limits, exam weeks, vacation, the next step and their history
+{
+  const { dayKind, nextStep, readStep, routineHistory, runsOn } = await import("@/lib/routines");
+  assert.deepEqual(readStep("Stretch (5 min)"), { title: "Stretch", minutes: 5 });
+  assert.deepEqual(readStep("Study block (25 minutes)"), { title: "Study block", minutes: 25 });
+  assert.deepEqual(readStep("Squat 3 × 8"), { title: "Squat 3 × 8", minutes: null });
+  assert.deepEqual(readStep("Read (0 min)"), { title: "Read", minutes: 1 }, "at least a minute");
+
+  const exams = [
+    { date: "2026-11-10", type: "exam" },
+    { date: "2026-11-01", type: "assignment" },
+  ];
+  assert.equal(dayKind("2026-11-02", null, exams), "normal", "eight days out is a normal day");
+  assert.equal(dayKind("2026-11-03", null, exams), "exams", "the week before an exam");
+  assert.equal(dayKind("2026-11-10", null, exams), "exams", "the exam day itself");
+  assert.equal(dayKind("2026-11-11", null, exams), "normal", "after the exam");
+  const away = { from: "2026-11-05", to: "2026-11-12" };
+  assert.equal(dayKind("2026-11-06", away, exams), "vacation", "vacation wins");
+
+  const gym = { title: "Gym", when: "morning" as const, days: [1, 3, 5] };
+  assert.ok(runsOn(gym, MON, "normal") && runsOn(gym, MON, "exams"));
+  assert.ok(!runsOn(gym, MON, "vacation"), "rests on vacation by default");
+  assert.ok(runsOn({ ...gym, during: ["vacation"] }, MON, "vacation"));
+  assert.ok(!runsOn(gym, addDays(MON, 1), "normal"), "not a Tuesday routine");
+  assert.ok(!runsOn({ ...gym, paused: true }, MON, "normal"));
+  assert.ok(
+    !runsOn({ ...gym, skip: MON }, MON, "normal") &&
+      runsOn({ ...gym, skip: MON }, addDays(MON, 2), "normal"),
+  );
+
+  assert.equal(nextStep(4, new Set()), 0);
+  assert.equal(nextStep(4, new Set([0, 1])), 2);
+  assert.equal(nextStep(4, new Set([2]), 1), 3, "goes on from where you are");
+  assert.equal(nextStep(4, new Set([2, 3]), 3), 0, "then comes back for a skipped one");
+  assert.equal(nextStep(3, new Set([0, 1, 2])), null);
+
+  const runs = [
+    { date: addDays(MON, -7), done: [0, 1, 2] },
+    { date: addDays(MON, -5), done: [0] },
+    { date: MON, done: [0, 1, 2] },
+  ];
+  const h = routineHistory(gym, runs, 3, MON, () => "normal", 8);
+  assert.deepEqual(
+    h.days.map((d) => d.state),
+    ["done", "off", "part", "off", "missed", "off", "off", "done"],
+  );
+  assert.deepEqual([h.finished, h.scheduled], [2, 4], "finished 2 of the 4 days it was on");
+  const fresh = routineHistory({ ...gym, since: addDays(MON, -2) }, [], 3, MON, () => "normal", 8);
+  assert.equal(fresh.scheduled, 0, "days before it was added never count as missed");
+}
+
 console.log("planner checks passed");

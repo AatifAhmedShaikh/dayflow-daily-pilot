@@ -994,6 +994,21 @@ export function useChecklistRuns(date: string) {
   });
 }
 
+/** Every checklist's ticks over a range of days, for history and consistency. */
+export function useChecklistHistory(from: string, to: string) {
+  return useQuery({
+    queryKey: ["checklist-history", from, to],
+    queryFn: async () =>
+      unwrap(
+        await supabase
+          .from("checklist_runs")
+          .select("checklist_id,date,done")
+          .gte("date", from)
+          .lte("date", to),
+      ),
+  });
+}
+
 export function useChecklistMutations() {
   const qc = useQueryClient();
   const done = () => qc.invalidateQueries({ queryKey: ["checklists"] });
@@ -1077,7 +1092,10 @@ export function useChecklistMutations() {
         if (ctx) qc.setQueryData(ctx.key, ctx.previous);
         toast.error(e.message);
       },
-      onSettled: (_d, _e, row) => qc.invalidateQueries({ queryKey: ["checklist-runs", row.date] }),
+      onSettled: (_d, _e, row) => {
+        void qc.invalidateQueries({ queryKey: ["checklist-runs", row.date] });
+        void qc.invalidateQueries({ queryKey: ["checklist-history"] });
+      },
     }),
   };
 }

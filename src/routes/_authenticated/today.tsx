@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
@@ -365,6 +365,36 @@ function TodayPage() {
     );
   }
 
+  // timed tasks whose time is up but still open: ask rather than guess
+  const finishedYet =
+    isToday && now !== null
+      ? (tasks.data ?? [])
+          .filter(
+            (t) =>
+              t.status === "planned" &&
+              !t.started_at &&
+              t.start_time &&
+              t.end_time &&
+              toMinutes(t.end_time) <= now,
+          )
+          .sort((a, b) => toMinutes(b.end_time) - toMinutes(a.end_time))
+          .slice(0, 3)
+      : [];
+  function notYet(t: Task) {
+    const to = addDays(date, 1);
+    const was = { date: t.date, start_time: t.start_time, end_time: t.end_time };
+    taskM.update.mutate(
+      { id: t.id, date: to, start_time: null, end_time: null },
+      {
+        onSuccess: () =>
+          toastUndo(`Moved ${t.title} to tomorrow.`, () =>
+            taskM.update.mutate({ id: t.id, ...was }),
+          ),
+        onError: (e) => toast.error(e.message),
+      },
+    );
+  }
+
   function accept(s: Suggestion) {
     taskM.create.mutate(
       {
@@ -688,6 +718,44 @@ function TodayPage() {
                     />
                   </div>
                 )}
+              </section>
+            )}
+
+            {finishedYet.length > 0 && (
+              <section aria-label="Did you finish these?" className="card p-5">
+                <p className="caps text-olive">Quick check-in</p>
+                <ul className="mt-2 divide-y divide-line">
+                  {finishedYet.map((t) => (
+                    <li key={t.id} className="flex items-center gap-3 py-2.5">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-body font-semibold">
+                          Did you finish {t.title}?
+                        </span>
+                        <span className="block text-meta text-inksoft tnum">
+                          Its time ended at {fmtTime(t.end_time)}.
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleDone(t)}
+                        aria-label={`Yes, I finished ${t.title}`}
+                        title="Yes, done"
+                        className="grid size-10 shrink-0 place-items-center rounded-full bg-olive text-cream hover:bg-olive/90"
+                      >
+                        <Check size={18} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => notYet(t)}
+                        aria-label={`No, move ${t.title} to tomorrow`}
+                        title="Not done, move to tomorrow"
+                        className="grid size-10 shrink-0 place-items-center rounded-full border border-line text-rose hover:bg-rose/10"
+                      >
+                        <X size={18} aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
 
