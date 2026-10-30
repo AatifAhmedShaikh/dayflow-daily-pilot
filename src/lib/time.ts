@@ -172,7 +172,7 @@ export function readWhen(
   const clock = take(CLOCK);
   if (clock) {
     const bare = clock[3];
-    // ponytail: a bare "at 1".."at 7" is read as the afternoon; people rarely plan 3am
+    // a bare "at 1".."at 7" is read as the afternoon; people rarely plan 3am
     const hour = bare ? Number(bare) : NaN;
     const parsed = parseClock(
       bare ? (hour >= 1 && hour <= 7 ? `${hour}pm` : bare) : (clock[1] ?? clock[2]),
