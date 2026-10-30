@@ -97,6 +97,11 @@ export function shortDate(iso: string): string {
   return parseISODate(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
+/** "26 Oct to 1 Nov": a week that fits on one line. */
+export function weekRange(start: string): string {
+  return `${shortDate(start)} to ${shortDate(addDays(start, 6))}`;
+}
+
 export function daysUntil(iso: string, from: string = isoDate()): number {
   return Math.round((parseISODate(iso).getTime() - parseISODate(from).getTime()) / 86400000);
 }

@@ -11,6 +11,8 @@ import { ModePanel, ModeSwitcher } from "@/components/dayflow/ModePanel";
 import { MoodCard } from "@/components/dayflow/MoodCard";
 import { NotificationNudge } from "@/components/dayflow/NotificationNudge";
 import { GuestNudge } from "@/components/dayflow/GuestNudge";
+import { QuickCapture, SomedayList } from "@/components/dayflow/QuickCapture";
+import { GettingStarted } from "@/components/dayflow/GettingStarted";
 import { Intention, PersonalStrip } from "@/components/dayflow/PersonalStrip";
 import { DayChips } from "@/components/dayflow/DayChips";
 import { Shutdown, closedKey } from "@/components/dayflow/Shutdown";
@@ -44,16 +46,17 @@ import {
   useTaskMutations,
   useTasks,
   useUi,
+  useUpdateUi,
   type Suggestion,
   type Task,
 } from "@/lib/api";
 import { computeBalance } from "@/lib/balance";
 import { buildBriefing, type Mission } from "@/lib/briefing";
-import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
+import { asBlocks, eventsOn } from "@/lib/calendar";
 import { holidaysOn } from "@/lib/holidays";
 import { readWellness, targetProgress } from "@/lib/wellness";
 import { categoryPayload, useCategories } from "@/lib/categories";
-import { shows } from "@/lib/modes";
+import { MODES, shows } from "@/lib/modes";
 import { analyzeMood, type MoodAction } from "@/lib/mood";
 import { callName, cheer, daySummary, greetingLine } from "@/lib/personal";
 import { planDay } from "@/lib/suggestions.functions";
@@ -76,6 +79,7 @@ import {
   weekStart,
 } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
+import { removeWithUndo, toastUndo } from "@/lib/undo";
 
 export const Route = createFileRoute("/_authenticated/today")({
   // an explicit undefined replaces a bad value, which the router would otherwise keep as typed
@@ -137,6 +141,7 @@ function TodayPage() {
   const tomorrowTasks = useTasks(addDays(date, 1));
   const categories = useCategories();
   const { ui } = useUi();
+  const updateUi = useUpdateUi();
   const mode = ui.mode;
 
   const runningTask = useRunningTask();
@@ -180,10 +185,6 @@ function TodayPage() {
     [dayBlocks, tasks.data, pendingSuggestions, wake, sleep],
   );
   const { current, next } = useMemo(() => currentAndNext(entries, now ?? 0), [entries, now]);
-  const comingUp = entries
-    .filter((e) => (e.kind === "fixed" || e.kind === "task") && e.status !== "done")
-    .filter((e) => now !== null && !e.anytime && e.start > now)
-    .slice(0, 3);
   const mood = useMemo(
     () =>
       analyzeMood({
@@ -293,10 +294,6 @@ function TodayPage() {
       .map((s) => ({ start: toMinutes(s.start_time), end: toMinutes(s.end_time) }));
 
   function saveDraft(d: TaskDraft) {
-    if (d.start_time >= d.end_time) {
-      toast.error("The end time needs to be after the start time.");
-      return;
-    }
     const payload = draftPayload(d);
     if (d.id) {
       taskM.update.mutate(
@@ -321,6 +318,7 @@ function TodayPage() {
   function toggleDone(t: Task) {
     const finishing = t.status !== "done";
     haptic(finishing ? [12, 50, 20] : 10);
+    const was = t.status;
     taskM.update.mutate(
       { id: t.id, status: finishing ? "done" : "planned" },
       {
@@ -328,8 +326,11 @@ function TodayPage() {
           if (!finishing) return;
           const all = tasks.data ?? [];
           const done = all.filter((x) => x.status === "done" || x.id === t.id).length;
-          toast.success(cheer(done, all.length, name));
+          toastUndo(cheer(done, all.length, name), () =>
+            taskM.update.mutate({ id: t.id, status: was }),
+          );
         },
+        onError: (e) => toast.error(e.message),
       },
     );
   }
@@ -500,6 +501,16 @@ function TodayPage() {
 
         {isToday && <NotificationNudge name={name} />}
         {isToday && <GuestNudge />}
+        {isToday && !blocks.isLoading && !recentTasks.isLoading && (
+          <GettingStarted
+            hasTimetable={(blocks.data ?? []).length > 0}
+            hasTask={(recentTasks.data ?? []).length > 0 || (tomorrowTasks.data ?? []).length > 0}
+            hasCalendar={!!ui.calendar || !!ui.outlook}
+            onAddTask={() =>
+              document.querySelector<HTMLInputElement>('input[aria-label="Add a task"]')?.focus()
+            }
+          />
+        )}
         {calendar.error && (
           <p className="rounded-xl bg-rose/10 px-3 py-2 text-[13px]">
             Couldn't read your calendar: {calendar.error.message}{" "}
@@ -535,7 +546,8 @@ function TodayPage() {
               </DFButton>
               <span className="ml-auto" />
               <ModeSwitcher compact />
-              {isToday && !wrapUp && (
+              {/* closing only makes sense once the day is mostly done */}
+              {isToday && !wrapUp && (closed || (now ?? 0) >= 17 * 60) && (
                 <DFButton
                   size="sm"
                   variant={closed ? "ghost" : "quiet"}
@@ -546,61 +558,51 @@ function TodayPage() {
               )}
             </div>
 
-            {isToday && now !== null && (!runningTask.data || comingUp.length > 0) && (
+            {mode !== "general" && (
+              <p className="-mt-3 text-[13px] text-inksoft">
+                {MODES.find((m) => m.key === mode)?.label} mode keeps Today to what matters for it
+                {(() => {
+                  const hidden = (
+                    [
+                      ["exam", "exam countdown"],
+                      ["mood", "mood check-in"],
+                      ["log", "quick log"],
+                    ] as const
+                  )
+                    .filter(([k]) => !shows(mode, k))
+                    .map(([, label]) => label);
+                  return hidden.length
+                    ? `, so the ${hidden.join(" and ")} ${hidden.length > 1 ? "are" : "is"} hidden`
+                    : "";
+                })()}
+                .{" "}
+                <button
+                  onClick={() => updateUi.save({ mode: "general" })}
+                  className="font-semibold text-ink underline"
+                >
+                  Show everything
+                </button>
+              </p>
+            )}
+
+            {isToday && now !== null && !runningTask.data && (
               <section
-                aria-label="Your schedule"
+                aria-label="Right now"
                 className="rounded-2xl border border-olive/30 bg-olive/8 p-5"
               >
-                {!runningTask.data && (
-                  <>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
-                      Right now
-                    </p>
-                    <p className="mt-1.5 text-[20px] font-extrabold leading-snug">
-                      {current
-                        ? current.title
-                        : comingUp.length
-                          ? "Free time"
-                          : "The rest of today is yours"}
-                    </p>
-                    <p className="mt-0.5 text-[14px] text-inksoft tnum">
-                      {current
-                        ? `Until ${fromMinutes(current.end)} · ${fmtDuration(current.end - now)} left`
-                        : next
-                          ? `${fmtDuration(next.start - now)} until ${next.title}`
-                          : "Nothing else is scheduled."}
-                    </p>
-                  </>
-                )}
-                {comingUp.length > 0 && (
-                  <div>
-                    <p
-                      className={`text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft ${runningTask.data ? "" : "mt-4"}`}
-                    >
-                      Coming up today
-                    </p>
-                    <ol className="mt-1 divide-y divide-ink/10">
-                      {comingUp.map((e) => (
-                        <li key={e.id} className="flex items-baseline gap-3 py-2">
-                          <span className="w-[46px] shrink-0 text-[14px] font-bold tnum">
-                            {fromMinutes(e.start)}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-                            {e.title}
-                            {e.kind === "fixed" && (
-                              <span className="ml-1.5 text-[12px] font-normal text-inksoft">
-                                {e.block && isCalendarBlock(e.block) ? "Google" : "fixed"}
-                              </span>
-                            )}
-                          </span>
-                          <span className="shrink-0 text-[12px] text-inksoft tnum">
-                            in {fmtDuration(e.start - now)}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
+                  Right now
+                </p>
+                <p className="mt-1.5 text-[20px] font-extrabold leading-snug">
+                  {current ? current.title : next ? "Free time" : "The rest of today is yours"}
+                </p>
+                <p className="mt-0.5 text-[14px] text-inksoft tnum">
+                  {current
+                    ? `Until ${fromMinutes(current.end)} · ${fmtDuration(current.end - now)} left`
+                    : next
+                      ? `${fmtDuration(next.start - now)} until ${next.title}${next.kind === "fixed" ? ` at ${fromMinutes(next.start)}` : ""}`
+                      : "Nothing else is scheduled."}
+                </p>
               </section>
             )}
 
@@ -673,6 +675,7 @@ function TodayPage() {
                 )}
               </div>
               {engineNote && <p className="mb-2 text-[12px] text-inksoft">{engineNote}</p>}
+              {date >= today && <QuickCapture date={date} today={today} />}
               {tasks.isLoading || blocks.isLoading ? (
                 <p className="py-8 text-[14px] text-inksoft">Putting your day together…</p>
               ) : (
@@ -685,7 +688,38 @@ function TodayPage() {
                   onResizeTask={resize}
                   onAccept={accept}
                   onSnooze={snooze}
-                  onDismiss={(s) => sugM.setStatus.mutate({ id: s.id, status: "dismissed" })}
+                  onDismiss={(s) =>
+                    sugM.setStatus.mutate(
+                      { id: s.id, status: "dismissed" },
+                      {
+                        onSuccess: () =>
+                          toastUndo(`Dismissed ${s.title}.`, () =>
+                            sugM.setStatus.mutate({ id: s.id, status: "pending" }),
+                          ),
+                      },
+                    )
+                  }
+                  onMoveTask={(t, to) =>
+                    taskM.update.mutate(
+                      { id: t.id, date: to },
+                      {
+                        onSuccess: () =>
+                          toastUndo(`Moved ${t.title} to ${longDate(to)}.`, () =>
+                            taskM.update.mutate({ id: t.id, date: t.date }),
+                          ),
+                        onError: (e) => toast.error(e.message),
+                      },
+                    )
+                  }
+                  onDeleteTask={(t) =>
+                    removeWithUndo({
+                      qc,
+                      queryKey: "tasks",
+                      id: t.id,
+                      message: `Removed ${t.title}.`,
+                      commit: () => taskM.remove.mutateAsync(t.id),
+                    })
+                  }
                   onRestoreTask={(t) =>
                     taskM.update.mutate(
                       { id: t.id, status: "planned" },
@@ -716,6 +750,8 @@ function TodayPage() {
                 />
               )}
             </section>
+
+            <SomedayList date={date} />
           </div>
 
           <aside className="min-w-0 space-y-6" aria-label="Check in">
@@ -784,7 +820,7 @@ function TodayPage() {
                     hash="wellness"
                     className="text-[12px] text-inksoft underline"
                   >
-                    Edit targets
+                    Edit goals
                   </Link>
                 </div>
                 <ul className="mt-3 space-y-4">
@@ -828,7 +864,7 @@ function TodayPage() {
               </div>
             )}
 
-            {isToday && now !== null && !recentTasks.isLoading && (
+            {isToday && now !== null && (recentTasks.data ?? []).length > 0 && (
               <section>
                 <h2 className="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
                   At a glance
@@ -861,6 +897,7 @@ function TodayPage() {
         open={shutdownOpen}
         onClose={() => setShutdownOpen(false)}
         date={date}
+        now={isToday ? now : null}
         name={name}
         tasks={tasks.data ?? []}
         tomorrowBlocks={tomorrowBlocks}
@@ -874,7 +911,13 @@ function TodayPage() {
         onClose={() => setDraft(null)}
         onSave={saveDraft}
         onDelete={(id) => {
-          taskM.remove.mutate(id, { onSuccess: () => toast.success("Removed.") });
+          removeWithUndo({
+            qc,
+            queryKey: "tasks",
+            id,
+            message: "Removed.",
+            commit: () => taskM.remove.mutateAsync(id),
+          });
           setDraft(null);
         }}
       />

@@ -224,8 +224,9 @@ function FocusPage() {
                 )}
               </div>
               <p className="mt-4 text-[13px] text-inksoft">
-                Keeps running if you switch pages, and you'll get a notification when the time is
-                up.
+                A countdown for deep work. It keeps running if you switch pages, and you'll get a
+                notification when the time is up. To time a task until you finish it instead, tap
+                Start on the task, or Start at the top.
               </p>
             </section>
 

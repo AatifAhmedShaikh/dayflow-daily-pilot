@@ -1,4 +1,5 @@
 import { Check, Ellipsis, Play } from "lucide-react";
+import { useState } from "react";
 import { AlertBell } from "./AlertBell";
 import { CategoryLabel } from "./Categories";
 import { useCategories } from "@/lib/categories";
@@ -8,6 +9,8 @@ import { isCalendarBlock } from "@/lib/calendar";
 import type { TimelineEntry } from "@/lib/scheduler";
 import { fmtDuration, fmtTime, fromMinutes } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { addDays, isoDate } from "@/lib/time";
 
 type Props = {
   entries: TimelineEntry[];
@@ -22,6 +25,8 @@ type Props = {
   onPlanGap: (startMinutes: number, endMinutes: number) => void;
   onStartTask?: ((task: Task) => void) | undefined;
   onRestoreTask?: ((task: Task) => void) | undefined;
+  onMoveTask?: ((task: Task, date: string) => void) | undefined;
+  onDeleteTask?: ((task: Task) => void) | undefined;
 };
 
 function badge(e: TimelineEntry): string {
@@ -30,6 +35,7 @@ function badge(e: TimelineEntry): string {
   if (e.status === "skipped") return "Dropped";
   if (e.status === "in_progress") return "Running";
   if (e.status === "paused") return "Paused";
+  if (e.task?.series_id) return "Repeats";
   return e.task?.source === "exam_plan" ? "Revision" : "";
 }
 
@@ -46,6 +52,8 @@ export function Timeline({
   onPlanGap,
   onStartTask,
   onRestoreTask,
+  onMoveTask,
+  onDeleteTask,
 }: Props) {
   const categories = useCategories();
   if (!entries.length) {
@@ -237,47 +245,16 @@ export function Timeline({
                           Start
                         </button>
                       )}
-                      <details className="relative ml-auto">
-                        <summary
-                          aria-label={`More for ${e.title}`}
-                          className="grid size-8 cursor-pointer list-none place-items-center rounded-full text-inksoft hover:bg-ink/5 [&::-webkit-details-marker]:hidden"
-                        >
-                          <Ellipsis size={16} aria-hidden />
-                        </summary>
-                        <div className="absolute right-0 z-10 mt-1 w-52 rounded-xl border border-line bg-cream p-2 shadow-lg">
-                          <button
-                            onClick={(ev) => {
-                              ev.currentTarget.closest("details")?.removeAttribute("open");
-                              if (e.task) onEditTask(e.task);
-                            }}
-                            className="block w-full rounded-lg px-2 py-1.5 text-left text-[14px] font-semibold hover:bg-ink/5"
-                          >
-                            Edit
-                          </button>
-                          <p className="mt-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-inksoft">
-                            Move or resize
-                          </p>
-                          <div className="mt-1 grid grid-cols-2 gap-1">
-                            {(
-                              [
-                                ["30 min earlier", "30 minutes earlier", onNudgeTask, -30],
-                                ["30 min later", "30 minutes later", onNudgeTask, 30],
-                                ["Shorter", "15 minutes shorter", onResizeTask, -15],
-                                ["Longer", "15 minutes longer", onResizeTask, 15],
-                              ] as const
-                            ).map(([text, label, change, minutes]) => (
-                              <button
-                                key={text}
-                                aria-label={`Make ${e.title} ${label}`}
-                                onClick={() => e.task && change(e.task, minutes)}
-                                className="rounded-lg border border-line px-2 py-1 text-[12px]"
-                              >
-                                {text}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </details>
+                      {e.task && (
+                        <TaskMenu
+                          task={e.task}
+                          onEdit={onEditTask}
+                          onNudge={onNudgeTask}
+                          onResize={onResizeTask}
+                          onMove={onMoveTask}
+                          onDelete={onDeleteTask}
+                        />
+                      )}
                     </div>
                   )}
                   {e.kind === "task" && e.task?.started_at && (
@@ -305,5 +282,89 @@ export function Timeline({
         );
       })}
     </ol>
+  );
+}
+
+const menuItem =
+  "block w-full rounded-lg px-2 py-2 text-left text-[14px] font-semibold hover:bg-ink/5";
+
+/** One menu at a time; it closes on a tap outside, on Escape and after any choice. */
+function TaskMenu({
+  task,
+  onEdit,
+  onNudge,
+  onResize,
+  onMove,
+  onDelete,
+}: {
+  task: Task;
+  onEdit: (t: Task) => void;
+  onNudge: (t: Task, minutes: number) => void;
+  onResize: (t: Task, minutes: number) => void;
+  onMove?: ((t: Task, date: string) => void) | undefined;
+  onDelete?: ((t: Task) => void) | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const run = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
+  const tomorrow = addDays(isoDate(), 1);
+  const timed = !!task.start_time && !!task.end_time;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label={`More for ${task.title}`}
+        className="ml-auto grid size-8 place-items-center rounded-full text-inksoft hover:bg-ink/5"
+      >
+        <Ellipsis size={16} aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-56 rounded-xl border-line bg-cream p-2">
+        <button className={menuItem} onClick={run(() => onEdit(task))}>
+          Edit
+        </button>
+        {onMove && task.date !== tomorrow && (
+          <button className={menuItem} onClick={run(() => onMove(task, tomorrow))}>
+            Move to tomorrow
+          </button>
+        )}
+        {onMove && task.date < isoDate() && (
+          <button className={menuItem} onClick={run(() => onMove(task, isoDate()))}>
+            Move to today
+          </button>
+        )}
+        {timed && (
+          <>
+            <p className="mt-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-inksoft">
+              Move or resize
+            </p>
+            <div className="mt-1 grid grid-cols-2 gap-1">
+              {(
+                [
+                  ["30 min earlier", "30 minutes earlier", onNudge, -30],
+                  ["30 min later", "30 minutes later", onNudge, 30],
+                  ["Shorter", "15 minutes shorter", onResize, -15],
+                  ["Longer", "15 minutes longer", onResize, 15],
+                ] as const
+              ).map(([text, label, change, minutes]) => (
+                <button
+                  key={text}
+                  aria-label={`Make ${task.title} ${label}`}
+                  onClick={() => change(task, minutes)}
+                  className="rounded-lg border border-line px-2 py-1.5 text-[12px]"
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {onDelete && (
+          <button className={`${menuItem} mt-1 text-rose`} onClick={run(() => onDelete(task))}>
+            Delete
+          </button>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

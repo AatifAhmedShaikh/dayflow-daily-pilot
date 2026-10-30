@@ -1,15 +1,15 @@
 import { Link, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { ModeSwitcher } from "@/components/dayflow/ModePanel";
 import {
-  AddBlockRow,
+  AddBlockForm,
   TimetableEditor,
   TimetableUpload,
-  newBlockDraft,
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
 import { signOut, useAuth } from "@/hooks/useAuth";
@@ -46,6 +46,8 @@ import { callName } from "@/lib/personal";
 import { addDays, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
 import { CALENDAR_STEPS } from "@/components/dayflow/ConnectSteps";
 import { haptic } from "@/lib/haptics";
+import { needsIosInstall, useInstall } from "@/lib/install";
+import { removeWithUndo } from "@/lib/undo";
 import { readWellness, wellnessPrefs, WELLNESS_DEFAULTS } from "@/lib/wellness";
 import { Stepper } from "@/components/dayflow/Stepper";
 import { Plus, X } from "lucide-react";
@@ -76,12 +78,12 @@ export const Route = createFileRoute("/_authenticated/settings")({
       { title: "Settings | DayFlow" },
       {
         name: "description",
-        content: "Your timetable, reminders, quiet hours and wellness targets.",
+        content: "Your timetable, reminders, quiet hours and wellness goals.",
       },
       { property: "og:title", content: "Settings | DayFlow" },
       {
         property: "og:description",
-        content: "Your timetable, reminders, quiet hours and wellness targets.",
+        content: "Your timetable, reminders, quiet hours and wellness goals.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -119,13 +121,13 @@ function SettingsPage() {
   const updatePrefs = useUpdatePrefs();
   const blocks = useBlocks();
   const blockM = useBlockMutations();
+  const qc = useQueryClient();
 
   const [name, setName] = useState("");
   const [preferred, setPreferred] = useState("");
   const [wake, setWake] = useState("07:00");
   const [sleep, setSleep] = useState("23:00");
   const [drafts, setDrafts] = useState<BlockDraft[]>([]);
-  const [newBlocks, setNewBlocks] = useState<BlockDraft[]>([]);
 
   useEffect(() => {
     if (!profile.data) return;
@@ -169,41 +171,49 @@ function SettingsPage() {
     ...((prefs.data?.suggestion_preferences ?? {}) as Partial<SuggestionPrefs>),
   };
 
-  function saveBasics() {
-    updateProfile.mutate(
-      {
-        name: name.trim(),
-        preferred_name: preferred.trim() || null,
-        wake_time: wake,
-        sleep_time: sleep,
-      },
-      {
-        onSuccess: () => {
-          const n = callName({ name, preferred_name: preferred });
-          toast.success(n ? `Got it, ${n}.` : "Saved.");
-        },
-      },
+  // every field saves as soon as you leave it, so nothing is lost by switching page
+  function saveBasics(patch: {
+    name?: string;
+    preferred_name?: string | null;
+    wake_time?: string;
+    sleep_time?: string;
+  }) {
+    const was = profile.data;
+    if (!was) return;
+    const changed = Object.entries(patch).some(
+      ([k, v]) =>
+        (k === "wake_time" || k === "sleep_time"
+          ? fmtTime(was[k])
+          : (was[k as "name" | "preferred_name"] ?? null)) !== v,
     );
+    if (!changed) return;
+    updateProfile.mutate(patch, {
+      onSuccess: () => {
+        if ("preferred_name" in patch || "name" in patch) {
+          const n = callName({ name, preferred_name: preferred });
+          if (n) toast.success(`Got it, ${n}.`);
+        }
+      },
+    });
   }
 
-  function saveTimetable() {
-    const existing = drafts.filter((d) => d.id);
-    for (const d of existing) {
-      const original = (blocks.data ?? []).find((b) => b.id === d.id);
-      if (!original) continue;
-      const changed =
-        original.title !== d.title.trim() ||
-        fmtTime(original.start_time) !== d.start_time ||
-        fmtTime(original.end_time) !== d.end_time ||
-        (original.location ?? "") !== d.location ||
-        original.type !== d.type ||
-        original.weekday !== d.weekday;
-      if (!changed) continue;
-      if (d.start_time >= d.end_time) {
-        toast.error(`"${d.title}" ends before it starts.`);
-        return;
-      }
-      blockM.update.mutate({
+  // each class saves the moment you leave it, so there's no Save button to forget
+  function saveBlock(i: number) {
+    const d = drafts[i];
+    const original = d?.id ? (blocks.data ?? []).find((b) => b.id === d.id) : undefined;
+    if (!d || !original) return;
+    const changed =
+      original.title !== d.title.trim() ||
+      fmtTime(original.start_time) !== d.start_time ||
+      fmtTime(original.end_time) !== d.end_time ||
+      (original.location ?? "") !== d.location.trim() ||
+      original.type !== d.type ||
+      original.weekday !== d.weekday;
+    if (!changed) return;
+    if (!d.title.trim()) return void toast.error("A class needs a name.");
+    if (d.start_time >= d.end_time) return void toast.error(`"${d.title}" ends before it starts.`);
+    blockM.update.mutate(
+      {
         id: original.id,
         title: d.title.trim(),
         start_time: d.start_time,
@@ -211,24 +221,28 @@ function SettingsPage() {
         location: d.location.trim() || null,
         type: d.type,
         weekday: d.weekday,
-      });
-    }
-    const fresh = newBlocks.filter((b) => b.title.trim() && b.start_time < b.end_time);
-    if (fresh.length) {
-      blockM.create.mutate(
-        fresh.map((b) => ({
-          weekday: b.weekday,
-          title: b.title.trim(),
-          start_time: b.start_time,
-          end_time: b.end_time,
-          location: b.location.trim() || null,
-          type: b.type,
-          locked: true,
-        })),
-        { onSuccess: () => setNewBlocks([]) },
-      );
-    }
-    toast.success("Timetable updated.");
+      },
+      { onError: (e) => toast.error(e.message) },
+    );
+  }
+
+  function createBlocks(list: BlockDraft[]) {
+    blockM.create.mutate(
+      list.map((b) => ({
+        weekday: b.weekday,
+        title: b.title.trim(),
+        start_time: b.start_time,
+        end_time: b.end_time,
+        location: b.location.trim() || null,
+        type: b.type,
+        locked: true,
+      })),
+      {
+        onSuccess: () =>
+          toast.success(list.length === 1 ? `Added ${list[0]!.title}.` : `Added ${list.length}.`),
+        onError: (e) => toast.error(e.message),
+      },
+    );
   }
 
   // until your settings arrive, the controls would show (and save) defaults
@@ -249,27 +263,30 @@ function SettingsPage() {
       <div className="space-y-6">
         <PageHeader eyebrow="Your setup" title="Settings" />
 
-        <nav
-          aria-label="Settings sections"
-          className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
-        >
-          {TABS.map((t) => (
-            <Link
-              key={t.key}
-              to="/settings"
-              search={{ tab: t.key }}
-              replace
-              aria-current={t.key === tab ? "page" : undefined}
-              className={`-mb-px shrink-0 border-b-2 px-3 pb-2.5 pt-1 text-[14px] font-semibold transition-colors ${
-                t.key === tab
-                  ? "border-ink text-ink"
-                  : "border-transparent text-inksoft hover:text-ink"
-              }`}
-            >
-              {t.label}
-            </Link>
-          ))}
-        </nav>
+        <div className="sticky top-[57px] z-10 -mx-4 flex items-end gap-2 border-b border-line bg-paper px-4 sm:mx-0 sm:px-0 min-[900px]:top-0">
+          <nav
+            aria-label="Settings sections"
+            className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]"
+          >
+            {TABS.map((t) => (
+              <Link
+                key={t.key}
+                to="/settings"
+                search={{ tab: t.key }}
+                replace
+                aria-current={t.key === tab ? "page" : undefined}
+                className={`-mb-px shrink-0 border-b-2 px-3 pb-2.5 pt-1 text-[14px] font-semibold transition-colors ${
+                  t.key === tab
+                    ? "border-ink text-ink"
+                    : "border-transparent text-inksoft hover:text-ink"
+                }`}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </nav>
+          <SaveStatus />
+        </div>
 
         {tab === "you" && <AccountAccess />}
 
@@ -279,7 +296,12 @@ function SettingsPage() {
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <label className="block">
                 <span className={label}>Name</span>
-                <input value={name} onChange={(e) => setName(e.target.value)} className={input} />
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onBlur={() => name.trim() && saveBasics({ name: name.trim() })}
+                  className={input}
+                />
               </label>
               <label className="block sm:col-span-2">
                 <span className={label}>What should DayFlow call you?</span>
@@ -287,6 +309,7 @@ function SettingsPage() {
                   value={preferred}
                   maxLength={40}
                   onChange={(e) => setPreferred(e.target.value)}
+                  onBlur={() => saveBasics({ preferred_name: preferred.trim() || null })}
                   placeholder={name.trim().split(/\s+/)[0] || "A nickname"}
                   className={input}
                 />
@@ -296,7 +319,10 @@ function SettingsPage() {
                 <input
                   type="time"
                   value={wake}
-                  onChange={(e) => setWake(e.target.value)}
+                  onChange={(e) => {
+                    setWake(e.target.value);
+                    if (e.target.value) saveBasics({ wake_time: e.target.value });
+                  }}
                   className={input}
                 />
               </label>
@@ -305,14 +331,14 @@ function SettingsPage() {
                 <input
                   type="time"
                   value={sleep}
-                  onChange={(e) => setSleep(e.target.value)}
+                  onChange={(e) => {
+                    setSleep(e.target.value);
+                    if (e.target.value) saveBasics({ sleep_time: e.target.value });
+                  }}
                   className={input}
                 />
               </label>
             </div>
-            <DFButton className="mt-4" size="sm" onClick={saveBasics}>
-              Save
-            </DFButton>
           </section>
         )}
 
@@ -329,39 +355,28 @@ function SettingsPage() {
               onChange={(i, patch) =>
                 setDrafts((prev) => prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)))
               }
+              onCommit={saveBlock}
               onRemove={(i) => {
                 const target = drafts[i];
-                if (target?.id) blockM.remove.mutate(target.id);
-                setDrafts((prev) => prev.filter((_, idx) => idx !== i));
+                if (!target?.id) return;
+                removeWithUndo({
+                  qc,
+                  queryKey: "blocks",
+                  id: target.id,
+                  message: `Removed ${target.title}.`,
+                  commit: () => blockM.remove.mutateAsync(target.id!),
+                });
               }}
             />
-            {newBlocks.length > 0 && (
-              <div className="mt-2 border-t border-line pt-2">
-                <p className={label}>New blocks</p>
-                <TimetableEditor
-                  blocks={newBlocks}
-                  onChange={(i, patch) =>
-                    setNewBlocks((prev) =>
-                      prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)),
-                    )
-                  }
-                  onRemove={(i) => setNewBlocks((prev) => prev.filter((_, idx) => idx !== i))}
-                />
-              </div>
-            )}
+            <AddBlockForm onAdd={createBlocks} />
             <div className="mt-4">
               <TimetableUpload
                 onBlocks={(found) => {
-                  const known = new Set(
-                    drafts
-                      .concat(newBlocks)
-                      .map((b) => `${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`),
-                  );
-                  const fresh = found.filter(
-                    (b) =>
-                      !known.has(`${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`),
-                  );
-                  setNewBlocks((prev) => [...prev, ...fresh]);
+                  const key = (b: BlockDraft) =>
+                    `${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`;
+                  const known = new Set(drafts.map(key));
+                  const fresh = found.filter((b) => b.title.trim() && !known.has(key(b)));
+                  if (fresh.length) createBlocks(fresh);
                   if (fresh.length < found.length)
                     toast(
                       `${found.length - fresh.length} were already in your timetable and were skipped.`,
@@ -369,10 +384,6 @@ function SettingsPage() {
                 }}
               />
             </div>
-            <AddBlockRow onAdd={(wd) => setNewBlocks((prev) => [...prev, newBlockDraft(wd)])} />
-            <DFButton className="mt-4" size="sm" onClick={saveTimetable}>
-              Save timetable
-            </DFButton>
           </section>
         )}
 
@@ -386,6 +397,7 @@ function SettingsPage() {
             </p>
             <CalendarSettings provider="google" />
             <CalendarSettings provider="outlook" />
+            <CalendarFeedSettings />
             <ClassroomSettings />
             <HolidaySettings />
           </>
@@ -528,6 +540,8 @@ function SettingsPage() {
           </>
         )}
 
+        {tab === "you" && <InstallApp />}
+
         {tab === "you" && (
           <section className="rounded-2xl border border-line bg-cream p-5">
             <h2 className="text-[18px] font-extrabold">Account</h2>
@@ -539,6 +553,7 @@ function SettingsPage() {
               <DFButton variant="outline" size="sm" onClick={() => navigate({ to: "/onboarding" })}>
                 Redo setup
               </DFButton>
+              <DownloadData />
               <ResetAccount />
               <PasswordButton />
               <DFButton
@@ -584,7 +599,7 @@ function WellnessTargets() {
 
   return (
     <section id="wellness" className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[18px] font-extrabold">Wellness targets</h2>
+      <h2 className="text-[18px] font-extrabold">Wellness goals</h2>
       <p className="mt-1 text-[14px] text-inksoft">
         Leave these as they are to keep the defaults, or set your own. Anything you add shows up in
         Today's quick log.
@@ -1536,5 +1551,214 @@ function NotificationSetup() {
         </div>
       )}
     </div>
+  );
+}
+
+/** "Saving…" while any change is on its way, then "Saved ✓" for a moment. */
+function SaveStatus() {
+  const busy = useIsMutating() > 0;
+  const [shown, setShown] = useState<"saving" | "saved" | null>(null);
+  useEffect(() => {
+    if (busy) return setShown("saving");
+    setShown((was) => (was ? "saved" : null));
+    const id = setTimeout(() => setShown(null), 1800);
+    return () => clearTimeout(id);
+  }, [busy]);
+  return (
+    <span aria-live="polite" className="shrink-0 pb-2.5 text-[13px] font-semibold text-olive">
+      {shown === "saving" ? "Saving…" : shown === "saved" ? "Saved ✓" : ""}
+    </span>
+  );
+}
+
+/** A private link that puts the DayFlow plan into Google Calendar, Outlook or Apple Calendar. */
+function CalendarFeedSettings() {
+  const qc = useQueryClient();
+  const feed = useQuery({
+    queryKey: ["calendar-feed"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("calendar_feeds").select("token").maybeSingle();
+      if (error) throw new Error(error.message);
+      return data?.token ?? null;
+    },
+  });
+  const [busy, setBusy] = useState(false);
+  const url = feed.data ? `${location.origin}/api/calendar/${feed.data}.ics` : "";
+
+  async function change(make: boolean) {
+    setBusy(true);
+    try {
+      const uid = await currentUserId();
+      const del = await supabase.from("calendar_feeds").delete().eq("user_id", uid);
+      if (del.error) throw new Error(del.error.message);
+      if (make) {
+        const ins = await supabase.from("calendar_feeds").insert({ user_id: uid });
+        if (ins.error) throw new Error(ins.error.message);
+      }
+      await qc.invalidateQueries({ queryKey: ["calendar-feed"] });
+      toast.success(
+        make ? "Your private link is ready." : "The link is off. Calendars using it stop updating.",
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[18px] font-extrabold">See DayFlow in your calendar</h2>
+      <p className="mt-1 text-[14px] text-inksoft">
+        A private link that shows your plan and deadlines in Google Calendar, Outlook or Apple
+        Calendar. It updates by itself, and only reads from DayFlow.
+      </p>
+      {feed.isLoading ? null : !feed.data ? (
+        <DFButton className="mt-3" size="sm" disabled={busy} onClick={() => change(true)}>
+          Create my private link
+        </DFButton>
+      ) : (
+        <>
+          <div className="mt-3 flex gap-2">
+            <input
+              readOnly
+              value={url}
+              aria-label="Your private calendar link"
+              className={`${input} text-[13px]`}
+              onFocus={(e) => e.target.select()}
+            />
+            <DFButton
+              size="sm"
+              className="h-11"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(url);
+                  toast.success("Copied.");
+                } catch {
+                  toast("Select the link and copy it.");
+                }
+              }}
+            >
+              Copy
+            </DFButton>
+          </div>
+          <ul className="mt-3 space-y-1 text-[14px]">
+            <li>
+              <b>Google Calendar</b> on a computer: Other calendars, +, From URL, then paste.
+            </li>
+            <li>
+              <b>Outlook</b>: Add calendar, Subscribe from web, then paste.
+            </li>
+            <li>
+              <b>Apple Calendar</b>:{" "}
+              <a href={url.replace(/^https?:/, "webcal:")} className="underline">
+                open it here
+              </a>
+              .
+            </li>
+          </ul>
+          <p className="mt-2 text-[13px] text-inksoft">
+            Keep it private: anyone with the link can see your plan. Google can take a few hours to
+            show changes.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <DFButton size="sm" variant="quiet" disabled={busy} onClick={() => change(true)}>
+              Make a new link
+            </DFButton>
+            <DFButton size="sm" variant="quiet" disabled={busy} onClick={() => change(false)}>
+              Turn it off
+            </DFButton>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Install DayFlow as an app: one tap where the browser allows it, steps on iPhone. */
+function InstallApp() {
+  const { canInstall, install } = useInstall();
+  const [ios, setIos] = useState(false);
+  useEffect(() => setIos(needsIosInstall()), []);
+  if (!canInstall && !ios) return null;
+  return (
+    <section className="rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[18px] font-extrabold">Install the app</h2>
+      <p className="mt-1 text-[14px] text-inksoft">
+        DayFlow then opens from your home screen like any other app, and reminders arrive more
+        reliably.
+      </p>
+      {canInstall ? (
+        <DFButton
+          className="mt-3"
+          size="sm"
+          onClick={async () => {
+            if (await install()) toast.success("Installed. Find DayFlow on your home screen.");
+          }}
+        >
+          Install DayFlow
+        </DFButton>
+      ) : (
+        <p className="mt-2 text-[14px]">
+          In Safari, tap the Share button, then Add to Home Screen.
+        </p>
+      )}
+    </section>
+  );
+}
+
+const EXPORT_TABLES = [
+  "profiles",
+  "user_preferences",
+  "timetable_blocks",
+  "tasks",
+  "task_series",
+  "goals",
+  "exams_deadlines",
+  "checklists",
+  "checklist_runs",
+  "courses",
+  "mood_entries",
+  "habit_logs",
+  "focus_sessions",
+  "custom_categories",
+] as const;
+
+/** Everything DayFlow holds for you, as one file you keep. */
+function DownloadData() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <DFButton
+      variant="quiet"
+      size="sm"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const out: Record<string, unknown> = { exported_at: new Date().toISOString() };
+          for (const table of EXPORT_TABLES) {
+            const { data, error } = await supabase.from(table as "tasks").select("*");
+            if (error) throw new Error(error.message);
+            out[table] = data;
+          }
+          const href = URL.createObjectURL(
+            new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }),
+          );
+          const a = Object.assign(document.createElement("a"), {
+            href,
+            download: `dayflow-${isoDate()}.json`,
+          });
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(href), 1000);
+          toast.success("Your data is downloading.");
+        } catch (e) {
+          toast.error((e as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? "Preparing…" : "Download my data"}
+    </DFButton>
   );
 }

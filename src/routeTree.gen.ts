@@ -27,6 +27,7 @@ import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedTodayRouteImport } from './routes/_authenticated/today'
 import { Route as AuthenticatedWeekRouteImport } from './routes/_authenticated/week'
 import { Route as AuthenticatedYearRouteImport } from './routes/_authenticated/year'
+import { Route as ApiCalendarTokenRouteImport } from './routes/api/calendar/$token'
 import { Route as ApiPushDispatchRouteImport } from './routes/api/push/dispatch'
 
 const IndexRoute = IndexRouteImport.update({
@@ -118,6 +119,11 @@ const AuthenticatedYearRoute = AuthenticatedYearRouteImport.update({
   path: '/year',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiCalendarTokenRoute = ApiCalendarTokenRouteImport.update({
+  id: '/api/calendar/$token',
+  path: '/api/calendar/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPushDispatchRoute = ApiPushDispatchRouteImport.update({
   id: '/api/push/dispatch',
   path: '/api/push/dispatch',
@@ -142,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/today': typeof AuthenticatedTodayRoute
   '/week': typeof AuthenticatedWeekRoute
   '/year': typeof AuthenticatedYearRoute
+  '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/push/dispatch': typeof ApiPushDispatchRoute
 }
 export interface FileRoutesByTo {
@@ -162,6 +169,7 @@ export interface FileRoutesByTo {
   '/today': typeof AuthenticatedTodayRoute
   '/week': typeof AuthenticatedWeekRoute
   '/year': typeof AuthenticatedYearRoute
+  '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/push/dispatch': typeof ApiPushDispatchRoute
 }
 export interface FileRoutesById {
@@ -184,6 +192,7 @@ export interface FileRoutesById {
   '/_authenticated/today': typeof AuthenticatedTodayRoute
   '/_authenticated/week': typeof AuthenticatedWeekRoute
   '/_authenticated/year': typeof AuthenticatedYearRoute
+  '/api/calendar/$token': typeof ApiCalendarTokenRoute
   '/api/push/dispatch': typeof ApiPushDispatchRoute
 }
 export interface FileRouteTypes {
@@ -206,6 +215,7 @@ export interface FileRouteTypes {
     | '/today'
     | '/week'
     | '/year'
+    | '/api/calendar/$token'
     | '/api/push/dispatch'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -226,6 +236,7 @@ export interface FileRouteTypes {
     | '/today'
     | '/week'
     | '/year'
+    | '/api/calendar/$token'
     | '/api/push/dispatch'
   id:
     | '__root__'
@@ -247,6 +258,7 @@ export interface FileRouteTypes {
     | '/_authenticated/today'
     | '/_authenticated/week'
     | '/_authenticated/year'
+    | '/api/calendar/$token'
     | '/api/push/dispatch'
   fileRoutesById: FileRoutesById
 }
@@ -255,6 +267,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiCalendarTokenRoute: typeof ApiCalendarTokenRoute
   ApiPushDispatchRoute: typeof ApiPushDispatchRoute
 }
 
@@ -386,6 +399,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedYearRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/calendar/$token': {
+      id: '/api/calendar/$token'
+      path: '/api/calendar/$token'
+      fullPath: '/api/calendar/$token'
+      preLoaderRoute: typeof ApiCalendarTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/push/dispatch': {
       id: '/api/push/dispatch'
       path: '/api/push/dispatch'
@@ -438,6 +458,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiCalendarTokenRoute: ApiCalendarTokenRoute,
   ApiPushDispatchRoute: ApiPushDispatchRoute,
 }
 export const routeTree = rootRouteImport

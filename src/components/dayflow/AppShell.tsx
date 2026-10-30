@@ -8,6 +8,7 @@ import {
   CalendarDays,
   ChartColumn,
   ChevronRight,
+  Download,
   Ellipsis,
   GraduationCap,
   Hourglass,
@@ -19,12 +20,17 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { AlarmWatcher } from "./Clock";
+import { FocusBar } from "./FocusBar";
+import { SearchButton } from "./Search";
 import { signOut } from "@/hooks/useAuth";
 import { useFocusState } from "@/lib/focus-timer";
 import { resolveTheme } from "@/lib/modes";
 import { REMEMBERED_NAME, callName } from "@/lib/personal";
 import { useProfile, useSuggestions, useUi } from "@/lib/api";
 import { isoDate, nowMinutes } from "@/lib/time";
+import { topUpSeries } from "@/lib/repeat";
+import { useInstall } from "@/lib/install";
+import { useQueryClient } from "@tanstack/react-query";
 import { haptic } from "@/lib/haptics";
 
 type Page = { to: string; label: string };
@@ -59,19 +65,20 @@ const SECTIONS: Section[] = [
   },
   {
     key: "focus",
-    label: "Focus",
+    // the page holds the focus timer, a stopwatch and alarms, so "Clock" says it all
+    label: "Clock",
     icon: AlarmClock,
-    blurb: "Timer, stopwatch and alarms",
-    pages: [{ to: "/focus", label: "Focus" }],
+    blurb: "Focus timer, stopwatch and alarms",
+    pages: [{ to: "/focus", label: "Clock" }],
   },
   {
     key: "progress",
     label: "Progress",
     icon: ChartColumn,
-    blurb: "Insights, balance and reflection",
+    blurb: "Insights, goals and reflection",
     pages: [
       { to: "/insights", label: "Insights" },
-      { to: "/balance", label: "Balance" },
+      { to: "/balance", label: "Goals" },
       { to: "/reflection", label: "Reflection" },
     ],
   },
@@ -113,6 +120,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const active = sectionOf(pathname);
   const [moreOpen, setMoreOpen] = useState(false);
+  const { canInstall, install } = useInstall();
   const { data: suggestions = [] } = useSuggestions(isoDate());
   const pending = suggestions.filter((s) => s.status === "pending").length;
   // the grades and attendance page is only for students
@@ -149,6 +157,18 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [name]);
 
+  // keeps repeating tasks topped up two weeks ahead, once a day
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!profile?.onboarded) return;
+    topUpSeries(isoDate()).then(
+      (made) => {
+        if (made) void qc.invalidateQueries({ queryKey: ["tasks"] });
+      },
+      () => {},
+    );
+  }, [profile?.onboarded, qc]);
+
   useEffect(() => {
     if (!isLoading && profile && !profile.onboarded) {
       navigate({ to: "/onboarding", replace: true });
@@ -172,9 +192,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex items-center justify-between gap-2 min-[900px]:block">
           <Link to="/today" className="flex items-center gap-2.5 min-[900px]:px-2">
             <img src="/logo.png" alt="" width={36} height={36} className="size-8 shrink-0" />
-            <span className="text-[19px] font-extrabold tracking-tight">DayFlow</span>
+            <span className="text-[19px] font-extrabold tracking-tight max-[379px]:sr-only">
+              DayFlow
+            </span>
           </Link>
-          <div className="flex gap-2 min-[900px]:mt-6 min-[900px]:px-1">
+          <div className="flex gap-2 min-[900px]:mt-6 min-[900px]:flex-wrap min-[900px]:px-1">
+            <SearchButton />
             <StartNowButton compact />
             <QuickAddButton compact />
           </div>
@@ -230,6 +253,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto w-full max-w-[1080px]">
           {active && active.pages.length > 1 && <SectionTabs section={active} />}
           <RunningTaskCard />
+          <FocusBar />
           <AlarmWatcher />
           {children}
         </div>
@@ -316,6 +340,25 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </li>
                   ))}
                 </ul>
+                {canInstall && (
+                  <button
+                    onClick={async () => {
+                      setMoreOpen(false);
+                      await install();
+                    }}
+                    className="mt-1 flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-ink/5"
+                  >
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-paper">
+                      <Download size={19} aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold">Install the app</span>
+                      <span className="block text-[13px] text-inksoft">
+                        Opens like any other app, with reminders
+                      </span>
+                    </span>
+                  </button>
+                )}
                 <div className="mt-3 flex items-center gap-3 border-t border-line px-3 pt-4">
                   <span className="grid size-9 shrink-0 place-items-center rounded-full bg-amber text-[13px] font-bold text-ink">
                     {initials}

@@ -1,0 +1,114 @@
+import { addDays, fromMinutes, weekdayOf } from "@/lib/time";
+
+export type QuickAdd = {
+  title: string;
+  /** the day it lands on, or null for the Someday list */
+  date: string | null;
+  start: string | null;
+  end: string | null;
+  /** weekdays it repeats on (0 = Sunday); empty = once */
+  repeat: number[];
+};
+
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const DAY_WORD =
+  /\b(?:on\s+)?(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|rsday|urday)?\b/i;
+
+/** 6 with no am/pm reads as 6pm, because nobody plans a gym session for 6 in the morning by accident. */
+function toMinutesOfDay(h: number, m: number, meridiem: string | undefined, guess: boolean) {
+  let hour = h;
+  const mer = meridiem?.toLowerCase();
+  if (mer === "pm" && hour < 12) hour += 12;
+  if (mer === "am" && hour === 12) hour = 0;
+  if (!mer && guess && hour >= 1 && hour <= 7) hour += 12;
+  if (hour > 23 || m > 59) return null;
+  return hour * 60 + m;
+}
+
+/**
+ * Reads one line like "Gym 6pm", "Call mum tomorrow at 7", "Revise 4-6pm fri" or
+ * "Learn Docker someday" into a task. Anything it doesn't recognise stays in the title.
+ */
+export function parseQuickAdd(text: string, today: string): QuickAdd {
+  let rest = ` ${text.trim()} `;
+  const take = (re: RegExp) => {
+    const m = rest.match(re);
+    if (m) rest = rest.replace(m[0], " ");
+    return m;
+  };
+
+  let repeat: number[] = [];
+  if (take(/\s(?:every\s*day|daily)\s/i)) repeat = [0, 1, 2, 3, 4, 5, 6];
+  else if (take(/\severy\s+weekdays?\s/i)) repeat = [1, 2, 3, 4, 5];
+  else {
+    const week = take(/\severy\s+week(end)?s?\s/i);
+    const every = week
+      ? null
+      : take(
+          /\severy\s+((?:(?:sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|rsday|urday)?\b(?:\s*(?:,|&|and)\s*|\s+)?)+)/i,
+        );
+    if (week) repeat = week[1] ? [0, 6] : [weekdayOf(today)];
+    else if (every)
+      repeat = [
+        ...new Set(
+          every[1]!
+            .match(/sun|mon|tue|wed|thu|fri|sat/gi)!
+            .map((d) => DAYS.indexOf(d.toLowerCase())),
+        ),
+      ];
+  }
+
+  let date: string | null = today;
+  if (take(/\s(someday|some day|later)\s/i)) date = null;
+  else if (take(/\s(tomorrow|tmrw|tmr)\s/i)) date = addDays(today, 1);
+  else if (take(/\s(today|tonight)\s/i)) date = today;
+  else {
+    const d = take(DAY_WORD);
+    if (d) {
+      const want = DAYS.indexOf(d[1]!.slice(0, 3).toLowerCase());
+      date = addDays(today, (want - weekdayOf(today) + 7) % 7);
+    }
+  }
+
+  let start: number | null = null;
+  let end: number | null = null;
+  // "3-4" alone could be chapters, so a range needs am/pm, a colon or "from"
+  const range = rest.match(
+    /\s(?:from\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|to|until)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s/i,
+  );
+  if (range && (range[2] || range[3] || range[5] || range[6] || /from/i.test(range[0]))) {
+    rest = rest.replace(range[0], " ");
+    const mer2 = range[6];
+    end = toMinutesOfDay(+range[4]!, +(range[5] ?? 0), mer2, true);
+    start = toMinutesOfDay(+range[1]!, +(range[2] ?? 0), range[3] ?? mer2, true);
+    if (start !== null && end !== null && end <= start) end = null;
+  } else {
+    const at =
+      take(/\s(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s/i) ??
+      take(/\s(?:at\s+)?(\d{1,2}):(\d{2})()\s/i) ??
+      take(/\sat\s+(\d{1,2})()()\s/i);
+    if (at) start = toMinutesOfDay(+at[1]!, +(at[2] || 0), at[3] || undefined, !at[3]);
+  }
+  if (date === null) {
+    start = end = null;
+    repeat = [];
+  }
+
+  const dur = take(/\sfor\s+(\d+(?:\.\d+)?)\s*(m|mins?|minutes?|h|hrs?|hours?)\s/i);
+  if (start !== null && end === null) {
+    const minutes = dur ? Math.round(+dur[1]! * (/^h/i.test(dur[2]!) ? 60 : 1)) : 60;
+    end = Math.min(start + Math.max(5, minutes), 23 * 60 + 59);
+  }
+
+  const title = rest
+    .replace(/\s+(at|on)\s*$/i, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return {
+    title: title.charAt(0).toUpperCase() + title.slice(1),
+    date,
+    start: start === null ? null : fromMinutes(start),
+    end: end === null || start === null ? null : fromMinutes(end),
+    repeat,
+  };
+}

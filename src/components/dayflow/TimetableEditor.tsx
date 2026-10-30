@@ -29,53 +29,58 @@ export function newBlockDraft(weekday = 1): BlockDraft {
   };
 }
 
-/** Editable list of fixed weekly commitments. Fully controlled. */
+// weeks start on Monday everywhere else in DayFlow, so here too
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/**
+ * Your fixed week as short rows; tap one to change it. Fully controlled: `onCommit`
+ * runs when you leave a field or tap Done, so a screen can save that block there and then.
+ */
 export function TimetableEditor({
   blocks,
   onChange,
   onRemove,
+  onCommit,
 }: {
   blocks: BlockDraft[];
   onChange: (index: number, patch: Partial<BlockDraft>) => void;
   onRemove: (index: number) => void;
+  onCommit?: (index: number) => void;
 }) {
-  const [openDay, setOpenDay] = useState<number | null>(null);
-  const byDay = WEEKDAY_FULL.map((_, wd) =>
-    blocks
+  const [editing, setEditing] = useState<number | null>(null);
+  const byDay = WEEK_ORDER.map((wd) => ({
+    wd,
+    items: blocks
       .map((b, i) => ({ b, i }))
       .filter((x) => x.b.weekday === wd)
       .sort((a, z) => a.b.start_time.localeCompare(z.b.start_time)),
-  );
+  }));
+  const free = byDay.filter((d) => !d.items.length).map((d) => SHORT[d.wd]);
 
   return (
-    <div className="divide-y divide-line">
-      {WEEKDAY_FULL.map((day, wd) => {
-        const items = byDay[wd]!;
-        const expanded = openDay === wd || items.length > 0;
-        return (
-          <section key={day} className="py-3">
-            <button
-              onClick={() => setOpenDay(openDay === wd ? null : wd)}
-              className="flex w-full items-center justify-between text-left"
-              aria-expanded={expanded}
-            >
-              <span className="text-[15px] font-semibold">{day}</span>
-              <span className="text-[13px] text-inksoft">
-                {items.length ? `${items.length} fixed` : "nothing fixed"}
-              </span>
-            </button>
-
-            {expanded && (
-              <div className="mt-3 space-y-3">
-                {items.map(({ b, i }) => (
-                  <div
+    <div className="mt-3 space-y-4">
+      {byDay
+        .filter((d) => d.items.length)
+        .map(({ wd, items }) => (
+          <section key={wd}>
+            <h3 className="text-[13px] font-bold uppercase tracking-[0.14em] text-inksoft">
+              {WEEKDAY_FULL[wd]}
+            </h3>
+            <ul className="mt-1.5 space-y-1.5">
+              {items.map(({ b, i }) =>
+                editing === i || !b.title.trim() ? (
+                  <li
                     key={b.id ?? `new-${i}`}
-                    className="rounded-xl border border-line bg-cream p-3"
+                    className="rounded-xl border border-ink/20 bg-cream p-3"
                   >
                     <input
+                      autoFocus={!b.title}
                       value={b.title}
                       onChange={(e) => onChange(i, { title: e.target.value })}
+                      onBlur={() => onCommit?.(i)}
                       placeholder="Subject or meeting"
+                      aria-label="Name"
                       className="h-10 w-full rounded-lg border border-line bg-paper px-2.5 text-[15px] font-medium outline-none focus:border-ink"
                     />
                     <div className="mt-2 grid grid-cols-2 gap-2">
@@ -83,6 +88,7 @@ export function TimetableEditor({
                         type="time"
                         value={b.start_time}
                         onChange={(e) => onChange(i, { start_time: e.target.value })}
+                        onBlur={() => onCommit?.(i)}
                         aria-label="Start time"
                         className={smallInput}
                       />
@@ -90,12 +96,14 @@ export function TimetableEditor({
                         type="time"
                         value={b.end_time}
                         onChange={(e) => onChange(i, { end_time: e.target.value })}
+                        onBlur={() => onCommit?.(i)}
                         aria-label="End time"
                         className={smallInput}
                       />
                       <input
                         value={b.location}
                         onChange={(e) => onChange(i, { location: e.target.value })}
+                        onBlur={() => onCommit?.(i)}
                         placeholder="Where"
                         aria-label="Location"
                         className={smallInput}
@@ -103,6 +111,7 @@ export function TimetableEditor({
                       <select
                         value={b.type}
                         onChange={(e) => onChange(i, { type: e.target.value as BlockType })}
+                        onBlur={() => onCommit?.(i)}
                         aria-label="Type"
                         className={smallInput}
                       >
@@ -113,43 +122,159 @@ export function TimetableEditor({
                         ))}
                       </select>
                     </div>
+                    <div className="mt-2.5 flex items-center gap-3">
+                      <DFButton
+                        size="sm"
+                        onClick={() => {
+                          onCommit?.(i);
+                          setEditing(null);
+                        }}
+                      >
+                        Done
+                      </DFButton>
+                      <button
+                        onClick={() => {
+                          setEditing(null);
+                          onRemove(i);
+                        }}
+                        className="text-[13px] text-rose underline"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </li>
+                ) : (
+                  <li key={b.id ?? `new-${i}`}>
                     <button
-                      onClick={() => onRemove(i)}
-                      className="mt-2 text-[13px] text-rose underline"
+                      onClick={() => setEditing(i)}
+                      aria-label={`Edit ${b.title}, ${WEEKDAY_FULL[wd]} ${b.start_time}`}
+                      className="flex w-full items-baseline gap-3 rounded-xl border border-line bg-cream px-3 py-2.5 text-left hover:border-ink/30"
                     >
-                      Remove
+                      <span className="w-[92px] shrink-0 text-[13px] font-semibold tnum">
+                        {b.start_time} to {b.end_time}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-semibold">{b.title}</span>
+                        <span className="block truncate text-[12px] text-inksoft">
+                          {[typeLabel(b.type), b.location].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
                     </button>
-                  </div>
-                ))}
-              </div>
-            )}
+                  </li>
+                ),
+              )}
+            </ul>
           </section>
-        );
-      })}
+        ))}
+      {free.length > 0 && (
+        <p className="text-[13px] text-inksoft">
+          {free.length === 7 ? "Nothing fixed yet." : `Nothing fixed on ${free.join(", ")}.`}
+        </p>
+      )}
     </div>
   );
 }
 
-export function AddBlockRow({ onAdd }: { onAdd: (weekday: number) => void }) {
-  const [weekday, setWeekday] = useState(1);
-  return (
-    <div className="mt-4 flex items-center gap-2">
-      <select
-        value={weekday}
-        onChange={(e) => setWeekday(Number(e.target.value))}
-        aria-label="Day to add to"
-        className={smallInput}
-      >
-        {WEEKDAY_FULL.map((d, i) => (
-          <option key={d} value={i}>
-            {d}
-          </option>
-        ))}
-      </select>
-      <DFButton variant="outline" size="sm" onClick={() => onAdd(weekday)}>
-        Add a fixed block
+/** Add one class or meeting to as many days as it happens on, in one go. */
+export function AddBlockForm({ onAdd }: { onAdd: (blocks: BlockDraft[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [days, setDays] = useState<number[]>([1]);
+  const [draft, setDraft] = useState(() => newBlockDraft(1));
+  if (!open)
+    return (
+      <DFButton variant="outline" size="sm" className="mt-4" onClick={() => setOpen(true)}>
+        + Add a class or fixed block
       </DFButton>
-    </div>
+    );
+  return (
+    <form
+      className="mt-4 space-y-3 rounded-xl border border-ink/20 bg-cream p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!draft.title.trim() || !days.length) {
+          toast.error("It needs a name and at least one day.");
+          return;
+        }
+        if (draft.start_time >= draft.end_time) {
+          toast.error("The end time needs to be after the start time.");
+          return;
+        }
+        onAdd(days.map((weekday) => ({ ...draft, title: draft.title.trim(), weekday })));
+        setDraft(newBlockDraft(1));
+        setDays([1]);
+        setOpen(false);
+      }}
+    >
+      <input
+        autoFocus
+        value={draft.title}
+        onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+        placeholder="Subject or meeting"
+        aria-label="Name"
+        className="h-10 w-full rounded-lg border border-line bg-paper px-2.5 text-[15px] font-medium outline-none focus:border-ink"
+      />
+      <div role="group" aria-label="Days" className="flex flex-wrap gap-1.5">
+        {WEEK_ORDER.map((wd) => {
+          const on = days.includes(wd);
+          return (
+            <button
+              key={wd}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setDays(on ? days.filter((d) => d !== wd) : [...days, wd])}
+              className={`h-9 min-w-[46px] rounded-full px-2.5 text-[13px] font-semibold ${
+                on ? "bg-ink text-cream" : "border border-line text-inksoft"
+              }`}
+            >
+              {SHORT[wd]}
+            </button>
+          );
+        })}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <input
+          type="time"
+          value={draft.start_time}
+          onChange={(e) => setDraft({ ...draft, start_time: e.target.value })}
+          aria-label="Start time"
+          className={smallInput}
+        />
+        <input
+          type="time"
+          value={draft.end_time}
+          onChange={(e) => setDraft({ ...draft, end_time: e.target.value })}
+          aria-label="End time"
+          className={smallInput}
+        />
+        <input
+          value={draft.location}
+          onChange={(e) => setDraft({ ...draft, location: e.target.value })}
+          placeholder="Where"
+          aria-label="Location"
+          className={smallInput}
+        />
+        <select
+          value={draft.type}
+          onChange={(e) => setDraft({ ...draft, type: e.target.value as BlockType })}
+          aria-label="Type"
+          className={smallInput}
+        >
+          {TYPES.map((t) => (
+            <option key={t} value={t}>
+              {typeLabel(t)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex gap-2">
+        <DFButton type="submit" size="sm">
+          Add{days.length > 1 ? ` to ${days.length} days` : ""}
+        </DFButton>
+        <DFButton variant="quiet" size="sm" onClick={() => setOpen(false)}>
+          Cancel
+        </DFButton>
+      </div>
+    </form>
   );
 }
 

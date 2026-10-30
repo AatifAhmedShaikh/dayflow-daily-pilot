@@ -6,20 +6,22 @@ import { useTaskMutations, type Block, type Task } from "@/lib/api";
 import { nextFreeSlot, taskSpan, type Gap } from "@/lib/scheduler";
 import { addDays, fmtTime, toMinutes } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
+import { toastUndo } from "@/lib/undo";
 
-type Choice = "tomorrow" | "date" | "drop";
+type Choice = "keep" | "tomorrow" | "date" | "drop";
 
 export const closedKey = (date: string) => `dayflow:closed:${date}`;
 
 /**
  * End-of-day review: see what got done, send what didn't somewhere sensible,
- * name tomorrow's priorities and close the day. Everything has a default, so
- * one click is enough.
+ * name tomorrow's top 3 and close the day. Everything has a default, so one
+ * click is enough, and anything still ahead today stays where it is.
  */
 export function Shutdown({
   open,
   onClose,
   date,
+  now,
   name,
   tasks,
   tomorrowBlocks,
@@ -30,6 +32,8 @@ export function Shutdown({
   open: boolean;
   onClose: () => void;
   date: string;
+  /** minutes past midnight when closing today, otherwise null */
+  now: number | null;
   name: string;
   tasks: Task[];
   tomorrowBlocks: Block[];
@@ -46,6 +50,10 @@ export function Shutdown({
   const [pickDate, setPickDate] = useState<Record<string, string>>({});
   const [priorities, setPriorities] = useState(["", "", ""]);
   const [busy, setBusy] = useState(false);
+  const ahead = (t: Task) => now !== null && !!t.start_time && toMinutes(t.start_time) > now;
+  // a repeating task comes back on its next day by itself, so leaving it is the default
+  const choiceOf = (t: Task): Choice =>
+    choice[t.id] ?? (ahead(t) ? "keep" : t.series_id ? "drop" : "tomorrow");
 
   useEffect(() => {
     if (!open) return;
@@ -86,7 +94,8 @@ export function Shutdown({
     const jobs: Promise<unknown>[] = [];
     let moved = 0;
     for (const t of open_) {
-      const c = choice[t.id] ?? "tomorrow";
+      const c = choiceOf(t);
+      if (c === "keep") continue;
       const to = pickDate[t.id];
       if (c === "drop") {
         jobs.push(taskM.update.mutateAsync({ id: t.id, status: "skipped" }));
@@ -125,7 +134,15 @@ export function Shutdown({
     }
 
     try {
-      await Promise.all(jobs);
+      const results = await Promise.all(jobs);
+      const created = results.slice(results.length - named.length) as { id: string }[];
+      const before = open_.map((t) => ({
+        id: t.id,
+        date: t.date,
+        start_time: t.start_time,
+        end_time: t.end_time,
+        status: t.status,
+      }));
       try {
         localStorage.setItem(closedKey(date), "1");
       } catch {
@@ -134,10 +151,23 @@ export function Shutdown({
       const parts = [
         `${done.length} done`,
         moved && `${moved} moved on`,
-        named.length &&
-          `${named.length} ${named.length === 1 ? "priority" : "priorities"} set for tomorrow`,
+        named.length && `top ${named.length} set for tomorrow`,
       ].filter(Boolean);
-      toast.success(`Day closed: ${parts.join(", ")}. Rest well${name ? `, ${name}` : ""}.`);
+      toastUndo(
+        `Day closed: ${parts.join(", ")}. Rest well${name ? `, ${name}` : ""}.`,
+        async () => {
+          try {
+            localStorage.removeItem(closedKey(date));
+          } catch {
+            /* private mode */
+          }
+          await Promise.all([
+            ...before.map(({ id, ...was }) => taskM.update.mutateAsync({ id, ...was })),
+            ...created.map((c) => taskM.remove.mutateAsync(c.id)),
+          ]);
+          toast("Back as it was.");
+        },
+      );
       onClose();
     } catch (e) {
       toast.error((e as Error).message);
@@ -154,7 +184,7 @@ export function Shutdown({
       aria-label="Daily shutdown"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border-t-[3px] border-ink bg-cream p-5 sm:rounded-3xl sm:border-2 sm:p-6">
+      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-cream p-5 shadow-2xl sm:rounded-3xl sm:p-6">
         <h2 className="text-[22px] font-extrabold">Close the day</h2>
 
         <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
@@ -186,7 +216,7 @@ export function Shutdown({
             </p>
             <ul className="mt-1 divide-y divide-line">
               {open_.map((t) => {
-                const c = choice[t.id] ?? "tomorrow";
+                const c = choiceOf(t);
                 return (
                   <li key={t.id} className="py-2.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -204,6 +234,7 @@ export function Shutdown({
                         onChange={(e) => setChoice({ ...choice, [t.id]: e.target.value as Choice })}
                         className="h-9 rounded-lg border border-line bg-paper px-2 text-[13px]"
                       >
+                        <option value="keep">Keep today</option>
                         <option value="tomorrow">Tomorrow</option>
                         <option value="date">Pick a day</option>
                         <option value="drop">Drop it</option>
@@ -227,7 +258,7 @@ export function Shutdown({
         )}
 
         <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft">
-          Tomorrow's priorities
+          Tomorrow's top 3
         </p>
         <div className="mt-1.5 space-y-2">
           {priorities.map((p, i) => (
@@ -235,7 +266,7 @@ export function Shutdown({
               key={i}
               value={p}
               maxLength={120}
-              aria-label={`Priority ${i + 1}`}
+              aria-label={`Top ${i + 1} for tomorrow`}
               placeholder={["The one thing that matters most", "Second", "Third"][i]}
               onChange={(e) =>
                 setPriorities(priorities.map((x, j) => (j === i ? e.target.value : x)))

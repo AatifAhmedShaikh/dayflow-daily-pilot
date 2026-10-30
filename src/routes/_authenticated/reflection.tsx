@@ -6,7 +6,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import { useBlocks, useHabits, useMoods, useProfile, useTasks } from "@/lib/api";
 import { callName } from "@/lib/personal";
 import { weeklyReflection } from "@/lib/scheduler";
-import { addDays, isoDate, longDate, weekDates, weekStart } from "@/lib/time";
+import { addDays, isoDate, longDate, weekDates, weekRange, weekStart } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/reflection")({
   head: () => ({
@@ -47,7 +47,7 @@ function ReflectionPage() {
       <div className="space-y-7">
         <PageHeader
           eyebrow={name ? `Looking back, ${name}` : "Looking back"}
-          title={`${longDate(start)} to ${longDate(addDays(start, 6))}`}
+          title={weekRange(start)}
         />
 
         <div className="flex flex-wrap items-center gap-2">

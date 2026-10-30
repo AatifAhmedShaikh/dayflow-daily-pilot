@@ -133,7 +133,7 @@ export function PersonalStrip({
         note={
           goal
             ? `${categories.find(goal.categoryKey).name} this week${goal.status === "behind" ? ", behind pace" : ""}.`
-            : "Set one on the Balance page."
+            : "Set one under Progress, then Goals."
         }
       />
     </ul>

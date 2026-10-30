@@ -13,6 +13,8 @@ import {
 } from "@/lib/api";
 import { isoDate, shortDate } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
+import { useQueryClient } from "@tanstack/react-query";
+import { removeWithUndo } from "@/lib/undo";
 
 export const Route = createFileRoute("/_authenticated/checklists")({
   head: () => ({
@@ -115,6 +117,33 @@ function ChecklistsPage() {
   }, [lists.data]);
   const unused = TEMPLATES.filter((t) => !groups.some((g) => g.active.title === t.title));
 
+  // once you have checklists they come first; templates move below them
+  const templates = (unused.length > 0 || !creating) && (
+    <section className="rounded-2xl border border-line bg-cream p-5">
+      <h2 className="text-[16px] font-extrabold">
+        {groups.length ? "Add another" : "Start from a template"}
+      </h2>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {unused.map((t) => (
+          <DFButton
+            key={t.title}
+            size="sm"
+            variant="outline"
+            disabled={m.create.isPending}
+            onClick={() =>
+              m.create.mutate(t, { onSuccess: () => toast.success(`${t.title} added.`) })
+            }
+          >
+            + {t.title}
+          </DFButton>
+        ))}
+        <DFButton size="sm" variant="quiet" onClick={() => setCreating(true)}>
+          + Your own
+        </DFButton>
+      </div>
+    </section>
+  );
+
   return (
     <AppShell>
       <div className="space-y-7">
@@ -124,29 +153,7 @@ function ChecklistsPage() {
           subtitle="Tick through them each day. Change one and save it as a new version, so you can always go back."
         />
 
-        {(unused.length > 0 || !creating) && (
-          <section className="rounded-2xl border border-line bg-cream p-5">
-            <h2 className="text-[16px] font-extrabold">Start from a template</h2>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {unused.map((t) => (
-                <DFButton
-                  key={t.title}
-                  size="sm"
-                  variant="outline"
-                  disabled={m.create.isPending}
-                  onClick={() =>
-                    m.create.mutate(t, { onSuccess: () => toast.success(`${t.title} added.`) })
-                  }
-                >
-                  + {t.title}
-                </DFButton>
-              ))}
-              <DFButton size="sm" variant="quiet" onClick={() => setCreating(true)}>
-                + Your own
-              </DFButton>
-            </div>
-          </section>
-        )}
+        {!groups.length && templates}
 
         {creating && (
           <Editor
@@ -183,6 +190,8 @@ function ChecklistsPage() {
             ))}
           </div>
         )}
+
+        {groups.length > 0 && templates}
       </div>
     </AppShell>
   );
@@ -206,6 +215,7 @@ function ChecklistCard({
   date: string;
 }) {
   const m = useChecklistMutations();
+  const qc = useQueryClient();
   const runs = useChecklistRuns(date);
   const [editing, setEditing] = useState(false);
   const items = checklistItems(active);
@@ -342,14 +352,17 @@ function ChecklistCard({
         <button
           className="text-rose underline"
           onClick={() => {
-            if (window.confirm(`Delete ${active.version_label} of ${active.title}?`)) {
-              m.remove.mutate(active.id, {
-                onSuccess: () => {
-                  const fallback = ordered.filter((v) => v.id !== active.id).at(-1);
-                  if (fallback) m.activate.mutate(fallback);
-                },
-              });
-            }
+            const fallback = ordered.filter((v) => v.id !== active.id).at(-1);
+            removeWithUndo({
+              qc,
+              queryKey: "checklists",
+              id: active.id,
+              message: `Deleted ${active.version_label} of ${active.title}.`,
+              commit: async () => {
+                await m.remove.mutateAsync(active.id);
+                if (fallback) m.activate.mutate(fallback);
+              },
+            });
           }}
         >
           Delete {versions.length > 1 ? "this version" : ""}

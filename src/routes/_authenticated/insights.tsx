@@ -109,6 +109,9 @@ function InsightsPage() {
     name: label,
   });
   const goalKeys = [...new Set(trend.flatMap((w) => w.rows.map((r) => r.categoryKey)))];
+  const goalWeeks = trend.filter((w) =>
+    goalKeys.some((k) => w.rows.some((r) => r.categoryKey === k)),
+  );
   const peakHour = Math.max(1, ...rhythm.byHour);
   const peakPva = Math.max(1, ...pva.flatMap((r) => [r.planned, r.actual]));
   const name = callName(profile.data);
@@ -272,15 +275,16 @@ function InsightsPage() {
 
               <section className="rounded-2xl border border-line bg-cream p-5">
                 <h2 className={heading}>Weekly progress on your goals</h2>
+                {/* only the weeks that had goals, so it isn't a grid of empty dots */}
                 {goalKeys.length ? (
                   <div className="mt-2 overflow-x-auto">
                     <table className="w-full text-[12px] tnum">
                       <thead>
                         <tr className="text-inksoft">
                           <th className="py-1 text-left font-medium">Goal</th>
-                          {weeks.map((w) => (
-                            <th key={w} className="px-0.5 font-medium">
-                              {shortDate(w)}
+                          {goalWeeks.map((w) => (
+                            <th key={w.week} className="px-0.5 font-medium">
+                              {shortDate(w.week)}
                             </th>
                           ))}
                         </tr>
@@ -289,7 +293,7 @@ function InsightsPage() {
                         {goalKeys.map((k) => (
                           <tr key={k}>
                             <td className="truncate py-1 pr-2 font-semibold">{label(k)}</td>
-                            {trend.map((w) => {
+                            {goalWeeks.map((w) => {
                               const row = w.rows.find((r) => r.categoryKey === k);
                               return (
                                 <td key={w.week} className="px-0.5 py-1 text-center">
@@ -315,7 +319,7 @@ function InsightsPage() {
                   </div>
                 ) : (
                   <p className="mt-2 text-[14px] text-inksoft">
-                    Set weekly goals on the Balance page to see your trend here.
+                    Set weekly goals under Progress, then Goals, to see your trend here.
                   </p>
                 )}
               </section>
@@ -348,20 +352,27 @@ function InsightsPage() {
               }
             />
           ))}
-          <HeatmapBuilder
-            categories={categories.items.map((c) => ({ key: c.key, name: c.name }))}
-            onAdd={(c) =>
-              // keep the starter heatmap once you start adding your own
-              updateUi.save({
-                heatmaps: [
-                  ...(ui.heatmaps.length
-                    ? ui.heatmaps
-                    : [{ ...DEFAULT_HEATMAP, id: crypto.randomUUID() }]),
-                  c,
-                ],
-              })
-            }
-          />
+          <details className="rounded-2xl border border-dashed border-line px-4 py-3">
+            <summary className="cursor-pointer text-[14px] font-semibold">
+              Make your own heatmap
+            </summary>
+            <div className="mt-3">
+              <HeatmapBuilder
+                categories={categories.items.map((c) => ({ key: c.key, name: c.name }))}
+                onAdd={(c) =>
+                  // keep the starter heatmap once you start adding your own
+                  updateUi.save({
+                    heatmaps: [
+                      ...(ui.heatmaps.length
+                        ? ui.heatmaps
+                        : [{ ...DEFAULT_HEATMAP, id: crypto.randomUUID() }]),
+                      c,
+                    ],
+                  })
+                }
+              />
+            </div>
+          </details>
         </section>
       </div>
     </AppShell>

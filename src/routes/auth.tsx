@@ -43,13 +43,17 @@ function AuthPage() {
   // the name from your last visit on this device, if any
   const [known, setKnown] = useState("");
   useEffect(() => {
+    let remembered = "";
     try {
-      setKnown(localStorage.getItem(REMEMBERED_NAME) ?? "");
+      remembered = localStorage.getItem(REMEMBERED_NAME) ?? "";
     } catch {
       /* private mode */
     }
+    setKnown(remembered);
     setInApp(IN_APP_BROWSER.test(navigator.userAgent));
     setSavedGuest(hasSavedGuest());
+    // someone who has never been here on this device is most likely new
+    if (!remembered && !hasSavedGuest()) setMode("signup");
   }, []);
 
   useEffect(() => {
@@ -168,9 +172,38 @@ function AuthPage() {
 
   return (
     <Frame>
+      {mode !== "forgot" && (
+        <div
+          role="tablist"
+          aria-label="Account"
+          className="mb-6 flex gap-1 rounded-full bg-ink/6 p-1"
+        >
+          {(
+            [
+              ["signup", "I'm new here"],
+              ["signin", "I have an account"],
+            ] as const
+          ).map(([m, text]) => (
+            <button
+              key={m}
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => {
+                setMode(m);
+                setUnconfirmed(false);
+              }}
+              className={`h-10 flex-1 rounded-full text-[14px] font-semibold transition-colors ${
+                mode === m ? "bg-cream text-ink shadow-sm" : "text-inksoft"
+              }`}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
       <h1 className="text-[32px] font-extrabold leading-[1.05] sm:text-[38px]">
         {mode === "signup"
-          ? "Set up your day"
+          ? "Plan your day around what's fixed"
           : mode === "forgot"
             ? "Reset your password"
             : known
@@ -265,17 +298,17 @@ function AuthPage() {
             </p>
           )}
           <DFButton
-            variant="quiet"
+            variant="outline"
             block
             size="lg"
             className="mt-3"
             onClick={guest}
             disabled={busy}
           >
-            {savedGuest ? "Continue as guest where you left off" : "Continue as guest"}
+            {savedGuest ? "Continue as guest where you left off" : "Try it without an account"}
           </DFButton>
           <p className="mt-2 text-center text-[13px] text-inksoft">
-            No account needed. Your progress is saved on this device.
+            No email needed. Your progress is saved on this device, and you can add an email later.
           </p>
         </>
       )}
@@ -286,18 +319,9 @@ function AuthPage() {
             <button className="text-inksoft underline" onClick={() => setMode("forgot")}>
               Forgot your password?
             </button>
-            <p className="text-inksoft">
-              New here?{" "}
-              <button
-                className="font-semibold text-ink underline"
-                onClick={() => setMode("signup")}
-              >
-                Create an account
-              </button>
-            </p>
           </>
         )}
-        {mode !== "signin" && (
+        {mode === "forgot" && (
           <p className="text-inksoft">
             <button className="font-semibold text-ink underline" onClick={() => setMode("signin")}>
               Back to sign in

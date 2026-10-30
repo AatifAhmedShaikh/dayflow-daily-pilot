@@ -90,8 +90,7 @@ export function Launchpad({
   const missionIds = new Set(briefing.missions.map((m) => m.task?.id));
   const leftovers = briefing.carryOver.filter((t) => !missionIds.has(t.id));
   const summary = [
-    briefing.missions.length &&
-      `${briefing.missions.length} mission${briefing.missions.length === 1 ? "" : "s"}`,
+    briefing.missions.length && `top ${briefing.missions.length} for today`,
     briefing.attention.length && `${briefing.attention.length} to watch`,
     leftovers.length && `${leftovers.length} left over`,
   ]
@@ -121,7 +120,7 @@ export function Launchpad({
       {open && (
         <div className="space-y-6 border-t border-line px-5 pb-5 pt-4">
           <div>
-            <p className={`${heading} text-olive`}>Your three missions</p>
+            <p className={`${heading} text-olive`}>Today's top 3</p>
             {briefing.missions.length ? (
               <ol className="mt-2 space-y-2.5">
                 {briefing.missions.map((m, i) => (

@@ -19,15 +19,15 @@ import { useCategories, categoryPayload } from "@/lib/categories";
 import { balanceInsights, computeBalance, type BalanceStatus } from "@/lib/balance";
 import { analyzeMood } from "@/lib/mood";
 import { blocksForDate, taskSpan } from "@/lib/scheduler";
-import { addDays, longDate, toMinutes, weekStart } from "@/lib/time";
+import { addDays, longDate, toMinutes, weekRange, weekStart } from "@/lib/time";
 import { useClock, useFollowing } from "@/hooks/useClock";
 
 export const Route = createFileRoute("/_authenticated/balance")({
   head: () => ({
     meta: [
-      { title: "Balance | DayFlow" },
+      { title: "Goals | DayFlow" },
       { name: "description", content: "Where your week actually went, against what you wanted." },
-      { property: "og:title", content: "Balance | DayFlow" },
+      { property: "og:title", content: "Goals | DayFlow" },
       {
         property: "og:description",
         content: "Where your week actually went, against what you wanted.",
@@ -120,7 +120,7 @@ function BalancePage() {
   return (
     <AppShell>
       <div className="space-y-7">
-        <PageHeader eyebrow="Week of" title={longDate(start)} />
+        <PageHeader eyebrow="Weekly goals" title={weekRange(start)} />
 
         <div className="flex flex-wrap items-center gap-2">
           <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, -7))}>
@@ -146,12 +146,12 @@ function BalancePage() {
 
         <section>
           <h2 className="mb-3 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-            Your intentions
+            Weekly goals
           </h2>
           {!rows.length && (
             <p className="text-[15px] text-inksoft">
-              No weekly intentions set yet. Add one below and DayFlow will track it and nudge you
-              when it slips.
+              No weekly goals set yet. Add one below and DayFlow will track it and nudge you when it
+              slips.
             </p>
           )}
           <ul className="divide-y divide-line">

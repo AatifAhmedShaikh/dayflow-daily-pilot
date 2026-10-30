@@ -38,7 +38,6 @@ function NotFoundComponent() {
 
 const ErrorComponent = lazy(() => import("@/components/dayflow/RouteError"));
 
-
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     meta: [
@@ -110,7 +109,13 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <Outlet />
       {/* sits below the phone top bar so it never covers Start now / Add */}
-      <Toaster position="top-center" offset={16} mobileOffset={{ top: 64 }} />
+      {/* above the tab bar on phones, one at a time, so messages never cover what you're doing */}
+      <Toaster
+        position="bottom-center"
+        visibleToasts={1}
+        offset={24}
+        mobileOffset={{ bottom: 92 }}
+      />
     </QueryClientProvider>
   );
 }

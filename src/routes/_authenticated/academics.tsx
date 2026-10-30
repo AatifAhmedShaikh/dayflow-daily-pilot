@@ -21,6 +21,8 @@ import {
   type Assessment,
 } from "@/lib/academics";
 import { isoDate, parseISODate, shortDate, weekStart } from "@/lib/time";
+import { useQueryClient } from "@tanstack/react-query";
+import { removeWithUndo } from "@/lib/undo";
 
 export const Route = createFileRoute("/_authenticated/academics")({
   head: () => ({
@@ -329,6 +331,7 @@ function NumberField({
 
 function CourseCard({ course }: { course: Course }) {
   const m = useCourseMutations();
+  const qc = useQueryClient();
   const [rows, setRows] = useState<Assessment[]>(() => readAssessments(course.assessments));
   const [rest, setRest] = useState(70);
   const [goal, setGoal] = useState(70);
@@ -351,9 +354,15 @@ function CourseCard({ course }: { course: Course }) {
         <h2 className="text-[18px] font-extrabold">{course.name}</h2>
         <button
           className="text-[13px] text-rose underline"
-          onClick={() => {
-            if (window.confirm(`Remove ${course.name}?`)) m.remove.mutate(course.id);
-          }}
+          onClick={() =>
+            removeWithUndo({
+              qc,
+              queryKey: "courses",
+              id: course.id,
+              message: `Removed ${course.name}.`,
+              commit: () => m.remove.mutateAsync(course.id),
+            })
+          }
         >
           Remove
         </button>

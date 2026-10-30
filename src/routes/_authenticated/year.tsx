@@ -22,6 +22,7 @@ import {
   type YearItem,
   type YearKind,
 } from "@/lib/year-calendar";
+import { toastUndo } from "@/lib/undo";
 
 export const Route = createFileRoute("/_authenticated/year")({
   head: () => ({
@@ -292,12 +293,12 @@ function YearPage() {
                     <button
                       className="text-[13px] text-rose underline"
                       onClick={() => {
-                        if (!window.confirm(`Remove ${c.name} and its ${c.items.length} dates?`))
-                          return;
                         update.save((u) => ({
                           yearCalendars: u.yearCalendars.filter((x) => x.id !== c.id),
                         }));
-                        toast(`${c.name} removed.`);
+                        toastUndo(`Removed ${c.name} and its ${c.items.length} dates.`, () =>
+                          update.save((u) => ({ yearCalendars: [...u.yearCalendars, c] })),
+                        );
                       }}
                     >
                       Remove

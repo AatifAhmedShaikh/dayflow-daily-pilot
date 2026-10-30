@@ -35,6 +35,7 @@ import {
   parseISODate,
   toMinutes,
   weekDates,
+  weekRange,
   weekStart,
 } from "@/lib/time";
 import { useClock, useFollowing } from "@/hooks/useClock";
@@ -86,10 +87,6 @@ function WeekPage() {
   const busiest = [...columns].sort((a, b) => a.freeMinutes - b.freeMinutes)[0];
 
   function saveDraft(d: TaskDraft) {
-    if (d.start_time >= d.end_time) {
-      toast.error("The end time needs to be after the start time.");
-      return;
-    }
     const payload = draftPayload(d);
     const done = { onError: (e: Error) => toast.error(e.message) };
     if (d.id) taskM.update.mutate({ id: d.id, ...payload }, done);
@@ -100,10 +97,7 @@ function WeekPage() {
   return (
     <AppShell>
       <div className="space-y-7">
-        <PageHeader
-          eyebrow="Week of"
-          title={`${longDate(start)} to ${longDate(addDays(start, 6))}`}
-        />
+        <PageHeader eyebrow="This week" title={weekRange(start)} />
 
         <div className="flex flex-wrap items-center gap-2">
           <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, -7))}>
@@ -140,12 +134,15 @@ function WeekPage() {
                   <Link to="/today" search={{ date }} className="hover:underline">
                     {WEEKDAY_LABELS[parseISODate(date).getDay()]}{" "}
                     <span className="text-inksoft">{parseISODate(date).getDate()}</span>
-                    <span className="ml-1 text-[13px] font-semibold text-olive">Open →</span>
+                    <span className="ml-1 text-[13px] font-semibold text-olive">View day →</span>
                   </Link>
                 </h2>
-                <span className="text-[12px] text-inksoft tnum">
-                  {fmtDuration(freeMinutes)} free
-                </span>
+                {/* a free day is obvious; the hours only help once something is planned */}
+                {(dayBlocks.length > 0 || dayTasks.length > 0) && (
+                  <span className="text-[12px] text-inksoft tnum">
+                    {fmtDuration(freeMinutes)} free
+                  </span>
+                )}
               </div>
 
               <div className="mt-2">

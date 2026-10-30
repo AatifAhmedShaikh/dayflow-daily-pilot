@@ -60,6 +60,8 @@ export type UiPrefs = {
   alerts: string[];
   /** a line they set for the day, shown under the greeting */
   intention: { date: string; text: string } | null;
+  /** things to do one day, with no date yet */
+  someday: { id: string; title: string }[];
 };
 
 export function readUi(raw: Json | undefined | null): UiPrefs {
@@ -79,6 +81,9 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     holidays: typeof r.holidays?.country === "string" ? r.holidays : null,
     alarms: readAlarms(r.alarms),
     alerts: Array.isArray(r.alerts) ? r.alerts.filter((k) => typeof k === "string") : [],
+    someday: Array.isArray(r.someday)
+      ? r.someday.filter((x) => typeof x?.id === "string" && typeof x?.title === "string")
+      : [],
   };
 }
 

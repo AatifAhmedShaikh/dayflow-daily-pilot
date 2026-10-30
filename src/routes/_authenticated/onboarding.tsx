@@ -4,10 +4,9 @@ import { toast } from "sonner";
 
 import { DFButton } from "@/components/dayflow/Button";
 import {
-  AddBlockRow,
+  AddBlockForm,
   TimetableEditor,
   TimetableUpload,
-  newBlockDraft,
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
 import {
@@ -264,7 +263,7 @@ function Onboarding() {
             <TimetableUpload onBlocks={(found) => setBlocks((prev) => [...prev, ...found])} />
           </div>
 
-          <div className="mt-6 rounded-2xl border border-line bg-cream px-4">
+          <div className="mt-6 rounded-2xl border border-line bg-cream px-4 py-1">
             <TimetableEditor
               blocks={blocks}
               onChange={(i, patch) =>
@@ -273,7 +272,7 @@ function Onboarding() {
               onRemove={(i) => setBlocks((prev) => prev.filter((_, idx) => idx !== i))}
             />
             <div className="pb-4">
-              <AddBlockRow onAdd={(wd) => setBlocks((prev) => [...prev, newBlockDraft(wd)])} />
+              <AddBlockForm onAdd={(added) => setBlocks((prev) => [...prev, ...added])} />
             </div>
           </div>
 
