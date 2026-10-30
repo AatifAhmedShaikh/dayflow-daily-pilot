@@ -2024,4 +2024,22 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.equal(fresh.scheduled, 0, "days before it was added never count as missed");
 }
 
+// routine settings read back safely, whatever was stored
+assert.deepEqual(
+  readUi({
+    routines: [
+      {
+        title: "Gym",
+        when: "evening",
+        days: [1, 9, "x"],
+        during: ["exams", "holiday"],
+        paused: "yes",
+        skip: 5,
+        since: "2026-10-01",
+      },
+    ],
+  }).routines,
+  [{ title: "Gym", when: "evening", days: [1], during: ["exams"], since: "2026-10-01" }],
+);
+
 console.log("planner checks passed");

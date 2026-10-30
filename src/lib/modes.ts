@@ -86,6 +86,7 @@ export type Routine = {
   since?: string;
 };
 const WHEN = ["morning", "afternoon", "evening"];
+const KINDS = ["normal", "exams", "vacation"];
 
 export function readUi(raw: Json | undefined | null): UiPrefs {
   const r = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Partial<UiPrefs>;
@@ -113,9 +114,22 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
         ? r.vacation
         : null,
     routines: Array.isArray(r.routines)
-      ? r.routines.filter(
-          (x) => typeof x?.title === "string" && WHEN.includes(x?.when) && Array.isArray(x?.days),
-        )
+      ? r.routines
+          .filter(
+            (x) => typeof x?.title === "string" && WHEN.includes(x?.when) && Array.isArray(x?.days),
+          )
+          .map((x) => ({
+            title: x.title,
+            when: x.when,
+            days: x.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6),
+            ...(Array.isArray(x.during)
+              ? { during: x.during.filter((k) => KINDS.includes(k)) }
+              : {}),
+            ...(x.paused === true ? { paused: true } : {}),
+            ...(typeof x.skip === "string" ? { skip: x.skip } : {}),
+            ...(x.remind === false ? { remind: false } : {}),
+            ...(typeof x.since === "string" ? { since: x.since } : {}),
+          }))
       : [],
   };
 }
