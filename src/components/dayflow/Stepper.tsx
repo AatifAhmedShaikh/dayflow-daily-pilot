@@ -29,7 +29,7 @@ export function Stepper({
       aria-label={label}
       className="flex flex-wrap items-center justify-between gap-2"
     >
-      <span className={hideLabel ? "sr-only" : "text-[14px] font-semibold"}>{label}</span>
+      <span className={hideLabel ? "sr-only" : "text-body-sm font-semibold"}>{label}</span>
       <div className="flex items-center gap-2">
         <DFButton
           variant="quiet"
@@ -43,7 +43,7 @@ export function Stepper({
         >
           <Minus size={16} />
         </DFButton>
-        <span aria-live="polite" className="min-w-16 text-center text-[14px] tnum">
+        <span aria-live="polite" className="min-w-16 text-center text-body-sm tnum">
           {value} {unit}
         </span>
         <DFButton

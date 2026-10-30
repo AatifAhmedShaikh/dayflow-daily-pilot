@@ -80,6 +80,7 @@ import {
 } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
 import { removeWithUndo, toastUndo } from "@/lib/undo";
+import { LoadingRows } from "@/components/dayflow/States";
 
 export const Route = createFileRoute("/_authenticated/today")({
   // an explicit undefined replaces a bad value, which the router would otherwise keep as typed
@@ -480,7 +481,7 @@ function TodayPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow={isToday ? longDate(date) : "Planning ahead"}
           title={isToday ? greetingLine(now ?? 9 * 60, name) : longDate(date)}
@@ -512,7 +513,7 @@ function TodayPage() {
           />
         )}
         {calendar.error && (
-          <p className="rounded-xl bg-rose/10 px-3 py-2 text-[13px]">
+          <p className="rounded-xl bg-rose/10 px-3 py-2 text-meta">
             Couldn't read your calendar: {calendar.error.message}{" "}
             <Link to="/settings" search={{ tab: "calendars" }} className="underline">
               Check the link
@@ -559,7 +560,7 @@ function TodayPage() {
             </div>
 
             {mode !== "general" && (
-              <p className="-mt-3 text-[13px] text-inksoft">
+              <p className="-mt-3 text-meta text-inksoft">
                 {MODES.find((m) => m.key === mode)?.label} mode keeps Today to what matters for it
                 {(() => {
                   const hidden = (
@@ -590,13 +591,11 @@ function TodayPage() {
                 aria-label="Right now"
                 className="rounded-2xl border border-olive/30 bg-olive/8 p-5"
               >
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
-                  Right now
-                </p>
-                <p className="mt-1.5 text-[20px] font-extrabold leading-snug">
+                <p className="caps text-olive">Right now</p>
+                <p className="mt-1.5 text-heading font-bold leading-snug">
                   {current ? current.title : next ? "Free time" : "The rest of today is yours"}
                 </p>
-                <p className="mt-0.5 text-[14px] text-inksoft tnum">
+                <p className="mt-0.5 text-body-sm text-inksoft tnum">
                   {current
                     ? `Until ${fromMinutes(current.end)} · ${fmtDuration(current.end - now)} left`
                     : next
@@ -612,10 +611,10 @@ function TodayPage() {
                 className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky/30 bg-sky/10 p-5"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[17px] font-extrabold">
+                  <span className="block text-lead font-bold">
                     Ready to wrap up{name ? `, ${name}` : ""}?
                   </span>
-                  <span className="block text-[14px] text-inksoft">
+                  <span className="block text-body-sm text-inksoft">
                     {(() => {
                       const list = (tasks.data ?? []).filter((t) => t.status !== "skipped");
                       const done = list.filter((t) => t.status === "done").length;
@@ -660,9 +659,7 @@ function TodayPage() {
 
             <section>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-                  Your day
-                </h2>
+                <h2 className="caps text-inksoft">Your day</h2>
                 {date >= today && (
                   <DFButton
                     size="sm"
@@ -674,10 +671,10 @@ function TodayPage() {
                   </DFButton>
                 )}
               </div>
-              {engineNote && <p className="mb-2 text-[12px] text-inksoft">{engineNote}</p>}
+              {engineNote && <p className="mb-2 text-caption text-inksoft">{engineNote}</p>}
               {date >= today && <QuickCapture date={date} today={today} />}
               {tasks.isLoading || blocks.isLoading ? (
-                <p className="py-8 text-[14px] text-inksoft">Putting your day together…</p>
+                <LoadingRows label="Putting your day together" rows={4} />
               ) : (
                 <Timeline
                   entries={entries}
@@ -756,14 +753,9 @@ function TodayPage() {
 
           <aside className="min-w-0 space-y-6" aria-label="Check in">
             {exam && shows(mode, "exam") && (
-              <section
-                className="rounded-2xl border border-line shadow-sm bg-cream p-5"
-                aria-label="Exam mode"
-              >
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-rose">
-                  Exam mode
-                </p>
-                <p className="mt-1.5 text-[19px] font-extrabold leading-snug">
+              <section className="card p-5" aria-label="Exam mode">
+                <p className="caps text-rose">Exam mode</p>
+                <p className="mt-1.5 text-title font-bold leading-snug">
                   {exam.title}{" "}
                   {(() => {
                     const away = daysUntil(exam.date, date);
@@ -772,12 +764,12 @@ function TodayPage() {
                 </p>
                 {examSessions.length ? (
                   <>
-                    <p className="mt-1 text-[14px] text-inksoft">
+                    <p className="mt-1 text-body-sm text-inksoft">
                       {examSessions.filter((t) => t.status === "done").length} of{" "}
                       {examSessions.length} revision sessions done.
                     </p>
                     {examToday.length > 0 && (
-                      <ul className="mt-2 space-y-0.5 text-[14px] tnum">
+                      <ul className="mt-2 space-y-0.5 text-body-sm tnum">
                         {examToday.map((t) => (
                           <li key={t.id}>
                             {fmtTime(t.start_time)} · {t.title.replace(`${exam.title} · `, "")}
@@ -787,14 +779,14 @@ function TodayPage() {
                     )}
                   </>
                 ) : (
-                  <p className="mt-1 text-[14px] text-inksoft">
+                  <p className="mt-1 text-body-sm text-inksoft">
                     No revision plan yet. DayFlow can spread it around your timetable.
                   </p>
                 )}
                 <Link
                   to="/month"
                   search={{ plan: exam.id }}
-                  className="mt-3 inline-flex h-9 items-center rounded-full border border-ink/25 px-3.5 text-[13px] font-semibold hover:bg-ink/5"
+                  className="mt-3 inline-flex h-9 items-center rounded-full border border-ink/25 px-3.5 text-meta font-semibold hover:bg-ink/5"
                 >
                   {examSessions.length ? "Adjust the plan" : "Plan revision"}
                 </Link>
@@ -812,13 +804,13 @@ function TodayPage() {
             )}
 
             {shows(mode, "log") && (
-              <div className="rounded-2xl border border-line bg-cream p-5">
+              <div className="card p-5">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-[16px] font-extrabold">Quick log</h2>
+                  <h2 className="text-lead font-bold">Quick log</h2>
                   <Link
                     to="/settings"
                     hash="wellness"
-                    className="text-[12px] text-inksoft underline"
+                    className="text-caption text-inksoft underline"
                   >
                     Edit goals
                   </Link>
@@ -848,7 +840,7 @@ function TodayPage() {
                             style={{ width: `${Math.min(100, (done / t.target) * 100)}%` }}
                           />
                         </div>
-                        <p className="mt-1 text-[12px] text-inksoft tnum">
+                        <p className="mt-1 text-caption text-inksoft tnum">
                           {done} / {t.target} {t.unit}{" "}
                           {t.per === "week"
                             ? "this week"
@@ -866,9 +858,7 @@ function TodayPage() {
 
             {isToday && now !== null && (recentTasks.data ?? []).length > 0 && (
               <section>
-                <h2 className="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-                  At a glance
-                </h2>
+                <h2 className="mb-2 caps text-inksoft">At a glance</h2>
                 <PersonalStrip
                   name={name}
                   date={date}

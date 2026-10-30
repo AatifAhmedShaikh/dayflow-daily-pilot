@@ -5,6 +5,8 @@ import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { Sheet } from "@/components/dayflow/Sheet";
+import { LoadingRows } from "@/components/dayflow/States";
 import { ModeSwitcher } from "@/components/dayflow/ModePanel";
 import {
   AddBlockForm,
@@ -250,17 +252,21 @@ function SettingsPage() {
     return (
       <AppShell>
         <PageHeader eyebrow="Your setup" title="Settings" />
-        <p className="mt-6 text-[14px] text-inksoft">
-          {prefs.error
-            ? `Couldn't load your settings: ${prefs.error.message}`
-            : "Loading your settings…"}
-        </p>
+        <div className="mt-6">
+          {prefs.error ? (
+            <p role="alert" className="rounded-xl bg-rose/10 px-4 py-3 text-body-sm">
+              Couldn't load your settings: {prefs.error.message}. Check your connection and refresh.
+            </p>
+          ) : (
+            <LoadingRows label="Loading your settings" />
+          )}
+        </div>
       </AppShell>
     );
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader eyebrow="Your setup" title="Settings" />
 
         <div className="sticky top-[57px] z-10 -mx-4 flex items-end gap-2 border-b border-line bg-paper px-4 sm:mx-0 sm:px-0 min-[900px]:top-0">
@@ -275,7 +281,7 @@ function SettingsPage() {
                 search={{ tab: t.key }}
                 replace
                 aria-current={t.key === tab ? "page" : undefined}
-                className={`-mb-px shrink-0 border-b-2 px-3 pb-2.5 pt-1 text-[14px] font-semibold transition-colors ${
+                className={`-mb-px shrink-0 border-b-2 px-3 pb-2.5 pt-1 text-body-sm font-semibold transition-colors ${
                   t.key === tab
                     ? "border-ink text-ink"
                     : "border-transparent text-inksoft hover:text-ink"
@@ -291,8 +297,8 @@ function SettingsPage() {
         {tab === "you" && <AccountAccess />}
 
         {tab === "you" && (
-          <section className="rounded-2xl border border-line bg-cream p-5">
-            <h2 className="text-[18px] font-extrabold">You and your day</h2>
+          <section className="card p-5">
+            <h2 className="text-title font-bold">You and your day</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <label className="block">
                 <span className={label}>Name</span>
@@ -345,9 +351,9 @@ function SettingsPage() {
         {tab === "you" && <LookAndModes />}
 
         {tab === "timetable" && (
-          <section className="rounded-2xl border border-line bg-cream px-5 pb-5 pt-5">
-            <h2 className="text-[18px] font-extrabold">Your fixed week</h2>
-            <p className="mt-1 text-[14px] text-inksoft">
+          <section className="card px-5 pb-5 pt-5">
+            <h2 className="text-title font-bold">Your fixed week</h2>
+            <p className="mt-1 text-body-sm text-inksoft">
               Everything here is treated as unmovable. DayFlow plans around it.
             </p>
             <TimetableEditor
@@ -389,7 +395,7 @@ function SettingsPage() {
 
         {tab === "calendars" && (
           <>
-            <p className="text-[14px] text-inksoft">
+            <p className="text-body-sm text-inksoft">
               New to this?{" "}
               <Link to="/connect" className="font-semibold text-ink underline">
                 See how to connect, step by step
@@ -405,11 +411,11 @@ function SettingsPage() {
 
         {tab === "reminders" && (
           <>
-            <section className="rounded-2xl border border-line bg-cream p-5">
-              <h2 className="text-[18px] font-extrabold">Reminders</h2>
+            <section className="card p-5">
+              <h2 className="text-title font-bold">Reminders</h2>
               <NotificationSetup />
               <SampleNotifications />
-              <p className="mt-3 text-[14px] text-inksoft">
+              <p className="mt-3 text-body-sm text-inksoft">
                 Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
                 minutes before bed. Those two are always on.
               </p>
@@ -422,7 +428,7 @@ function SettingsPage() {
                     ["focus", "When a focus session or timed task ends"],
                   ] as const
                 ).map(([key, text]) => (
-                  <label key={key} className="flex items-center gap-3 text-[15px]">
+                  <label key={key} className="flex items-center gap-3 text-body">
                     <input
                       type="checkbox"
                       checked={reminders[key]}
@@ -482,9 +488,9 @@ function SettingsPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-line bg-cream p-5">
-              <h2 className="text-[18px] font-extrabold">Suggestions</h2>
-              <p className="mt-1 text-[14px] text-inksoft">
+            <section className="card p-5">
+              <h2 className="text-title font-bold">Suggestions</h2>
+              <p className="mt-1 text-body-sm text-inksoft">
                 Turn off anything you'd rather DayFlow didn't bring up.
               </p>
               <div className="mt-3 space-y-2">
@@ -496,7 +502,7 @@ function SettingsPage() {
                     ["rest", "Rest and downtime"],
                   ] as const
                 ).map(([key, text]) => (
-                  <label key={key} className="flex items-center gap-3 text-[15px]">
+                  <label key={key} className="flex items-center gap-3 text-body">
                     <input
                       type="checkbox"
                       checked={sugg[key]}
@@ -543,9 +549,9 @@ function SettingsPage() {
         {tab === "you" && <InstallApp />}
 
         {tab === "you" && (
-          <section className="rounded-2xl border border-line bg-cream p-5">
-            <h2 className="text-[18px] font-extrabold">Account</h2>
-            <p className="mt-1 text-[14px] text-inksoft">
+          <section className="card p-5">
+            <h2 className="text-title font-bold">Account</h2>
+            <p className="mt-1 text-body-sm text-inksoft">
               Redo setup walks you through your basics, fixed week and priorities again, starting
               from what you have now.
             </p>
@@ -573,9 +579,8 @@ function SettingsPage() {
   );
 }
 
-const label = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
-const input =
-  "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] outline-none focus:border-ink";
+const label = "field-label";
+const input = "field w-full";
 
 /** Shows what each kind of DayFlow notification looks like, on this device or from the server. */
 /** Water, exercise and sleep start on sensible defaults; change them or add your own. */
@@ -598,9 +603,9 @@ function WellnessTargets() {
   );
 
   return (
-    <section id="wellness" className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[18px] font-extrabold">Wellness goals</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section id="wellness" className="scroll-mt-24 card p-5">
+      <h2 className="text-title font-bold">Wellness goals</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         Leave these as they are to keep the defaults, or set your own. Anything you add shows up in
         Today's quick log.
       </p>
@@ -610,8 +615,8 @@ function WellnessTargets() {
           return (
             <li key={t.key} className="flex items-center gap-2 py-3">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-semibold">{t.name}</p>
-                <p className="text-[12px] text-inksoft">
+                <p className="truncate text-body font-semibold">{t.name}</p>
+                <p className="text-caption text-inksoft">
                   {t.unit} {t.key === "sleep" ? "a night" : t.per === "week" ? "a week" : "a day"}
                   {limits && t.target === WELLNESS_DEFAULTS[limits.field] && " · default"}
                 </p>
@@ -792,8 +797,8 @@ function SampleNotifications() {
 
   return (
     <div className="mt-4 rounded-xl border border-line bg-paper p-4">
-      <p className="text-[14px] font-semibold">Try sample notifications</p>
-      <p className="mt-0.5 text-[13px] text-inksoft">Tap one to see how it looks on this device.</p>
+      <p className="text-body-sm font-semibold">Try sample notifications</p>
+      <p className="mt-0.5 text-meta text-inksoft">Tap one to see how it looks on this device.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {samples.map((n) => (
           <DFButton
@@ -872,13 +877,13 @@ function AccountAccess() {
   if (user.is_anonymous)
     return (
       <section className="rounded-2xl border border-amber/50 bg-amber/15 p-5">
-        <h2 className="text-[18px] font-extrabold">You're using DayFlow as a guest</h2>
-        <p className="mt-1 text-[14px] leading-snug">
+        <h2 className="text-title font-bold">You're using DayFlow as a guest</h2>
+        <p className="mt-1 text-body-sm leading-snug">
           Your progress is saved on this device. Add your email to keep it safe and open it on your
           other devices too.
         </p>
         {sentTo ? (
-          <p className="mt-3 text-[14px] font-semibold">
+          <p className="mt-3 text-body-sm font-semibold">
             Check {sentTo} for a link. Open it and everything you've done so far stays with your
             account.
           </p>
@@ -922,9 +927,9 @@ function AccountAccess() {
 
   if (!justSaved) return null;
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[18px] font-extrabold">Your progress is saved</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section className="card p-5">
+      <h2 className="text-title font-bold">Your progress is saved</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         Everything is in your account now, {user.email}. Choose a password so you can sign in with
         it anywhere.
       </p>
@@ -1009,54 +1014,45 @@ function ResetAccount() {
       >
         Reset DayFlow
       </DFButton>
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Reset DayFlow"
-          className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 sm:items-center sm:p-6"
-          onClick={(e) => e.target === e.currentTarget && setOpen(false)}
-        >
-          <div className="w-full max-w-md rounded-t-3xl border-t-[3px] border-ink bg-cream p-5 sm:rounded-3xl sm:border-2 sm:p-6">
-            <h2 className="text-[22px] font-extrabold">Start over?</h2>
-            <p className="mt-2 text-[14px] leading-snug text-inksoft">
-              This deletes your timetable, tasks, goals, deadlines, moods, habits, focus sessions,
-              checklists, courses, categories and alarms, and resets your settings. Your account and
-              name stay. This can't be undone.
-            </p>
-            <label className="mt-4 block text-[13px] font-semibold">
-              Type RESET to confirm
-              <input
-                value={typed}
-                autoCapitalize="characters"
-                autoComplete="off"
-                onChange={(e) => setTyped(e.target.value)}
-                className={`${input} mt-1`}
-              />
-            </label>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <DFButton
-                className="flex-1 bg-rose text-cream hover:bg-rose/90"
-                disabled={!confirmed || reset.isPending}
-                onClick={() =>
-                  reset.mutate(undefined, {
-                    onSuccess: () => {
-                      toast.success("DayFlow is reset. Let's set it up again.");
-                      navigate({ to: "/onboarding", replace: true });
-                    },
-                    onError: (e) => toast.error(e.message),
-                  })
-                }
-              >
-                {reset.isPending ? "Resetting…" : "Delete everything"}
-              </DFButton>
-              <DFButton variant="quiet" onClick={() => setOpen(false)}>
-                Cancel
-              </DFButton>
-            </div>
-          </div>
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        size="sm"
+        title="Reset DayFlow and start over?"
+        description="This deletes your timetable, tasks, goals, deadlines, moods, habits, focus sessions, checklists, courses, categories and alarms, and resets your settings. Your account and name stay. This can't be undone."
+      >
+        <label className="field-label">
+          Type RESET to confirm
+          <input
+            value={typed}
+            autoCapitalize="characters"
+            autoComplete="off"
+            onChange={(e) => setTyped(e.target.value)}
+            className={`${input} mt-1.5`}
+          />
+        </label>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <DFButton
+            variant="destructive"
+            className="flex-1"
+            disabled={!confirmed || reset.isPending}
+            onClick={() =>
+              reset.mutate(undefined, {
+                onSuccess: () => {
+                  toast.success("DayFlow is reset. Let's set it up again.");
+                  navigate({ to: "/onboarding", replace: true });
+                },
+                onError: (e) => toast.error(e.message),
+              })
+            }
+          >
+            {reset.isPending ? "Resetting…" : "Delete everything"}
+          </DFButton>
+          <DFButton variant="quiet" onClick={() => setOpen(false)}>
+            Cancel
+          </DFButton>
         </div>
-      )}
+      </Sheet>
     </>
   );
 }
@@ -1114,18 +1110,15 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
   }
 
   return (
-    <section
-      id={`${provider}-calendar`}
-      className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5"
-    >
-      <h2 className="text-[18px] font-extrabold">{meta.name}</h2>
+    <section id={`${provider}-calendar`} className="scroll-mt-24 card p-5">
+      <h2 className="text-title font-bold">{meta.name}</h2>
       {cal ? (
         <>
-          <p className="mt-1 text-[14px] text-inksoft">
+          <p className="mt-1 text-body-sm text-inksoft">
             Connected{cal.name ? `: ${cal.name}` : ""}. DayFlow only reads it, shows your events on
             Today and This week, and keeps suggestions out of their way.
           </p>
-          <label className="mt-3 flex items-center gap-3 text-[15px]">
+          <label className="mt-3 flex items-center gap-3 text-body">
             <input
               type="checkbox"
               checked={cal.enabled}
@@ -1148,11 +1141,11 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
         </>
       ) : (
         <>
-          <p className="mt-1 text-[14px] text-inksoft">
+          <p className="mt-1 text-body-sm text-inksoft">
             See your {meta.name} events alongside your plan, and let DayFlow schedule around them.
             Only you can see them.
           </p>
-          <ol className="mt-3 list-decimal space-y-1 pl-5 text-[14px]">
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-body-sm">
             {meta.steps.map((step, i) => (
               <li key={i}>{step}</li>
             ))}
@@ -1170,7 +1163,7 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
               {checking ? "Checking…" : "Connect"}
             </DFButton>
           </div>
-          <p className="mt-2 text-[12px] text-inksoft">
+          <p className="mt-2 text-caption text-inksoft">
             <Link
               to="/connect"
               search={{ service: provider }}
@@ -1191,26 +1184,23 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
 /** Classroom assignments come in from a screenshot, so this just points to where that happens. */
 function ClassroomSettings() {
   return (
-    <section
-      id="google-classroom"
-      className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5"
-    >
-      <h2 className="text-[18px] font-extrabold">Google Classroom</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section id="google-classroom" className="scroll-mt-24 card p-5">
+      <h2 className="text-title font-bold">Google Classroom</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         Screenshot your Classroom to-do list and DayFlow turns the assignments into deadlines, with
         reminders the evening before and the morning they're due.
       </p>
       <Link
         to="/deadlines"
         hash="classroom"
-        className="mt-3 inline-flex h-9 items-center rounded-full border border-ink/25 px-4 text-[14px] font-semibold"
+        className="mt-3 inline-flex h-9 items-center rounded-full border border-ink/25 px-4 text-body-sm font-semibold"
       >
         Add from Classroom
       </Link>
       <Link
         to="/connect"
         search={{ service: "classroom" }}
-        className="ml-3 text-[14px] font-semibold underline"
+        className="ml-3 text-body-sm font-semibold underline"
       >
         How it works
       </Link>
@@ -1246,9 +1236,9 @@ function HolidaySettings() {
     }));
 
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[18px] font-extrabold">Holidays and festivals</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section className="card p-5">
+      <h2 className="text-title font-bold">Holidays and festivals</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         Government holidays and festivals for where you are, on Today, This week and the month
         calendar.
       </p>
@@ -1272,7 +1262,7 @@ function HolidaySettings() {
       </div>
       {country !== "off" && (
         <>
-          <label className="mt-3 flex items-center gap-3 text-[15px]">
+          <label className="mt-3 flex items-center gap-3 text-body">
             <input
               type="checkbox"
               checked={festivals}
@@ -1281,7 +1271,7 @@ function HolidaySettings() {
             />
             Include festivals and observances, not just public holidays
           </label>
-          <div className="mt-3 text-[14px]">
+          <div className="mt-3 text-body-sm">
             {upcoming.isLoading ? (
               <p className="text-inksoft">Looking up holidays…</p>
             ) : upcoming.error ? (
@@ -1323,9 +1313,9 @@ function LookAndModes() {
     </option>
   ));
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[18px] font-extrabold">Look and modes</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section className="card p-5">
+      <h2 className="text-title font-bold">Look and modes</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         A mode shows only what matters for it. Themes can follow the time of day, the mode you're
         in, or a running focus session.
       </p>
@@ -1367,16 +1357,16 @@ function LookAndModes() {
         )}
       </div>
       <details className="mt-5 rounded-xl border border-line px-4 py-3">
-        <summary className="cursor-pointer list-none text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
+        <summary className="cursor-pointer list-none text-body-sm font-semibold [&::-webkit-details-marker]:hidden">
           More theme options
-          <span className="block text-[13px] font-normal text-inksoft">
+          <span className="block text-meta font-normal text-inksoft">
             Per mode and during a focus session
           </span>
         </summary>
         <p className={`${label} mt-4`}>Theme for each mode</p>
         <div className="grid gap-2 sm:grid-cols-2">
           {MODES.map((m) => (
-            <label key={m.key} className="flex items-center gap-3 text-[14px]">
+            <label key={m.key} className="flex items-center gap-3 text-body-sm">
               <span className="w-24 shrink-0">{m.label}</span>
               <select
                 aria-label={`Theme in ${m.label} mode`}
@@ -1529,8 +1519,8 @@ function NotificationSetup() {
 
   return (
     <div className="mt-3 rounded-xl border border-line bg-paper p-3">
-      <p className="text-[14px] font-semibold">{title}</p>
-      <p className="mt-1 text-[13px] text-inksoft">{detail}</p>
+      <p className="text-body-sm font-semibold">{title}</p>
+      <p className="mt-1 text-meta text-inksoft">{detail}</p>
       {!blocker && permission !== "unsupported" && permission !== "denied" && (
         <div className="mt-2 flex flex-wrap gap-2">
           {permission === "default" && (
@@ -1565,7 +1555,7 @@ function SaveStatus() {
     return () => clearTimeout(id);
   }, [busy]);
   return (
-    <span aria-live="polite" className="shrink-0 pb-2.5 text-[13px] font-semibold text-olive">
+    <span aria-live="polite" className="shrink-0 pb-2.5 text-meta font-semibold text-olive">
       {shown === "saving" ? "Saving…" : shown === "saved" ? "Saved ✓" : ""}
     </span>
   );
@@ -1607,9 +1597,9 @@ function CalendarFeedSettings() {
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[18px] font-extrabold">See DayFlow in your calendar</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section className="card p-5">
+      <h2 className="text-title font-bold">See DayFlow in your calendar</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         A private link that shows your plan and deadlines in Google Calendar, Outlook or Apple
         Calendar. It updates by itself, and only reads from DayFlow.
       </p>
@@ -1624,7 +1614,7 @@ function CalendarFeedSettings() {
               readOnly
               value={url}
               aria-label="Your private calendar link"
-              className={`${input} text-[13px]`}
+              className={`${input} text-meta`}
               onFocus={(e) => e.target.select()}
             />
             <DFButton
@@ -1642,7 +1632,7 @@ function CalendarFeedSettings() {
               Copy
             </DFButton>
           </div>
-          <ul className="mt-3 space-y-1 text-[14px]">
+          <ul className="mt-3 space-y-1 text-body-sm">
             <li>
               <b>Google Calendar</b> on a computer: Other calendars, +, From URL, then paste.
             </li>
@@ -1657,7 +1647,7 @@ function CalendarFeedSettings() {
               .
             </li>
           </ul>
-          <p className="mt-2 text-[13px] text-inksoft">
+          <p className="mt-2 text-meta text-inksoft">
             Keep it private: anyone with the link can see your plan. Google can take a few hours to
             show changes.
           </p>
@@ -1682,9 +1672,9 @@ function InstallApp() {
   useEffect(() => setIos(needsIosInstall()), []);
   if (!canInstall && !ios) return null;
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[18px] font-extrabold">Install the app</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section className="card p-5">
+      <h2 className="text-title font-bold">Install the app</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         DayFlow then opens from your home screen like any other app, and reminders arrive more
         reliably.
       </p>
@@ -1699,7 +1689,7 @@ function InstallApp() {
           Install DayFlow
         </DFButton>
       ) : (
-        <p className="mt-2 text-[14px]">
+        <p className="mt-2 text-body-sm">
           In Safari, tap the Share button, then Add to Home Screen.
         </p>
       )}

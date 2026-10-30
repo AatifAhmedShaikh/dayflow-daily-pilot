@@ -10,7 +10,7 @@ export function DayChips({ holidays, allDay }: { holidays: Holiday[]; allDay: Da
         <span
           key={h.id}
           title={h.kind === "public" ? "Public holiday" : "Festival or observance"}
-          className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${
+          className={`rounded-full px-2 py-0.5 text-caption font-semibold ${
             h.kind === "public" ? "bg-amber/30" : "bg-sky/20"
           }`}
         >
@@ -19,7 +19,7 @@ export function DayChips({ holidays, allDay }: { holidays: Holiday[]; allDay: Da
         </span>
       ))}
       {allDay.map((e) => (
-        <span key={e.id} className="rounded-full bg-line px-2 py-0.5 text-[12px] font-semibold">
+        <span key={e.id} className="rounded-full bg-line px-2 py-0.5 text-caption font-semibold">
           {e.title}
         </span>
       ))}

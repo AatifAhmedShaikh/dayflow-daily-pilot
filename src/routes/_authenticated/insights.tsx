@@ -50,7 +50,7 @@ const DEFAULT_HEATMAP: HeatmapConfig = {
   colour: "olive",
   weeks: 26,
 };
-const heading = "text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft";
+const heading = "caps text-inksoft";
 
 function InsightsPage() {
   const today = isoDate();
@@ -119,7 +119,7 @@ function InsightsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow="Personal analytics"
           title="Insights"
@@ -133,7 +133,7 @@ function InsightsPage() {
               role="radio"
               aria-checked={range === r}
               onClick={() => setRange(r)}
-              className={`h-8 rounded-full px-3 text-[13px] font-semibold ${
+              className={`h-8 rounded-full px-3 text-meta font-semibold ${
                 range === r ? "bg-ink text-cream" : "border border-line text-inksoft"
               }`}
             >
@@ -143,19 +143,19 @@ function InsightsPage() {
         </div>
 
         {loading ? (
-          <p className="text-[14px] text-inksoft">Crunching your history…</p>
+          <p className="text-body-sm text-inksoft">Crunching your history…</p>
         ) : (
           <>
             <section className="space-y-2 rounded-2xl border border-amber/50 bg-amber/15 p-5">
-              <h2 className="text-[16px] font-extrabold">What to change</h2>
+              <h2 className="text-lead font-bold">What to change</h2>
               {advice.length ? (
                 advice.map((a) => (
-                  <p key={a} className="text-[15px] leading-snug">
+                  <p key={a} className="text-body leading-snug">
                     {a}
                   </p>
                 ))
               ) : (
-                <p className="text-[15px] text-inksoft">
+                <p className="text-body text-inksoft">
                   Not enough history yet. Finish a few timed tasks or focus sessions and this fills
                   in.
                 </p>
@@ -163,12 +163,12 @@ function InsightsPage() {
             </section>
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <section className="rounded-2xl border border-line bg-cream p-5">
+              <section className="card p-5">
                 <h2 className={heading}>When you do your best work</h2>
-                <p className="mt-1.5 text-[18px] font-extrabold">
+                <p className="mt-1.5 text-title font-bold">
                   {best ? `${best.start}-${best.end}` : "Still learning your rhythm"}
                 </p>
-                <p className="text-[13px] text-inksoft">
+                <p className="text-meta text-inksoft">
                   {best
                     ? `${best.share}% of finished work happens here.`
                     : "It needs about two hours of finished, timed work."}
@@ -193,7 +193,7 @@ function InsightsPage() {
                   <span>18</span>
                   <span>23</span>
                 </div>
-                <div className="mt-4 grid grid-cols-7 gap-1 text-center text-[11px]">
+                <div className="mt-4 grid grid-cols-7 gap-1 text-center text-label">
                   {[1, 2, 3, 4, 5, 6, 0].map((d) => (
                     <div key={d}>
                       <div
@@ -208,19 +208,19 @@ function InsightsPage() {
                 </div>
               </section>
 
-              <section className="rounded-2xl border border-line bg-cream p-5">
+              <section className="card p-5">
                 <h2 className={heading}>Planned versus actual</h2>
-                <p className="mt-1.5 text-[18px] font-extrabold tnum">
+                <p className="mt-1.5 text-title font-bold tnum">
                   {rate.pct}% of planned tasks finished
                 </p>
-                <p className="text-[13px] text-inksoft tnum">
+                <p className="text-meta text-inksoft tnum">
                   {rate.done} of {rate.planned} over the last {range} weeks.
                 </p>
                 {pva.length ? (
                   <ul className="mt-3 space-y-2.5">
                     {pva.slice(0, 7).map((r) => (
                       <li key={r.key}>
-                        <div className="flex justify-between text-[13px]">
+                        <div className="flex justify-between text-meta">
                           <span className="font-semibold">{label(r.key)}</span>
                           <span className="text-inksoft tnum">
                             {r.actual}h of {r.planned}h
@@ -240,45 +240,45 @@ function InsightsPage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-3 text-[14px] text-inksoft">Nothing timed in this range yet.</p>
+                  <p className="mt-3 text-body-sm text-inksoft">Nothing timed in this range yet.</p>
                 )}
               </section>
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <section className="rounded-2xl border border-line bg-cream p-5">
+              <section className="card p-5">
                 <h2 className={heading}>Repeatedly postponed</h2>
                 {(postponed.data ?? []).length ? (
                   <ul className="mt-2 divide-y divide-line">
                     {(postponed.data ?? []).slice(0, 6).map((t) => (
                       <li key={t.id} className="flex items-center justify-between gap-3 py-2">
                         <span className="min-w-0">
-                          <span className="block truncate text-[14px] font-semibold">
+                          <span className="block truncate text-body-sm font-semibold">
                             {t.title}
                           </span>
-                          <span className="block text-[12px] text-inksoft">
+                          <span className="block text-caption text-inksoft">
                             now on {longDate(t.date)}
                           </span>
                         </span>
-                        <span className="shrink-0 rounded-full bg-rose/12 px-2 py-0.5 text-[12px] font-bold text-rose">
+                        <span className="shrink-0 rounded-full bg-rose/8 px-2 py-0.5 text-caption font-bold text-rose">
                           moved {t.postpone_count}×
                         </span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-2 text-[14px] text-inksoft">
+                  <p className="mt-2 text-body-sm text-inksoft">
                     Nothing keeps slipping. Tasks you move twice or more show up here.
                   </p>
                 )}
               </section>
 
-              <section className="rounded-2xl border border-line bg-cream p-5">
+              <section className="card p-5">
                 <h2 className={heading}>Weekly progress on your goals</h2>
                 {/* only the weeks that had goals, so it isn't a grid of empty dots */}
                 {goalKeys.length ? (
                   <div className="mt-2 overflow-x-auto">
-                    <table className="w-full text-[12px] tnum">
+                    <table className="w-full text-caption tnum">
                       <thead>
                         <tr className="text-inksoft">
                           <th className="py-1 text-left font-medium">Goal</th>
@@ -318,7 +318,7 @@ function InsightsPage() {
                     </table>
                   </div>
                 ) : (
-                  <p className="mt-2 text-[14px] text-inksoft">
+                  <p className="mt-2 text-body-sm text-inksoft">
                     Set weekly goals under Progress, then Goals, to see your trend here.
                   </p>
                 )}
@@ -353,7 +353,7 @@ function InsightsPage() {
             />
           ))}
           <details className="rounded-2xl border border-dashed border-line px-4 py-3">
-            <summary className="cursor-pointer text-[14px] font-semibold">
+            <summary className="cursor-pointer text-body-sm font-semibold">
               Make your own heatmap
             </summary>
             <div className="mt-3">
@@ -397,13 +397,13 @@ function Heatmap({
   const total = cells.reduce((s, c) => s + c.value, 0);
   const active = cells.filter((c) => c.value > 0).length;
   return (
-    <div className="rounded-2xl border border-line bg-cream p-4">
+    <div className="card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-[15px] font-extrabold">
+        <p className="text-body font-bold">
           {title}{" "}
-          <span className="text-[12px] font-normal text-inksoft">· {config.weeks} weeks</span>
+          <span className="text-caption font-normal text-inksoft">· {config.weeks} weeks</span>
         </p>
-        <p className="text-[12px] text-inksoft tnum">
+        <p className="text-caption text-inksoft tnum">
           {active} active day{active === 1 ? "" : "s"} · {Math.round(total)} total
           {onRemove && (
             <button className="ml-3 underline" onClick={onRemove}>
@@ -442,10 +442,10 @@ function HeatmapBuilder({
   const [activity, setActivity] = useState<HeatmapActivity>("study");
   const [colour, setColour] = useState<string>("sky");
   const [weeks, setWeeks] = useState(12);
-  const select = "h-9 rounded-lg border border-line bg-paper px-2 text-[13px]";
+  const select = "h-9 rounded-lg border border-line bg-paper px-2 text-meta";
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-line p-4">
-      <span className="text-[14px] font-semibold">New heatmap:</span>
+      <span className="text-body-sm font-semibold">New heatmap:</span>
       <select
         aria-label="Activity"
         value={activity}

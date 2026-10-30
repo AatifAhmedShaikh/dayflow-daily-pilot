@@ -28,10 +28,10 @@ export function FocusBar() {
         className={`size-2.5 shrink-0 rounded-full ${focus.endsAt === null ? "bg-inksoft" : "animate-pulse bg-sky"}`}
         aria-hidden
       />
-      <span className="min-w-0 flex-1 truncate text-[14px] font-bold">
+      <span className="min-w-0 flex-1 truncate text-body-sm font-bold">
         Focus{focus.label ? `: ${focus.label}` : ""}
       </span>
-      <span className="text-[14px] font-semibold tnum">
+      <span className="text-body-sm font-semibold tnum">
         {left === 0
           ? "Time's up"
           : focus.endsAt === null

@@ -45,7 +45,7 @@ function Entry() {
     <div className="flex min-h-screen items-center justify-center bg-paper">
       <div className="text-center">
         <img src="/logo.png" alt="DayFlow" width={64} height={64} className="mx-auto size-16" />
-        <p className="mt-4 text-[14px] text-inksoft">
+        <p className="mt-4 text-body-sm text-inksoft">
           {name ? `Opening your day, ${name}…` : "Opening DayFlow…"}
         </p>
       </div>

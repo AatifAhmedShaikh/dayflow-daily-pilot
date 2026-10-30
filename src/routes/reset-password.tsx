@@ -38,15 +38,13 @@ function ResetPassword() {
   return (
     <main className="min-h-screen bg-paper px-5 py-12 sm:grid sm:place-items-center">
       <div className="mx-auto w-full max-w-[26rem]">
-        <h1 className="text-[30px] font-extrabold leading-tight">Choose a new password</h1>
-        <p className="mt-2 text-[15px] text-inksoft">
+        <h1 className="text-display font-extrabold leading-tight">Choose a new password</h1>
+        <p className="mt-2 text-body text-inksoft">
           Pick something you'll remember, at least 6 characters.
         </p>
         <form onSubmit={submit} className="mt-8 space-y-4">
           <label className="block">
-            <span className="mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft">
-              New password
-            </span>
+            <span className="field-label">New password</span>
             <input
               type="password"
               value={password}
@@ -54,7 +52,7 @@ function ResetPassword() {
               minLength={6}
               required
               autoComplete="new-password"
-              className="h-11 w-full rounded-xl border border-line bg-cream px-3.5 text-[15px] outline-none focus:border-ink"
+              className="h-11 w-full rounded-xl border border-line bg-cream px-3.5 text-body outline-none focus:border-ink"
             />
           </label>
           <DFButton type="submit" block size="lg" disabled={busy}>

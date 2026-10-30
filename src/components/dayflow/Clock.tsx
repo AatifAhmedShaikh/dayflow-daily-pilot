@@ -88,10 +88,8 @@ export function StopwatchPanel() {
 
   return (
     <section className="space-y-6">
-      <div className="rounded-3xl border border-line shadow-sm bg-cream p-7 text-center">
-        <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-inksoft">
-          {running ? "Running" : total ? "Paused" : "Stopwatch"}
-        </p>
+      <div className="card rounded-3xl p-7 text-center">
+        <p className="caps text-inksoft">{running ? "Running" : total ? "Paused" : "Stopwatch"}</p>
         <p
           role="timer"
           aria-label="Stopwatch"
@@ -100,7 +98,7 @@ export function StopwatchPanel() {
           {fmtStopwatch(total)}
         </p>
         {laps.length > 0 && (
-          <p className="mt-2 text-[15px] text-inksoft tnum">
+          <p className="mt-2 text-body text-inksoft tnum">
             Lap {laps.length + 1} · {fmtStopwatch(total - (sw.laps.at(-1) ?? 0))}
           </p>
         )}
@@ -150,15 +148,13 @@ export function StopwatchPanel() {
             </>
           )}
         </div>
-        <p className="mt-4 text-[13px] text-inksoft">
-          Keeps counting if you switch pages or reload.
-        </p>
+        <p className="mt-4 text-meta text-inksoft">Keeps counting if you switch pages or reload.</p>
       </div>
 
       {laps.length > 0 && (
         <ol aria-label="Laps" className="divide-y divide-line">
           {[...laps].reverse().map((l) => (
-            <li key={l.n} className="flex items-center justify-between py-2.5 text-[15px] tnum">
+            <li key={l.n} className="flex items-center justify-between py-2.5 text-body tnum">
               <span className="font-semibold">Lap {l.n}</span>
               <span
                 className={
@@ -181,8 +177,7 @@ export function StopwatchPanel() {
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const LETTER = ["S", "M", "T", "W", "T", "F", "S"];
 const DAY_NAME = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const input =
-  "h-11 rounded-xl border border-line bg-paper px-3 text-[15px] outline-none focus:border-ink";
+const input = "field";
 
 function AlarmEditor({
   initial,
@@ -200,7 +195,7 @@ function AlarmEditor({
   const [days, setDays] = useState(initial.days);
   return (
     <form
-      className="space-y-4 rounded-2xl border border-line shadow-sm bg-cream p-5"
+      className="space-y-4 card p-5"
       onSubmit={(e) => {
         e.preventDefault();
         if (time) onSave({ time, label: label.trim(), days });
@@ -208,22 +203,18 @@ function AlarmEditor({
     >
       <div className="flex flex-wrap gap-3">
         <label className="block">
-          <span className="mb-1 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft">
-            Time
-          </span>
+          <span className="mb-1 block caps text-inksoft">Time</span>
           <input
             type="time"
             required
             value={time}
             onChange={(e) => setTime(e.target.value)}
             aria-label="Alarm time"
-            className={`${input} text-[20px] font-bold`}
+            className={`${input} text-heading font-bold`}
           />
         </label>
         <label className="block min-w-[180px] flex-1">
-          <span className="mb-1 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft">
-            Label
-          </span>
+          <span className="mb-1 block caps text-inksoft">Label</span>
           <input
             value={label}
             maxLength={60}
@@ -235,9 +226,7 @@ function AlarmEditor({
         </label>
       </div>
       <div>
-        <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft">
-          Repeat · {repeatLabel(days)}
-        </p>
+        <p className="mb-1.5 caps text-inksoft">Repeat · {repeatLabel(days)}</p>
         <div className="flex flex-wrap gap-1.5">
           {WEEK.map((d) => (
             <button
@@ -246,7 +235,7 @@ function AlarmEditor({
               aria-label={DAY_NAME[d]}
               aria-pressed={days.includes(d)}
               onClick={() => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d])}
-              className={`size-10 rounded-full text-[14px] font-bold ${
+              className={`size-10 rounded-full text-body-sm font-bold ${
                 days.includes(d) ? "bg-ink text-cream" : "border border-line text-inksoft"
               }`}
             >
@@ -254,7 +243,7 @@ function AlarmEditor({
             </button>
           ))}
         </div>
-        <div className="mt-2 flex flex-wrap gap-3 text-[13px]">
+        <div className="mt-2 flex flex-wrap gap-3 text-meta">
           {(
             [
               ["Once", []],
@@ -319,8 +308,8 @@ export function AlarmsPanel() {
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-olive/30 bg-olive/8 p-5">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">Next alarm</p>
-          <p className="mt-1 text-[20px] font-extrabold">
+          <p className="caps text-olive">Next alarm</p>
+          <p className="mt-1 text-heading font-bold">
             {next
               ? `${next.alarm.label || "Alarm"} at ${fmtClock(new Date(next.at).toTimeString().slice(0, 5))}, ${ringsIn(next.at, now)}`
               : "No alarms on"}
@@ -339,7 +328,7 @@ export function AlarmsPanel() {
       </div>
 
       {notificationPermission() !== "granted" && (
-        <p className="rounded-xl bg-amber/15 px-4 py-3 text-[14px]">
+        <p className="rounded-xl bg-amber/15 px-4 py-3 text-body-sm">
           Alarms ring with sound while DayFlow is open. To get them when it's closed,{" "}
           <Link to="/settings" search={{ tab: "reminders" }} className="font-semibold underline">
             turn on notifications
@@ -371,21 +360,18 @@ export function AlarmsPanel() {
               />
             </li>
           ) : (
-            <li
-              key={a.id}
-              className="flex items-center gap-4 rounded-2xl border border-line bg-cream px-5 py-4"
-            >
+            <li key={a.id} className="flex items-center gap-4 card px-5 py-4">
               <button
                 onClick={() => setEditing(a.id)}
                 className="min-w-0 flex-1 text-left"
                 aria-label={`Edit ${a.label || "alarm"} at ${fmtClock(a.time)}`}
               >
                 <span
-                  className={`block text-[34px] font-extrabold leading-none tnum ${ringTimes(a, now).length ? "" : "text-inksoft"}`}
+                  className={`block text-display-lg font-extrabold leading-none tnum ${ringTimes(a, now).length ? "" : "text-inksoft"}`}
                 >
                   {fmtClock(a.time)}
                 </span>
-                <span className="mt-1 block truncate text-[14px] text-inksoft">
+                <span className="mt-1 block truncate text-body-sm text-inksoft">
                   {[a.label || "Alarm", repeatLabel(a.days)].join(" · ")}
                   {ringTimes(a, now)[0] !== undefined &&
                     ` · rings ${ringsIn(ringTimes(a, now)[0]!, now)}`}
@@ -421,7 +407,7 @@ export function AlarmsPanel() {
       </ul>
 
       {!alarms.length && editing !== "new" && (
-        <p className="text-[15px] text-inksoft">No alarms yet.</p>
+        <p className="text-body text-inksoft">No alarms yet.</p>
       )}
       {editing !== "new" && (
         <DFButton onClick={() => setEditing("new")}>
@@ -524,7 +510,7 @@ export function AlarmWatcher() {
     >
       <AlarmClock size={56} className="animate-pulse text-amber" aria-hidden />
       <p className="text-[64px] font-extrabold leading-none tnum">{fmtClock(alarm.time)}</p>
-      <p className="text-[22px] font-semibold">{alarm.label || "Alarm"}</p>
+      <p className="text-heading font-semibold">{alarm.label || "Alarm"}</p>
       <div className="flex w-full max-w-xs flex-col gap-3">
         <DFButton size="lg" variant="accent" onClick={() => finish(true)}>
           Snooze {SNOOZE_MINUTES} min

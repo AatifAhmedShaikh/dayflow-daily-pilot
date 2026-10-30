@@ -146,7 +146,7 @@ function statusOf(service: Service, cal: ConnectedCalendar | null) {
   if (service === "classroom") return { label: "No sign-in needed", tone: "bg-sky/20 text-ink" };
   if (!cal) return { label: "Not connected", tone: "bg-line text-inksoft" };
   return cal.enabled
-    ? { label: "Connected", tone: "bg-olive/12 text-olive" }
+    ? { label: "Connected", tone: "bg-olive/8 text-olive" }
     : { label: "Connected, switched off", tone: "bg-amber/30 text-ink" };
 }
 
@@ -160,7 +160,7 @@ function ConnectPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow="Set up"
           title="How to connect"
@@ -180,7 +180,7 @@ function ConnectPage() {
                 aria-selected={on}
                 aria-controls="connect-panel"
                 onClick={() => navigate({ search: { service: key }, replace: true })}
-                className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-2 py-3 text-center text-[13px] font-semibold leading-tight transition-colors ${
+                className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-2 py-3 text-center text-meta font-semibold leading-tight transition-colors ${
                   on
                     ? "border-ink bg-ink text-cream"
                     : "border-line bg-cream text-ink hover:border-ink"
@@ -189,9 +189,7 @@ function ConnectPage() {
                 <g.icon size={20} aria-hidden />
                 {g.tab}
                 {isConnected && (
-                  <span
-                    className={`text-[11px] font-medium ${on ? "text-cream/80" : "text-olive"}`}
-                  >
+                  <span className={`text-label font-medium ${on ? "text-cream/80" : "text-olive"}`}>
                     Connected
                   </span>
                 )}
@@ -204,21 +202,19 @@ function ConnectPage() {
           role="tabpanel"
           id="connect-panel"
           aria-labelledby={`tab-${service}`}
-          className="rounded-2xl border border-line bg-cream p-5"
+          className="card p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[20px] font-extrabold">{guide.title}</h2>
-            <span className={`rounded-md px-2 py-0.5 text-[12px] font-semibold ${status.tone}`}>
+            <h2 className="text-heading font-bold">{guide.title}</h2>
+            <span className={`rounded-md px-2 py-0.5 text-caption font-semibold ${status.tone}`}>
               {status.label}
             </span>
           </div>
-          <p className="mt-2 text-[15px] leading-snug">{guide.summary}</p>
-          <p className="mt-1 text-[13px] text-inksoft">{guide.time}</p>
+          <p className="mt-2 text-body leading-snug">{guide.summary}</p>
+          <p className="mt-1 text-meta text-inksoft">{guide.time}</p>
 
-          <h3 className="mt-5 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-            Steps
-          </h3>
-          <ol className="mt-2 list-decimal space-y-2 pl-5 text-[15px] leading-snug">
+          <h3 className="mt-5 caps text-inksoft">Steps</h3>
+          <ol className="mt-2 list-decimal space-y-2 pl-5 text-body leading-snug">
             {guide.steps.map((step, i) => (
               <li key={i}>{step}</li>
             ))}
@@ -227,26 +223,24 @@ function ConnectPage() {
           <Link
             to={guide.action.to}
             hash={guide.action.hash}
-            className="mt-5 inline-flex h-10 items-center rounded-full border border-ink bg-ink px-5 text-[14px] font-semibold text-cream"
+            className="mt-5 inline-flex h-10 items-center rounded-full border border-ink bg-ink px-5 text-body-sm font-semibold text-cream"
           >
             {connected[service] && guide.action.manage ? guide.action.manage : guide.action.label}
           </Link>
 
-          <h3 className="mt-6 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-            If it doesn't work
-          </h3>
-          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[14px] leading-snug">
+          <h3 className="mt-6 caps text-inksoft">If it doesn't work</h3>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-body-sm leading-snug">
             {guide.help.map((h) => (
               <li key={h}>{h}</li>
             ))}
           </ul>
 
-          <p className="mt-5 rounded-xl bg-paper p-3 text-[13px] leading-snug text-inksoft">
+          <p className="mt-5 rounded-xl bg-paper p-3 text-meta leading-snug text-inksoft">
             {guide.privacy}
           </p>
         </section>
 
-        <p className="text-[13px] text-inksoft">
+        <p className="text-meta text-inksoft">
           Have a whole year's calendar for school or work?{" "}
           <Link to="/year" className="font-semibold text-ink underline">
             Upload it on the Year calendar page.

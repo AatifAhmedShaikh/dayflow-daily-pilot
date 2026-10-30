@@ -59,8 +59,8 @@ export function Timeline({
   if (!entries.length) {
     return (
       <div className="rounded-2xl border border-dashed border-ink/25 px-5 py-8 text-center">
-        <p className="text-[17px] font-semibold">This day is completely open.</p>
-        <p className="mt-1 text-[14px] text-inksoft">
+        <p className="text-lead font-semibold">This day is completely open.</p>
+        <p className="mt-1 text-body-sm text-inksoft">
           Add your first thing, or set your timetable so DayFlow can plan around it.
         </p>
         <DFButton variant="outline" className="mt-4" onClick={() => onPlanGap(9 * 60, 10 * 60)}>
@@ -93,10 +93,10 @@ export function Timeline({
           <li
             key={e.id}
             aria-current={isNow ? "time" : undefined}
-            className={`border-b border-line last:border-b-0 ${past ? "opacity-55" : ""}`}
+            className={`border-b border-line last:border-b-0 ${past ? "settled" : ""}`}
           >
             <div className={`flex gap-3 py-3 ${isNow ? "-mx-2 rounded-xl bg-olive/8 px-2" : ""}`}>
-              <span className="w-[46px] shrink-0 pt-0.5 text-right text-[12px] leading-tight tnum">
+              <span className="w-[46px] shrink-0 pt-0.5 text-right text-caption leading-tight tnum">
                 {e.anytime ? (
                   <span className="block font-semibold text-inksoft">Any time</span>
                 ) : (
@@ -111,25 +111,23 @@ export function Timeline({
 
               {e.kind === "free" ? (
                 <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-ink/20 px-3 py-1.5">
-                  <span className="text-[13px] text-inksoft">
+                  <span className="text-meta text-inksoft">
                     {fmtDuration(e.end - freeFrom)} free
                   </span>
                   <button
                     onClick={() => onPlanGap(freeFrom, e.end)}
-                    className="text-[13px] font-semibold text-olive underline"
+                    className="text-meta font-semibold text-olive underline"
                   >
                     Plan this time
                   </button>
                 </div>
               ) : e.kind === "suggestion" && e.suggestion ? (
                 <div className="min-w-0 flex-1 rounded-2xl border border-amber/60 bg-cream shadow-sm p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft">
-                    Suggestion
-                  </p>
-                  <p className="mt-1.5 text-[16px] font-semibold leading-snug">{e.title}</p>
+                  <p className="caps text-inksoft">Suggestion</p>
+                  <p className="mt-1.5 text-lead font-semibold leading-snug">{e.title}</p>
                   <CategoryLabel categoryKey={e.suggestion.category_key ?? e.category} />
                   {e.reason && (
-                    <p className="mt-1.5 text-[14px] leading-snug text-inksoft">
+                    <p className="mt-1.5 text-body-sm leading-snug text-inksoft">
                       <span className="font-semibold text-ink">Why? </span>
                       {e.reason}
                     </p>
@@ -167,18 +165,18 @@ export function Timeline({
                       : e.status === "done"
                         ? "border-line"
                         : "border-olive"
-                  } ${e.status === "done" || e.status === "skipped" ? "opacity-60" : ""}`}
+                  } ${e.status === "done" || e.status === "skipped" ? "settled" : ""}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p
-                        className={`text-[16px] font-semibold leading-snug ${
+                        className={`text-lead font-semibold leading-snug ${
                           e.status === "done" ? "line-through decoration-inksoft/60" : ""
                         }`}
                       >
                         {e.title}
                       </p>
-                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-inksoft">
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-meta text-inksoft">
                         {e.location && <span>{e.location}</span>}
                         {e.kind === "task" && (
                           <CategoryLabel categoryKey={e.task?.category_key ?? e.category} />
@@ -193,12 +191,12 @@ export function Timeline({
                     <div className="flex shrink-0 items-center gap-1">
                       {badge(e) && (
                         <span
-                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          className={`badge ${
                             e.kind === "fixed"
                               ? "bg-ink/10 text-ink"
                               : e.status === "done"
                                 ? "text-inksoft"
-                                : "bg-olive/12 text-olive"
+                                : "bg-olive/8 text-olive"
                           }`}
                         >
                           {badge(e)}
@@ -214,7 +212,7 @@ export function Timeline({
                   {e.status === "skipped" && e.task && onRestoreTask && (
                     <button
                       onClick={() => e.task && onRestoreTask(e.task)}
-                      className="mt-2 text-[13px] font-semibold text-olive underline"
+                      className="mt-2 text-meta font-semibold text-olive underline"
                     >
                       Bring back
                     </button>
@@ -224,7 +222,7 @@ export function Timeline({
                       <button
                         onClick={() => e.task && onToggleDone(e.task)}
                         aria-label={e.status === "done" ? "Not done" : "Mark done"}
-                        className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-semibold ${
+                        className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-meta font-semibold ${
                           e.status === "done"
                             ? "border-line text-inksoft"
                             : "border-olive/40 text-olive"
@@ -239,7 +237,7 @@ export function Timeline({
                             haptic();
                             if (e.task) onStartTask(e.task);
                           }}
-                          className="inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 text-[13px] font-semibold"
+                          className="inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 text-meta font-semibold"
                         >
                           <Play size={12} aria-hidden />
                           Start
@@ -260,7 +258,7 @@ export function Timeline({
                   {e.kind === "task" && e.task?.started_at && (
                     <button
                       onClick={() => e.task && onEditTask(e.task)}
-                      className="mt-2 text-[13px] text-inksoft underline"
+                      className="mt-2 text-meta text-inksoft underline"
                     >
                       Edit
                     </button>
@@ -273,7 +271,7 @@ export function Timeline({
               <div className="flex items-center gap-2 pb-3 pl-[46px]">
                 <span className="h-2 w-2 rounded-full bg-olive" />
                 <span className="h-px flex-1 bg-olive/50" />
-                <span className="text-[11px] font-bold text-olive tnum">
+                <span className="text-label font-bold text-olive tnum">
                   {fmtTime(fromMinutes(now))}
                 </span>
               </div>
@@ -286,7 +284,7 @@ export function Timeline({
 }
 
 const menuItem =
-  "block w-full rounded-lg px-2 py-2 text-left text-[14px] font-semibold hover:bg-ink/5";
+  "block w-full rounded-lg px-2 py-2 text-left text-body-sm font-semibold hover:bg-ink/5";
 
 /** One menu at a time; it closes on a tap outside, on Escape and after any choice. */
 function TaskMenu({
@@ -335,9 +333,7 @@ function TaskMenu({
         )}
         {timed && (
           <>
-            <p className="mt-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-inksoft">
-              Move or resize
-            </p>
+            <p className="mt-1.5 px-2 caps text-inksoft">Move or resize</p>
             <div className="mt-1 grid grid-cols-2 gap-1">
               {(
                 [
@@ -351,7 +347,7 @@ function TaskMenu({
                   key={text}
                   aria-label={`Make ${task.title} ${label}`}
                   onClick={() => change(task, minutes)}
-                  className="rounded-lg border border-line px-2 py-1.5 text-[12px]"
+                  className="rounded-lg border border-line px-2 py-1.5 text-caption"
                 >
                   {text}
                 </button>

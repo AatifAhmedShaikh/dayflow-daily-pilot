@@ -101,7 +101,7 @@ function FocusPage() {
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader eyebrow="Clock" title={TABS.find((t) => t.key === tab)!.label} />
 
         <div
@@ -116,7 +116,7 @@ function FocusPage() {
               search={t.key === "focus" ? {} : { tab: t.key }}
               role="tab"
               aria-selected={tab === t.key}
-              className={`flex-1 rounded-full px-3 py-2 text-center text-[14px] font-semibold transition-colors ${
+              className={`flex-1 rounded-full px-3 py-2 text-center text-body-sm font-semibold transition-colors ${
                 tab === t.key ? "bg-ink text-cream" : "text-inksoft hover:bg-ink/5"
               }`}
             >
@@ -129,8 +129,8 @@ function FocusPage() {
         {tab === "alarms" && <AlarmsPanel />}
         {tab === "focus" && (
           <>
-            <section className="rounded-3xl border border-line shadow-sm bg-cream p-7 text-center">
-              <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-inksoft">
+            <section className="card rounded-3xl p-7 text-center">
+              <p className="caps text-inksoft">
                 {timer
                   ? timer.endsAt === null
                     ? `Paused · ${timer.label}`
@@ -153,7 +153,7 @@ function FocusPage() {
                         key={m}
                         onClick={() => setMinutes(m)}
                         aria-pressed={minutes === m}
-                        className={`rounded-xl border px-4 py-2 text-[15px] font-semibold ${minutes === m ? "border-ink bg-ink text-cream" : "border-line bg-paper"}`}
+                        className={`rounded-xl border px-4 py-2 text-body font-semibold ${minutes === m ? "border-ink bg-ink text-cream" : "border-line bg-paper"}`}
                       >
                         {m} min
                       </button>
@@ -171,13 +171,11 @@ function FocusPage() {
                     />
                   </div>
                   <label className="mx-auto mt-5 block max-w-sm text-left">
-                    <span className="mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft">
-                      Working on
-                    </span>
+                    <span className="field-label">Working on</span>
                     <select
                       value={taskId}
                       onChange={(e) => setTaskId(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px]"
+                      className="h-11 w-full rounded-xl border border-line bg-paper px-3 text-body"
                     >
                       <option value="">Something else</option>
                       {(tasks.data ?? [])
@@ -191,7 +189,7 @@ function FocusPage() {
                   </label>
                   <div className="mx-auto mt-3 max-w-sm text-left">
                     {chosen ? (
-                      <p className="text-[13px] text-inksoft">
+                      <p className="text-meta text-inksoft">
                         <CategoryLabel categoryKey={chosen.category_key ?? chosen.category} />
                       </p>
                     ) : (
@@ -223,7 +221,7 @@ function FocusPage() {
                   <DFButton onClick={start}>Start</DFButton>
                 )}
               </div>
-              <p className="mt-4 text-[13px] text-inksoft">
+              <p className="mt-4 text-meta text-inksoft">
                 A countdown for deep work. It keeps running if you switch pages, and you'll get a
                 notification when the time is up. To time a task until you finish it instead, tap
                 Start on the task, or Start at the top.
@@ -231,26 +229,24 @@ function FocusPage() {
             </section>
 
             <section>
-              <h2 className="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-                Recent sessions
-              </h2>
+              <h2 className="mb-2 caps text-inksoft">Recent sessions</h2>
               {!(sessions.data ?? []).length && (
-                <p className="text-[15px] text-inksoft">No sessions logged yet.</p>
+                <p className="text-body text-inksoft">No sessions logged yet.</p>
               )}
               <ul className="divide-y divide-line">
                 {(sessions.data ?? []).map((s) => (
                   <li key={s.id} className="flex items-center justify-between gap-3 py-3">
                     <span className="min-w-0">
-                      <span className="block truncate text-[15px] font-semibold">
+                      <span className="block truncate text-body font-semibold">
                         {s.label ?? "Focus session"}
                       </span>
                       {s.category_key && (
-                        <span className="text-[12px] text-inksoft">
+                        <span className="text-caption text-inksoft">
                           <CategoryLabel categoryKey={s.category_key} />
                         </span>
                       )}
                     </span>
-                    <span className="shrink-0 text-[13px] text-inksoft tnum">
+                    <span className="shrink-0 text-meta text-inksoft tnum">
                       {Math.round(s.duration_seconds / 60)} min ·{" "}
                       {new Date(s.started_at).toLocaleDateString(undefined, {
                         day: "numeric",

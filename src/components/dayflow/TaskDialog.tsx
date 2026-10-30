@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
+import { Sheet } from "./Sheet";
 import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
 import { CategoryPicker } from "./Categories";
@@ -122,304 +123,263 @@ export function TaskDialog({
     setMoreOpen(false);
   }, [draft]);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    if (draft) document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [draft, onClose]);
-
-  if (!draft || !value) return null;
+  if (!value) return null;
 
   const set = <K extends keyof TaskDraft>(key: K, v: TaskDraft[K]) =>
     setValue({ ...value, [key]: v });
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 p-0 sm:items-center sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label={value.id ? "Edit task" : "Add task"}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-cream shadow-2xl sm:rounded-3xl">
-        <div className="sticky top-0 z-10 bg-cream px-5 pb-2 pt-3 sm:px-6 sm:pt-5">
-          <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden />
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[20px] font-extrabold">{value.id ? "Edit" : "Add to your day"}</h2>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="grid size-9 shrink-0 place-items-center rounded-full bg-ink/5 text-ink transition-colors hover:bg-ink/10"
-            >
-              <X size={18} aria-hidden />
-            </button>
-          </div>
-        </div>
-        <form
-          className="space-y-5 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-6"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (value.start_time && value.end_time && value.start_time >= value.end_time) {
-              toast.error("The end time needs to be after the start time.");
-              return;
-            }
-            onSave(value);
-          }}
-        >
-          <label className="block">
-            <span className={labelClass}>What is it?</span>
-            <input
-              autoFocus
-              required
-              value={value.title}
-              onChange={(e) => set("title", e.target.value)}
-              placeholder="Revise graph algorithms"
-              className={inputClass}
-            />
-          </label>
+    <Sheet open={!!draft} onClose={onClose} title={value.id ? "Edit" : "Add to your day"}>
+      <form
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (value.start_time && value.end_time && value.start_time >= value.end_time) {
+            toast.error("The end time needs to be after the start time.");
+            return;
+          }
+          onSave(value);
+        }}
+      >
+        <label className="block">
+          <span className={labelClass}>What is it?</span>
+          <input
+            autoFocus
+            required
+            value={value.title}
+            onChange={(e) => set("title", e.target.value)}
+            placeholder="Revise graph algorithms"
+            className={inputClass}
+          />
+        </label>
 
-          <fieldset className="space-y-2">
-            <legend className={labelClass}>When</legend>
-            <input
-              type="date"
-              required
-              aria-label="Date"
-              value={value.date}
-              onChange={(e) => set("date", e.target.value)}
-              className={inputClass}
-            />
-            <div
-              role="radiogroup"
-              aria-label="Time"
-              className="flex gap-1 rounded-full bg-ink/6 p-1"
-            >
-              {(["any", "set"] as const).map((k) => {
-                const on = (k === "set") === !!value.start_time;
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => {
-                      if (k === "any") setValue({ ...value, start_time: "", end_time: "" });
-                      else if (!value.start_time) {
-                        const start = Math.min(22 * 60, (Math.floor(nowMinutes() / 60) + 1) * 60);
-                        setValue({
-                          ...value,
-                          start_time: fromMinutes(start),
-                          end_time: fromMinutes(start + 60),
-                        });
-                      }
-                    }}
-                    className={`h-9 flex-1 rounded-full text-[14px] font-semibold transition-colors ${
-                      on ? "bg-cream text-ink shadow-sm" : "text-inksoft"
-                    }`}
-                  >
-                    {k === "any" ? "Any time" : "Set a time"}
-                  </button>
-                );
-              })}
-            </div>
-            {value.start_time && (
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-                <input
-                  type="time"
-                  required
-                  aria-label="Starts"
-                  value={value.start_time}
-                  onChange={(e) => set("start_time", e.target.value)}
-                  className={inputClass}
-                />
-                <span className="text-[13px] text-inksoft">to</span>
-                <input
-                  type="time"
-                  aria-label="Ends"
-                  value={value.end_time}
-                  onChange={(e) => set("end_time", e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-            )}
-          </fieldset>
-
-          {moreOpen ? (
-            <>
-              <div>
-                <span className={labelClass}>Kind</span>
-                <CategoryPicker
-                  value={value.category_key ?? value.category}
-                  onChange={(key) => setValue({ ...value, ...categoryPayload(key) })}
-                  className="h-11 rounded-xl px-3 text-[15px]"
-                />
-              </div>
-
-              {value.start_time && (
-                <label className="block">
-                  <span className={labelClass}>Remind me</span>
-                  <select
-                    value={String(value.remind_before)}
-                    onChange={(e) =>
-                      set(
-                        "remind_before",
-                        e.target.value === "null" ? null : Number(e.target.value),
-                      )
-                    }
-                    className={inputClass}
-                  >
-                    {REMINDERS.map(([text, minutes]) => (
-                      <option key={text} value={String(minutes)}>
-                        {minutes === null ? `${text} (${leadText(lead)})` : text}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              {value.id ? (
-                value.series_id && (
-                  <StopRepeating seriesId={value.series_id} from={value.date} onDone={onClose} />
-                )
-              ) : (
-                <div>
-                  <span className={labelClass}>Repeat</span>
-                  <select
-                    aria-label="Repeat"
-                    value={repeatChoice(value.repeat, value.date)}
-                    onChange={(e) => {
-                      const c = e.target.value;
-                      const wd = weekdayOf(value.date);
-                      set(
-                        "repeat",
-                        c === "none"
-                          ? []
-                          : c === "daily"
-                            ? [0, 1, 2, 3, 4, 5, 6]
-                            : c === "weekdays"
-                              ? [1, 2, 3, 4, 5]
-                              : c === "weekly"
-                                ? [wd]
-                                : value.repeat.length
-                                  ? value.repeat
-                                  : [wd],
-                      );
-                    }}
-                    className={inputClass}
-                  >
-                    <option value="none">Doesn't repeat</option>
-                    <option value="daily">Every day</option>
-                    <option value="weekdays">Every weekday</option>
-                    <option value="weekly">Every {WEEKDAY_FULL[weekdayOf(value.date)]}</option>
-                    <option value="custom">Choose days</option>
-                  </select>
-                  {repeatChoice(value.repeat, value.date) === "custom" && (
-                    <div role="group" aria-label="Days" className="mt-2 flex flex-wrap gap-1.5">
-                      {[1, 2, 3, 4, 5, 6, 0].map((wd) => {
-                        const on = value.repeat.includes(wd);
-                        return (
-                          <button
-                            key={wd}
-                            type="button"
-                            aria-pressed={on}
-                            onClick={() =>
-                              set(
-                                "repeat",
-                                on ? value.repeat.filter((d) => d !== wd) : [...value.repeat, wd],
-                              )
-                            }
-                            className={`h-9 min-w-[46px] rounded-full px-2.5 text-[13px] font-semibold ${
-                              on ? "bg-ink text-cream" : "border border-line text-inksoft"
-                            }`}
-                          >
-                            {DAY_SHORT[wd]}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {notesOpen || value.description ? (
-                <label className="block">
-                  <span className={labelClass}>Notes</span>
-                  <textarea
-                    autoFocus={notesOpen && !value.description}
-                    value={value.description}
-                    onChange={(e) => set("description", e.target.value)}
-                    rows={2}
-                    className={`${inputClass} h-auto py-2`}
-                  />
-                </label>
-              ) : (
+        <fieldset className="space-y-2">
+          <legend className={labelClass}>When</legend>
+          <input
+            type="date"
+            required
+            aria-label="Date"
+            value={value.date}
+            onChange={(e) => set("date", e.target.value)}
+            className={inputClass}
+          />
+          <div role="radiogroup" aria-label="Time" className="flex gap-1 rounded-full bg-ink/6 p-1">
+            {(["any", "set"] as const).map((k) => {
+              const on = (k === "set") === !!value.start_time;
+              return (
                 <button
+                  key={k}
                   type="button"
-                  onClick={() => setNotesOpen(true)}
-                  className="text-[14px] font-semibold text-inksoft underline"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => {
+                    if (k === "any") setValue({ ...value, start_time: "", end_time: "" });
+                    else if (!value.start_time) {
+                      const start = Math.min(22 * 60, (Math.floor(nowMinutes() / 60) + 1) * 60);
+                      setValue({
+                        ...value,
+                        start_time: fromMinutes(start),
+                        end_time: fromMinutes(start + 60),
+                      });
+                    }
+                  }}
+                  className={`h-9 flex-1 rounded-full text-body-sm font-semibold transition-colors ${
+                    on ? "bg-cream text-ink shadow-sm" : "text-inksoft"
+                  }`}
                 >
-                  + Add a note
+                  {k === "any" ? "Any time" : "Set a time"}
                 </button>
-              )}
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setMoreOpen(true)}
-              className="flex w-full items-center justify-between rounded-xl border border-line px-3 py-2.5 text-left text-[14px]"
-            >
-              <span>
-                <span className="font-semibold">More options</span>
-                <span className="block text-[13px] text-inksoft">
-                  {categories.find(value.category_key ?? value.category).name}
-                  {value.start_time &&
-                    ` · ${value.remind_before === -1 ? "no reminder" : `reminder ${value.remind_before === null ? leadText(lead) : leadText(value.remind_before)}`}`}
-                  {value.repeat.length > 0 && ` · ${repeatLabel(value.repeat).toLowerCase()}`}
-                  {value.series_id && " · repeats"}
-                  {value.description && " · note"}
-                </span>
-              </span>
-              <span className="text-inksoft" aria-hidden>
-                ›
-              </span>
-            </button>
-          )}
-
-          <div className="flex items-center gap-2 pt-1">
-            <DFButton type="submit" className="flex-1">
-              Save
-            </DFButton>
-            <DFButton variant="quiet" onClick={onClose}>
-              Cancel
-            </DFButton>
-            {value.id && onDelete && (
-              <DFButton
-                variant="danger"
-                onClick={() => {
-                  if (value.id) onDelete(value.id);
-                }}
-              >
-                Delete
-              </DFButton>
-            )}
+              );
+            })}
           </div>
-        </form>
-      </div>
-    </div>
+          {value.start_time && (
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+              <input
+                type="time"
+                required
+                aria-label="Starts"
+                value={value.start_time}
+                onChange={(e) => set("start_time", e.target.value)}
+                className={inputClass}
+              />
+              <span className="text-meta text-inksoft">to</span>
+              <input
+                type="time"
+                aria-label="Ends"
+                value={value.end_time}
+                onChange={(e) => set("end_time", e.target.value)}
+                className={inputClass}
+              />
+            </div>
+          )}
+        </fieldset>
+
+        {moreOpen ? (
+          <>
+            <div>
+              <span className={labelClass}>Kind</span>
+              <CategoryPicker
+                value={value.category_key ?? value.category}
+                onChange={(key) => setValue({ ...value, ...categoryPayload(key) })}
+                className="h-11 rounded-xl px-3 text-body"
+              />
+            </div>
+
+            {value.start_time && (
+              <label className="block">
+                <span className={labelClass}>Remind me</span>
+                <select
+                  value={String(value.remind_before)}
+                  onChange={(e) =>
+                    set("remind_before", e.target.value === "null" ? null : Number(e.target.value))
+                  }
+                  className={inputClass}
+                >
+                  {REMINDERS.map(([text, minutes]) => (
+                    <option key={text} value={String(minutes)}>
+                      {minutes === null ? `${text} (${leadText(lead)})` : text}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {value.id ? (
+              value.series_id && (
+                <StopRepeating seriesId={value.series_id} from={value.date} onDone={onClose} />
+              )
+            ) : (
+              <div>
+                <span className={labelClass}>Repeat</span>
+                <select
+                  aria-label="Repeat"
+                  value={repeatChoice(value.repeat, value.date)}
+                  onChange={(e) => {
+                    const c = e.target.value;
+                    const wd = weekdayOf(value.date);
+                    set(
+                      "repeat",
+                      c === "none"
+                        ? []
+                        : c === "daily"
+                          ? [0, 1, 2, 3, 4, 5, 6]
+                          : c === "weekdays"
+                            ? [1, 2, 3, 4, 5]
+                            : c === "weekly"
+                              ? [wd]
+                              : value.repeat.length
+                                ? value.repeat
+                                : [wd],
+                    );
+                  }}
+                  className={inputClass}
+                >
+                  <option value="none">Doesn't repeat</option>
+                  <option value="daily">Every day</option>
+                  <option value="weekdays">Every weekday</option>
+                  <option value="weekly">Every {WEEKDAY_FULL[weekdayOf(value.date)]}</option>
+                  <option value="custom">Choose days</option>
+                </select>
+                {repeatChoice(value.repeat, value.date) === "custom" && (
+                  <div role="group" aria-label="Days" className="mt-2 flex flex-wrap gap-1.5">
+                    {[1, 2, 3, 4, 5, 6, 0].map((wd) => {
+                      const on = value.repeat.includes(wd);
+                      return (
+                        <button
+                          key={wd}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() =>
+                            set(
+                              "repeat",
+                              on ? value.repeat.filter((d) => d !== wd) : [...value.repeat, wd],
+                            )
+                          }
+                          className={`h-9 min-w-[46px] rounded-full px-2.5 text-meta font-semibold ${
+                            on ? "bg-ink text-cream" : "border border-line text-inksoft"
+                          }`}
+                        >
+                          {DAY_SHORT[wd]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {notesOpen || value.description ? (
+              <label className="block">
+                <span className={labelClass}>Notes</span>
+                <textarea
+                  autoFocus={notesOpen && !value.description}
+                  value={value.description}
+                  onChange={(e) => set("description", e.target.value)}
+                  rows={2}
+                  className={`${inputClass} h-auto py-2`}
+                />
+              </label>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setNotesOpen(true)}
+                className="text-body-sm font-semibold text-inksoft underline"
+              >
+                + Add a note
+              </button>
+            )}
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            className="flex w-full items-center justify-between rounded-xl border border-line px-3 py-2.5 text-left text-body-sm"
+          >
+            <span>
+              <span className="font-semibold">More options</span>
+              <span className="block text-meta text-inksoft">
+                {categories.find(value.category_key ?? value.category).name}
+                {value.start_time &&
+                  ` · ${value.remind_before === -1 ? "no reminder" : `reminder ${value.remind_before === null ? leadText(lead) : leadText(value.remind_before)}`}`}
+                {value.repeat.length > 0 && ` · ${repeatLabel(value.repeat).toLowerCase()}`}
+                {value.series_id && " · repeats"}
+                {value.description && " · note"}
+              </span>
+            </span>
+            <span className="text-inksoft" aria-hidden>
+              ›
+            </span>
+          </button>
+        )}
+
+        <div className="flex items-center gap-2 pt-1">
+          <DFButton type="submit" className="flex-1">
+            Save
+          </DFButton>
+          <DFButton variant="quiet" onClick={onClose}>
+            Cancel
+          </DFButton>
+          {value.id && onDelete && (
+            <DFButton
+              variant="danger"
+              onClick={() => {
+                if (value.id) onDelete(value.id);
+              }}
+            >
+              Delete
+            </DFButton>
+          )}
+        </div>
+      </form>
+    </Sheet>
   );
 }
 
 const leadText = (m: number) =>
   m === 0 ? "at start" : m === 60 ? "1 hour before" : `${m} min before`;
 
-const labelClass =
-  "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
-const inputClass =
-  "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] text-ink outline-none focus:border-ink";
+const labelClass = "field-label";
+const inputClass = "field w-full";
 
 /** "+ Add" that works from any screen: defaults to the next full hour today. */
 export function QuickAddButton({ compact = false }: { compact?: boolean }) {
@@ -482,7 +442,7 @@ function StopRepeating({
   const [busy, setBusy] = useState(false);
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl bg-paper px-3 py-2.5">
-      <span className="text-[14px]">This task repeats.</span>
+      <span className="text-body-sm">This task repeats.</span>
       <DFButton
         size="sm"
         variant="quiet"

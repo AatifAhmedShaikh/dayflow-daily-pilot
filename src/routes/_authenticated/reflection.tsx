@@ -44,7 +44,7 @@ function ReflectionPage() {
 
   return (
     <AppShell>
-      <div className="space-y-7">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow={name ? `Looking back, ${name}` : "Looking back"}
           title={weekRange(start)}
@@ -66,23 +66,21 @@ function ReflectionPage() {
           </DFButton>
         </div>
 
-        <section className="rounded-3xl border border-line shadow-sm bg-cream p-6">
-          <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-olive">
-            Your week, plainly
-          </p>
+        <section className="card rounded-3xl p-6">
+          <p className="caps text-olive">Your week, plainly</p>
           <ul className="mt-4 space-y-3">
             {lines.map((line, i) => (
-              <li key={i} className="text-[17px] leading-snug">
+              <li key={i} className="text-lead leading-snug">
                 {line}
               </li>
             ))}
           </ul>
-          <p className="mt-5 text-[13px] text-inksoft tnum">
+          <p className="mt-5 text-meta text-inksoft tnum">
             {done} things finished across {days.length} days.
           </p>
         </section>
 
-        <p className="text-[14px] text-inksoft">
+        <p className="text-body-sm text-inksoft">
           No scores, no streaks. This is here so next week can be planned a bit more honestly.
         </p>
       </div>

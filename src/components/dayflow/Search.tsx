@@ -44,11 +44,11 @@ export function SearchButton() {
       <Dialog.Trigger
         aria-label="Search"
         title="Search (Ctrl+K)"
-        className="grid size-9 shrink-0 place-items-center rounded-full border border-line text-inksoft hover:bg-ink/5 min-[900px]:order-last min-[900px]:flex min-[900px]:h-10 min-[900px]:w-full min-[900px]:items-center min-[900px]:justify-start min-[900px]:gap-2 min-[900px]:rounded-xl min-[900px]:px-3"
+        className="grid size-9 shrink-0 place-items-center rounded-full border border-line text-inksoft hover:bg-ink/5 min-[900px]:order-last min-[900px]:col-span-2 min-[900px]:flex min-[900px]:h-10 min-[900px]:w-full min-[900px]:items-center min-[900px]:justify-start min-[900px]:gap-2 min-[900px]:rounded-xl min-[900px]:px-3"
       >
         <SearchIcon size={17} aria-hidden />
-        <span className="hidden flex-1 text-left text-[14px] min-[900px]:inline">Search</span>
-        <kbd className="hidden rounded border border-line px-1.5 text-[11px] min-[900px]:inline">
+        <span className="hidden flex-1 text-left text-body-sm min-[900px]:inline">Search</span>
+        <kbd className="hidden rounded border border-line px-1.5 text-label min-[900px]:inline">
           Ctrl K
         </kbd>
       </Dialog.Trigger>
@@ -67,9 +67,9 @@ export function SearchButton() {
 }
 
 const item =
-  "flex cursor-pointer items-baseline gap-2 rounded-lg px-3 py-2.5 text-[14px] aria-selected:bg-ink/8";
+  "flex cursor-pointer items-baseline gap-2 rounded-lg px-3 py-2.5 text-body-sm aria-selected:bg-ink/8";
 const group =
-  "px-1 pb-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.14em] [&_[cmdk-group-heading]]:text-inksoft";
+  "px-1 pb-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-label [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-caps [&_[cmdk-group-heading]]:text-inksoft";
 
 function Results({ onPick }: { onPick: () => void }) {
   const navigate = useNavigate();
@@ -90,11 +90,11 @@ function Results({ onPick }: { onPick: () => void }) {
         <Command.Input
           autoFocus
           placeholder="Search tasks, deadlines and pages"
-          className="h-14 w-full bg-transparent text-[16px] outline-none placeholder:text-inksoft"
+          className="h-14 w-full bg-transparent text-lead outline-none placeholder:text-inksoft"
         />
       </div>
       <Command.List className="max-h-[60vh] overflow-y-auto">
-        <Command.Empty className="px-4 py-6 text-center text-[14px] text-inksoft">
+        <Command.Empty className="px-4 py-6 text-center text-body-sm text-inksoft">
           Nothing matches that.
         </Command.Empty>
         {(tasks.data?.length ?? 0) > 0 && (
@@ -117,7 +117,7 @@ function Results({ onPick }: { onPick: () => void }) {
                   >
                     {t.title}
                   </span>
-                  <span className="shrink-0 text-[12px] text-inksoft tnum">
+                  <span className="shrink-0 text-caption text-inksoft tnum">
                     {t.date === today ? "Today" : shortDate(t.date)}
                     {t.start_time ? ` ${fmtTime(t.start_time)}` : ""}
                   </span>
@@ -135,7 +135,7 @@ function Results({ onPick }: { onPick: () => void }) {
                 className={item}
               >
                 <span className="min-w-0 flex-1 truncate">{d.title}</span>
-                <span className="shrink-0 text-[12px] text-inksoft">
+                <span className="shrink-0 text-caption text-inksoft">
                   {typeLabel(d.type)}, {shortDate(d.date)}
                 </span>
               </Command.Item>

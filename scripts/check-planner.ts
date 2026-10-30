@@ -1558,3 +1558,10 @@ console.log("planner checks passed");
     [["Due: Databases final (Exam)", true], ["Gym, legs; then stretch", false], ["x".repeat(120), true], ["✓ Read paper", true]].sort(),
   );
 }
+
+// the type scale is a size to the class merger, so buttons keep their text colour
+{
+  const { cn } = await import("@/lib/utils");
+  assert.equal(cn("bg-ink text-cream", "text-meta"), "bg-ink text-cream text-meta");
+  assert.equal(cn("text-meta", "text-body"), "text-body");
+}

@@ -18,16 +18,14 @@ function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-paper px-6">
       <div className="max-w-sm">
-        <p className="text-[13px] font-semibold uppercase tracking-[0.18em] text-inksoft">
-          Nothing here
-        </p>
-        <h1 className="mt-2 text-[32px] font-extrabold leading-tight">
+        <p className="caps text-inksoft">Nothing here</p>
+        <h1 className="mt-2 text-display font-extrabold leading-tight">
           That page isn't part of your day
         </h1>
-        <p className="mt-2 text-[15px] text-inksoft">The link may be old, or the page has moved.</p>
+        <p className="mt-2 text-body text-inksoft">The link may be old, or the page has moved.</p>
         <Link
           to="/"
-          className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-5 text-[14px] font-bold text-cream"
+          className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-5 text-body-sm font-bold text-cream"
         >
           Back to today
         </Link>

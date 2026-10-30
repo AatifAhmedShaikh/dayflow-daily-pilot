@@ -64,9 +64,7 @@ export function TimetableEditor({
         .filter((d) => d.items.length)
         .map(({ wd, items }) => (
           <section key={wd}>
-            <h3 className="text-[13px] font-bold uppercase tracking-[0.14em] text-inksoft">
-              {WEEKDAY_FULL[wd]}
-            </h3>
+            <h3 className="caps text-inksoft">{WEEKDAY_FULL[wd]}</h3>
             <ul className="mt-1.5 space-y-1.5">
               {items.map(({ b, i }) =>
                 editing === i || !b.title.trim() ? (
@@ -81,7 +79,7 @@ export function TimetableEditor({
                       onBlur={() => onCommit?.(i)}
                       placeholder="Subject or meeting"
                       aria-label="Name"
-                      className="h-10 w-full rounded-lg border border-line bg-paper px-2.5 text-[15px] font-medium outline-none focus:border-ink"
+                      className="h-10 w-full rounded-lg border border-line bg-paper px-2.5 text-body font-medium outline-none focus:border-ink"
                     />
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       <input
@@ -137,7 +135,7 @@ export function TimetableEditor({
                           setEditing(null);
                           onRemove(i);
                         }}
-                        className="text-[13px] text-rose underline"
+                        className="text-meta text-rose underline"
                       >
                         Remove
                       </button>
@@ -150,12 +148,12 @@ export function TimetableEditor({
                       aria-label={`Edit ${b.title}, ${WEEKDAY_FULL[wd]} ${b.start_time}`}
                       className="flex w-full items-baseline gap-3 rounded-xl border border-line bg-cream px-3 py-2.5 text-left hover:border-ink/30"
                     >
-                      <span className="w-[92px] shrink-0 text-[13px] font-semibold tnum">
+                      <span className="w-[92px] shrink-0 text-meta font-semibold tnum">
                         {b.start_time} to {b.end_time}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold">{b.title}</span>
-                        <span className="block truncate text-[12px] text-inksoft">
+                        <span className="block truncate text-body font-semibold">{b.title}</span>
+                        <span className="block truncate text-caption text-inksoft">
                           {[typeLabel(b.type), b.location].filter(Boolean).join(" · ")}
                         </span>
                       </span>
@@ -167,7 +165,7 @@ export function TimetableEditor({
           </section>
         ))}
       {free.length > 0 && (
-        <p className="text-[13px] text-inksoft">
+        <p className="text-meta text-inksoft">
           {free.length === 7 ? "Nothing fixed yet." : `Nothing fixed on ${free.join(", ")}.`}
         </p>
       )}
@@ -211,7 +209,7 @@ export function AddBlockForm({ onAdd }: { onAdd: (blocks: BlockDraft[]) => void 
         onChange={(e) => setDraft({ ...draft, title: e.target.value })}
         placeholder="Subject or meeting"
         aria-label="Name"
-        className="h-10 w-full rounded-lg border border-line bg-paper px-2.5 text-[15px] font-medium outline-none focus:border-ink"
+        className="h-10 w-full rounded-lg border border-line bg-paper px-2.5 text-body font-medium outline-none focus:border-ink"
       />
       <div role="group" aria-label="Days" className="flex flex-wrap gap-1.5">
         {WEEK_ORDER.map((wd) => {
@@ -222,7 +220,7 @@ export function AddBlockForm({ onAdd }: { onAdd: (blocks: BlockDraft[]) => void 
               type="button"
               aria-pressed={on}
               onClick={() => setDays(on ? days.filter((d) => d !== wd) : [...days, wd])}
-              className={`h-9 min-w-[46px] rounded-full px-2.5 text-[13px] font-semibold ${
+              className={`h-9 min-w-[46px] rounded-full px-2.5 text-meta font-semibold ${
                 on ? "bg-ink text-cream" : "border border-line text-inksoft"
               }`}
             >
@@ -278,8 +276,7 @@ export function AddBlockForm({ onAdd }: { onAdd: (blocks: BlockDraft[]) => void 
   );
 }
 
-const smallInput =
-  "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+const smallInput = "field-sm";
 
 /** Upload a timetable photo, screenshots or a PDF; the blocks it finds come back for review. */
 export function TimetableUpload({ onBlocks }: { onBlocks: (blocks: BlockDraft[]) => void }) {
@@ -332,10 +329,10 @@ export function TimetableUpload({ onBlocks }: { onBlocks: (blocks: BlockDraft[])
           void read(files);
         }}
       />
-      <span className="text-[15px] font-semibold">
+      <span className="text-body font-semibold">
         {reading ?? "Upload a photo, screenshot or PDF"}
       </span>
-      <span className="mt-1 block text-[13px] text-inksoft">
+      <span className="mt-1 block text-meta text-inksoft">
         DayFlow reads it and fills the week in. Several screenshots at once is fine. You can fix
         anything it gets wrong.
       </span>

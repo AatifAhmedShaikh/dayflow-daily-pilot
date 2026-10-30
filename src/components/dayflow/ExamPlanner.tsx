@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
+import { Sheet } from "@/components/dayflow/Sheet";
 import { Stepper } from "@/components/dayflow/Stepper";
 import {
   useBlocks,
@@ -55,12 +56,6 @@ export function ExamPlanner({
   const tasks = useTasks(from, until);
   const savePlan = useSavePlan();
   const deadlineM = useDeadlineMutations();
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const label = title.trim() || "your exam";
   const items: StudyItem[] = useMemo(() => {
@@ -180,258 +175,241 @@ export function ExamPlanner({
   const placed = needed - plan.unplacedMinutes;
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 sm:items-center sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Study plan"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+    <Sheet
+      open
+      onClose={onClose}
+      size="lg"
+      eyebrow="Exam mode"
+      title={deadline ? `Plan revision for ${deadline.title}` : "Organise a syllabus"}
+      description="Sessions go into your free time only. Classes and anything already planned stay exactly where they are."
     >
-      <div className="max-h-[94vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border-t-[3px] border-ink bg-cream p-5 sm:rounded-3xl sm:border-2 sm:p-6">
-        <p className="text-[12px] font-bold uppercase tracking-[0.16em] text-olive">Exam mode</p>
-        <h2 className="mt-1 text-[24px] font-extrabold leading-tight">
-          {deadline ? `Plan revision for ${deadline.title}` : "Organise a syllabus"}
-        </h2>
-        <p className="mt-1 text-[14px] text-inksoft">
-          Sessions go into your free time only. Classes and anything already planned stay exactly
-          where they are.
-        </p>
+      {!deadline && (
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <label className="block sm:col-span-3">
+            <span className={labelClass}>What's it for?</span>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Database Systems final"
+              className={inputClass}
+            />
+          </label>
+          <label className="block">
+            <span className={labelClass}>Kind</span>
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value as Deadline["type"])}
+              className={inputClass}
+            >
+              <option value="exam">Exam</option>
+              <option value="assignment">Assignment</option>
+              <option value="deadline">Finish by a date</option>
+            </select>
+          </label>
+        </div>
+      )}
 
-        {!deadline && (
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            <label className="block sm:col-span-3">
-              <span className={labelClass}>What's it for?</span>
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <label className="block">
+          <span className={labelClass}>Start studying</span>
+          <input
+            type="date"
+            min={today}
+            value={from}
+            onChange={(e) => setFrom(e.target.value || today)}
+            className={inputClass}
+          />
+        </label>
+        <label className="block">
+          <span className={labelClass}>{type === "exam" ? "Exam date" : "Due date"}</span>
+          <input
+            type="date"
+            min={addDays(from, 1)}
+            value={until}
+            disabled={!!deadline}
+            onChange={(e) => setUntil(e.target.value)}
+            className={inputClass}
+          />
+        </label>
+      </div>
+
+      <section className="mt-5 border-t border-line pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-lead font-bold">Syllabus</h3>
+          <div className="flex flex-wrap gap-2">
+            <label className="inline-flex h-9 cursor-pointer items-center rounded-full border border-ink/25 px-3.5 text-meta font-semibold focus-within:ring-2 focus-within:ring-olive">
               <input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Database Systems final"
-                className={inputClass}
+                type="file"
+                accept="application/pdf,.pdf,image/*,.heic,.txt,.md"
+                multiple
+                className="sr-only"
+                disabled={!!reading}
+                onChange={(e) => {
+                  const files = [...(e.target.files ?? [])];
+                  e.target.value = "";
+                  if (files.length) void readFiles(files);
+                }}
               />
+              {reading ?? "Upload syllabus"}
             </label>
-            <label className="block">
-              <span className={labelClass}>Kind</span>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value as Deadline["type"])}
-                className={inputClass}
-              >
-                <option value="exam">Exam</option>
-                <option value="assignment">Assignment</option>
-                <option value="deadline">Finish by a date</option>
-              </select>
-            </label>
+            <DFButton size="sm" variant="quiet" onClick={() => setShowPaste((v) => !v)}>
+              Paste text
+            </DFButton>
+          </div>
+        </div>
+        <p className="mt-1 text-meta text-inksoft">
+          PDF, photo or screenshot. DayFlow splits it into topics and estimates the hours each
+          needs.
+        </p>
+        {showPaste && (
+          <div className="mt-3">
+            <textarea
+              value={pasted}
+              onChange={(e) => setPasted(e.target.value)}
+              rows={5}
+              placeholder="Unit 1: Relational model…"
+              aria-label="Syllabus text"
+              className={`${inputClass} h-auto py-2`}
+            />
+            <DFButton
+              className="mt-2"
+              size="sm"
+              disabled={!pasted.trim() || !!reading}
+              onClick={() => void readFiles([], pasted)}
+            >
+              Read this
+            </DFButton>
           </div>
         )}
 
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className={labelClass}>Start studying</span>
-            <input
-              type="date"
-              min={today}
-              value={from}
-              onChange={(e) => setFrom(e.target.value || today)}
-              className={inputClass}
-            />
-          </label>
-          <label className="block">
-            <span className={labelClass}>{type === "exam" ? "Exam date" : "Due date"}</span>
-            <input
-              type="date"
-              min={addDays(from, 1)}
-              value={until}
-              disabled={!!deadline}
-              onChange={(e) => setUntil(e.target.value)}
-              className={inputClass}
-            />
-          </label>
-        </div>
-
-        <section className="mt-5 border-t border-line pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-[16px] font-extrabold">Syllabus</h3>
-            <div className="flex flex-wrap gap-2">
-              <label className="inline-flex h-9 cursor-pointer items-center rounded-full border border-ink/25 px-3.5 text-[13px] font-semibold focus-within:ring-2 focus-within:ring-olive">
+        {topics.length ? (
+          <ul className="mt-3 divide-y divide-line">
+            {topics.map((t, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-2 py-2">
                 <input
-                  type="file"
-                  accept="application/pdf,.pdf,image/*,.heic,.txt,.md"
-                  multiple
-                  className="sr-only"
-                  disabled={!!reading}
-                  onChange={(e) => {
-                    const files = [...(e.target.files ?? [])];
-                    e.target.value = "";
-                    if (files.length) void readFiles(files);
-                  }}
+                  value={t.title}
+                  aria-label={`Topic ${i + 1}`}
+                  onChange={(e) =>
+                    setTopics((prev) =>
+                      prev.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)),
+                    )
+                  }
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-paper px-2.5 text-body-sm"
                 />
-                {reading ?? "Upload syllabus"}
-              </label>
-              <DFButton size="sm" variant="quiet" onClick={() => setShowPaste((v) => !v)}>
-                Paste text
-              </DFButton>
-            </div>
-          </div>
-          <p className="mt-1 text-[13px] text-inksoft">
-            PDF, photo or screenshot. DayFlow splits it into topics and estimates the hours each
-            needs.
-          </p>
-          {showPaste && (
-            <div className="mt-3">
-              <textarea
-                value={pasted}
-                onChange={(e) => setPasted(e.target.value)}
-                rows={5}
-                placeholder="Unit 1: Relational model…"
-                aria-label="Syllabus text"
-                className={`${inputClass} h-auto py-2`}
-              />
-              <DFButton
-                className="mt-2"
-                size="sm"
-                disabled={!pasted.trim() || !!reading}
-                onClick={() => void readFiles([], pasted)}
-              >
-                Read this
-              </DFButton>
-            </div>
-          )}
-
-          {topics.length ? (
-            <ul className="mt-3 divide-y divide-line">
-              {topics.map((t, i) => (
-                <li key={i} className="flex flex-wrap items-center gap-2 py-2">
-                  <input
-                    value={t.title}
-                    aria-label={`Topic ${i + 1}`}
-                    onChange={(e) =>
-                      setTopics((prev) =>
-                        prev.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)),
-                      )
-                    }
-                    className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-paper px-2.5 text-[14px]"
-                  />
-                  <Stepper
-                    hideLabel
-                    label={`Hours for ${t.title}`}
-                    value={t.hours}
-                    step={0.5}
-                    min={0.5}
-                    max={12}
-                    unit="h"
-                    onChange={(hours) =>
-                      setTopics((prev) => prev.map((x, j) => (j === i ? { ...x, hours } : x)))
-                    }
-                  />
-                  <button
-                    className="text-[13px] text-rose underline"
-                    onClick={() => setTopics((prev) => prev.filter((_, j) => j !== i))}
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
-              <li className="flex gap-3 pt-2">
+                <Stepper
+                  hideLabel
+                  label={`Hours for ${t.title}`}
+                  value={t.hours}
+                  step={0.5}
+                  min={0.5}
+                  max={12}
+                  unit="h"
+                  onChange={(hours) =>
+                    setTopics((prev) => prev.map((x, j) => (j === i ? { ...x, hours } : x)))
+                  }
+                />
                 <button
-                  className="text-[13px] font-semibold text-olive underline"
-                  onClick={() => setTopics((prev) => [...prev, { title: "New topic", hours: 1.5 }])}
+                  className="text-meta text-rose underline"
+                  onClick={() => setTopics((prev) => prev.filter((_, j) => j !== i))}
                 >
-                  Add a topic
+                  Remove
                 </button>
-                <button
-                  className="text-[13px] text-inksoft underline"
-                  onClick={() => setTopics([])}
-                >
-                  Clear topics
-                </button>
-              </li>
-            </ul>
-          ) : (
-            <div className="mt-3 max-w-sm">
-              <Stepper
-                label="Hours of revision you need"
-                value={totalHours}
-                step={1}
-                min={1}
-                max={200}
-                unit="h"
-                onChange={setTotalHours}
-              />
-            </div>
-          )}
-        </section>
-
-        <section className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
-          <Stepper
-            label="Most per day"
-            value={dailyCap}
-            step={0.5}
-            min={0.5}
-            max={8}
-            unit="h"
-            onChange={setDailyCap}
-          />
-          <label className="flex items-center justify-between gap-2 text-[14px] font-semibold">
-            Longest session
-            <select
-              value={sessionMax}
-              onChange={(e) => setSessionMax(Number(e.target.value))}
-              className="h-9 rounded-lg border border-line bg-paper px-2 text-[14px] font-normal"
-            >
-              {[30, 45, 60, 90, 120].map((m) => (
-                <option key={m} value={m}>
-                  {m} min
-                </option>
-              ))}
-            </select>
-          </label>
-        </section>
-
-        <section className="mt-5 rounded-2xl border border-line bg-paper p-4" aria-live="polite">
-          <p className="text-[15px] font-semibold">
-            You have {fmtDuration(free)} free before {longDate(until)}. This plan uses{" "}
-            {fmtDuration(placed)} across {plan.sessions.length} session
-            {plan.sessions.length === 1 ? "" : "s"}.
-          </p>
-          {plan.unplacedMinutes > 0 && (
-            <p className="mt-1 text-[14px] text-rose">
-              {fmtDuration(plan.unplacedMinutes)} didn't fit. Raise the daily limit, start earlier,
-              or trim the topics.
-            </p>
-          )}
-          <ol className="mt-3 max-h-64 space-y-2 overflow-y-auto">
-            {days.map(([date, sessions]) => (
-              <li key={date}>
-                <p className="text-[12px] font-bold uppercase tracking-wider text-inksoft">
-                  {longDate(date)}
-                </p>
-                {sessions.map((s, i) => (
-                  <p key={i} className="text-[14px] tnum">
-                    {s.start_time} - {s.end_time} · {s.title}
-                  </p>
-                ))}
               </li>
             ))}
-          </ol>
-        </section>
+            <li className="flex gap-3 pt-2">
+              <button
+                className="text-meta font-semibold text-olive underline"
+                onClick={() => setTopics((prev) => [...prev, { title: "New topic", hours: 1.5 }])}
+              >
+                Add a topic
+              </button>
+              <button className="text-meta text-inksoft underline" onClick={() => setTopics([])}>
+                Clear topics
+              </button>
+            </li>
+          </ul>
+        ) : (
+          <div className="mt-3 max-w-sm">
+            <Stepper
+              label="Hours of revision you need"
+              value={totalHours}
+              step={1}
+              min={1}
+              max={200}
+              unit="h"
+              onChange={setTotalHours}
+            />
+          </div>
+        )}
+      </section>
 
-        <div className="mt-5 flex gap-2">
-          <DFButton
-            className="flex-1"
-            onClick={save}
-            disabled={savePlan.isPending || deadlineM.create.isPending || !plan.sessions.length}
+      <section className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
+        <Stepper
+          label="Most per day"
+          value={dailyCap}
+          step={0.5}
+          min={0.5}
+          max={8}
+          unit="h"
+          onChange={setDailyCap}
+        />
+        <label className="flex items-center justify-between gap-2 text-body-sm font-semibold">
+          Longest session
+          <select
+            value={sessionMax}
+            onChange={(e) => setSessionMax(Number(e.target.value))}
+            className="h-9 rounded-lg border border-line bg-paper px-2 text-body-sm font-normal"
           >
-            {savePlan.isPending ? "Saving…" : deadline ? "Save plan" : "Create plan"}
-          </DFButton>
-          <DFButton variant="quiet" onClick={onClose}>
-            Cancel
-          </DFButton>
-        </div>
+            {[30, 45, 60, 90, 120].map((m) => (
+              <option key={m} value={m}>
+                {m} min
+              </option>
+            ))}
+          </select>
+        </label>
+      </section>
+
+      <section className="mt-5 rounded-2xl border border-line bg-paper p-4" aria-live="polite">
+        <p className="text-body font-semibold">
+          You have {fmtDuration(free)} free before {longDate(until)}. This plan uses{" "}
+          {fmtDuration(placed)} across {plan.sessions.length} session
+          {plan.sessions.length === 1 ? "" : "s"}.
+        </p>
+        {plan.unplacedMinutes > 0 && (
+          <p className="mt-1 text-body-sm text-rose">
+            {fmtDuration(plan.unplacedMinutes)} didn't fit. Raise the daily limit, start earlier, or
+            trim the topics.
+          </p>
+        )}
+        <ol className="mt-3 max-h-64 space-y-2 overflow-y-auto">
+          {days.map(([date, sessions]) => (
+            <li key={date}>
+              <p className="caps text-inksoft">{longDate(date)}</p>
+              {sessions.map((s, i) => (
+                <p key={i} className="text-body-sm tnum">
+                  {s.start_time} - {s.end_time} · {s.title}
+                </p>
+              ))}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <div className="mt-5 flex gap-2">
+        <DFButton
+          className="flex-1"
+          onClick={save}
+          disabled={savePlan.isPending || deadlineM.create.isPending || !plan.sessions.length}
+        >
+          {savePlan.isPending ? "Saving…" : deadline ? "Save plan" : "Create plan"}
+        </DFButton>
+        <DFButton variant="quiet" onClick={onClose}>
+          Cancel
+        </DFButton>
       </div>
-    </div>
+    </Sheet>
   );
 }
 
-const labelClass =
-  "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
-const inputClass =
-  "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] text-ink outline-none focus:border-ink disabled:opacity-60";
+const labelClass = "field-label";
+const inputClass = "field w-full";

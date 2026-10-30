@@ -15,6 +15,8 @@ import { isoDate, shortDate } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
 import { useQueryClient } from "@tanstack/react-query";
 import { removeWithUndo } from "@/lib/undo";
+import { EmptyState, LoadingRows } from "@/components/dayflow/States";
+import { ListChecks } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/checklists")({
   head: () => ({
@@ -97,8 +99,7 @@ const TEMPLATES: { title: string; items: string[] }[] = [
   },
 ];
 
-const input =
-  "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+const input = "field-sm";
 
 function ChecklistsPage() {
   const today = isoDate();
@@ -119,8 +120,8 @@ function ChecklistsPage() {
 
   // once you have checklists they come first; templates move below them
   const templates = (unused.length > 0 || !creating) && (
-    <section className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[16px] font-extrabold">
+    <section className="card p-5">
+      <h2 className="text-lead font-bold">
         {groups.length ? "Add another" : "Start from a template"}
       </h2>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -146,7 +147,7 @@ function ChecklistsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-7">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow="Routines"
           title="Checklists"
@@ -175,9 +176,12 @@ function ChecklistsPage() {
         )}
 
         {lists.isLoading ? (
-          <p className="text-[14px] text-inksoft">Loading…</p>
+          <LoadingRows label="Loading your checklists" rows={2} />
         ) : !groups.length ? (
-          <p className="text-[15px] text-inksoft">No checklists yet. Pick a template above.</p>
+          <EmptyState icon={ListChecks} title="No checklists yet">
+            Pick a template above or make your own. Tick through it each day, and it resets by
+            itself.
+          </EmptyState>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {groups.map((g) => (
@@ -271,11 +275,11 @@ function ChecklistCard({
     );
 
   return (
-    <section className="rounded-2xl border border-line shadow-sm bg-cream p-5">
+    <section className="card p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-[18px] font-extrabold">{active.title}</h2>
-          <p className="text-[12px] text-inksoft tnum">
+          <h2 className="text-title font-bold">{active.title}</h2>
+          <p className="text-caption text-inksoft tnum">
             {done.size} of {items.length} today · {active.version_label}
           </p>
         </div>
@@ -309,7 +313,7 @@ function ChecklistCard({
       <ul className="mt-3 space-y-1">
         {items.map((item, i) => (
           <li key={`${i}-${item}`}>
-            <label className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 text-[15px] hover:bg-ink/5">
+            <label className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 text-body hover:bg-ink/5">
               <input
                 type="checkbox"
                 checked={done.has(i)}
@@ -326,7 +330,7 @@ function ChecklistCard({
       </ul>
 
       {changes && (changes.added.length > 0 || changes.removed.length > 0) && (
-        <p className="mt-3 text-[12px] text-inksoft">
+        <p className="mt-3 text-caption text-inksoft">
           Since {previous!.version_label}:{" "}
           {[
             changes.added.length && `added ${changes.added.join(", ")}`,
@@ -337,7 +341,7 @@ function ChecklistCard({
         </p>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
+      <div className="mt-4 flex flex-wrap gap-3 text-meta">
         <button className="underline" onClick={() => setEditing(true)}>
           Edit
         </button>
@@ -393,8 +397,8 @@ function Editor({
     .filter(Boolean);
   const ok = title.trim().length > 0 && items.length > 0;
   return (
-    <section className="rounded-2xl border border-line shadow-sm bg-cream p-5">
-      <label className="block text-[13px] font-semibold">
+    <section className="card p-5">
+      <label className="block text-meta font-semibold">
         Name
         <input
           value={title}
@@ -404,13 +408,13 @@ function Editor({
           placeholder="Sunday reset"
         />
       </label>
-      <label className="mt-3 block text-[13px] font-semibold">
+      <label className="mt-3 block text-meta font-semibold">
         Items, one per line
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={Math.max(5, items.length + 1)}
-          className="mt-1 w-full rounded-lg border border-line bg-paper p-2.5 text-[14px] outline-none focus:border-ink"
+          className="mt-1 w-full rounded-lg border border-line bg-paper p-2.5 text-body-sm outline-none focus:border-ink"
         />
       </label>
       <div className="mt-3 flex flex-wrap gap-2">

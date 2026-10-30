@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { Sheet } from "@/components/dayflow/Sheet";
 import { ExamPlanner } from "@/components/dayflow/ExamPlanner";
 import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
 import { holidaysOn } from "@/lib/holidays";
@@ -146,7 +147,7 @@ function MonthPage() {
 
   return (
     <AppShell>
-      <div className="space-y-7">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow="The bigger picture"
           title={monthLabel}
@@ -178,7 +179,7 @@ function MonthPage() {
         </div>
 
         <section aria-label="Calendar">
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold uppercase tracking-wider text-inksoft">
+          <div className="grid grid-cols-7 gap-1 text-center caps text-inksoft">
             {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
               <span key={i}>{d}</span>
             ))}
@@ -200,7 +201,7 @@ function MonthPage() {
                       : "border-line bg-cream hover:bg-ink/5"
                   }`}
                 >
-                  <span className="text-[12px] font-semibold tnum">
+                  <span className="text-caption font-semibold tnum">
                     {parseISODate(date).getDate()}
                   </span>
                   {holiday && (
@@ -226,7 +227,7 @@ function MonthPage() {
                         key={c.id}
                         data-colour={c.colour}
                         title={c.title}
-                        className={`category-chip mt-1 block w-full truncate rounded px-1 text-[10px] ${c.done ? "line-through opacity-50" : ""}`}
+                        className={`category-chip mt-1 block w-full truncate rounded px-1 text-[10px] ${c.done ? "settled line-through" : ""}`}
                       >
                         {c.title}
                       </span>
@@ -241,7 +242,7 @@ function MonthPage() {
               );
             })}
           </div>
-          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-inksoft">
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-inksoft">
             <span className="sm:hidden">Dots are your tasks, coloured by kind.</span>
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-4 rounded-sm bg-amber/30" /> Public holiday
@@ -253,7 +254,7 @@ function MonthPage() {
           </p>
         </section>
 
-        <p className="text-[14px] text-inksoft">
+        <p className="text-body-sm text-inksoft">
           Exams, bills and other due dates live on{" "}
           <Link to="/deadlines" className="font-semibold text-ink underline">
             Deadlines
@@ -262,21 +263,18 @@ function MonthPage() {
         </p>
       </div>
 
-      {selected && (
-        <div
-          className="fixed inset-0 z-30 flex items-end justify-center bg-ink/30 sm:items-center sm:p-3"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Day details"
-          onClick={(e) => e.target === e.currentTarget && setSelected(null)}
-        >
-          <section className="max-h-[85vh] w-full max-w-xl overflow-auto rounded-t-3xl bg-cream p-5 shadow-2xl sm:rounded-2xl">
+      <Sheet
+        open={!!selected}
+        onClose={() => setSelected(null)}
+        title={selected ? longDate(selected) : ""}
+      >
+        {selected && (
+          <>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="mr-auto text-[22px] font-extrabold">{longDate(selected)}</h2>
               <Link
                 to="/today"
                 search={{ date: selected }}
-                className="inline-flex h-9 items-center rounded-full border border-ink/25 px-3.5 text-[13px] font-semibold hover:bg-ink/5"
+                className="inline-flex h-9 items-center rounded-full border border-ink/25 px-3.5 text-meta font-semibold hover:bg-ink/5"
               >
                 Go to day
               </Link>
@@ -285,15 +283,12 @@ function MonthPage() {
                   Add task
                 </DFButton>
               )}
-              <DFButton size="sm" variant="quiet" onClick={() => setSelected(null)}>
-                Close
-              </DFButton>
             </div>
             <ul className="mt-4 divide-y divide-line">
               {holidaysOn(holidays.holidays, selected).map((h) => (
                 <li key={h.id} className="py-3">
                   <p className="font-semibold">{h.title}</p>
-                  <p className="text-[13px] text-inksoft">
+                  <p className="text-meta text-inksoft">
                     {h.kind === "public" ? "Public holiday" : "Festival or observance"}
                   </p>
                 </li>
@@ -329,7 +324,7 @@ function MonthPage() {
                 .map(({ block: b, task: t }) =>
                   b ? (
                     <li key={b.id} className="py-3">
-                      <p className="text-[13px] font-semibold text-inksoft tnum">
+                      <p className="text-meta font-semibold text-inksoft tnum">
                         {fmtTime(b.start_time)} - {fmtTime(b.end_time)}
                       </p>
                       <p className="font-semibold">
@@ -337,7 +332,7 @@ function MonthPage() {
                       </p>
                     </li>
                   ) : t ? (
-                    <li key={t.id} className={`py-3 ${t.status === "done" ? "opacity-60" : ""}`}>
+                    <li key={t.id} className={`py-3 ${t.status === "done" ? "settled" : ""}`}>
                       <div className="flex items-center gap-2">
                         <input
                           type="checkbox"
@@ -368,7 +363,7 @@ function MonthPage() {
                           Delete
                         </DFButton>
                       </div>
-                      <p className="mt-1 flex flex-wrap gap-2 text-[13px] text-inksoft tnum">
+                      <p className="mt-1 flex flex-wrap gap-2 text-meta text-inksoft tnum">
                         <span>
                           {fmtTime(t.start_time) || "Anytime"}
                           {t.end_time
@@ -385,12 +380,12 @@ function MonthPage() {
               {!blocksForDate(blocks.data ?? [], selected).length &&
                 !(tasksByDate[selected] ?? []).length &&
                 !(deadlinesByDate[selected] ?? []).length && (
-                  <li className="py-3 text-[14px] text-inksoft">Nothing planned yet.</li>
+                  <li className="py-3 text-body-sm text-inksoft">Nothing planned yet.</li>
                 )}
             </ul>
-          </section>
-        </div>
-      )}
+          </>
+        )}
+      </Sheet>
       <TaskDialog
         draft={draft}
         onClose={() => setDraft(null)}
@@ -411,5 +406,4 @@ function MonthPage() {
   );
 }
 
-const input =
-  "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+const input = "field-sm";

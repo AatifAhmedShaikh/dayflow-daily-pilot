@@ -3,22 +3,23 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const buttonStyles = cva(
-  "inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-transform active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 whitespace-nowrap",
+  "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-[transform,background-color,border-color,color,box-shadow] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
-        solid: "bg-ink text-cream hover:bg-ink/90",
-        accent: "bg-amber text-ink hover:brightness-[1.03]",
-        olive: "bg-olive text-cream hover:brightness-[1.05]",
+        solid: "bg-ink text-cream shadow-sm hover:bg-ink/88",
+        accent: "bg-amber text-onamber hover:brightness-[1.03]",
+        olive: "bg-olive text-cream shadow-sm hover:brightness-[1.06]",
         outline: "border border-ink/25 text-ink hover:border-ink/50 hover:bg-ink/5",
-        quiet: "border border-line text-inksoft hover:bg-ink/5",
-        ghost: "text-inksoft hover:bg-ink/5",
-        danger: "border border-rose text-rose hover:bg-rose/10",
+        quiet: "border border-line text-inksoft hover:border-ink/25 hover:bg-ink/5 hover:text-ink",
+        ghost: "text-inksoft hover:bg-ink/5 hover:text-ink",
+        danger: "border border-rose/60 text-rose hover:bg-rose/10",
+        destructive: "bg-rose text-cream hover:bg-rose/90",
       },
       size: {
-        sm: "h-9 px-3.5 text-[13px]",
-        md: "h-11 px-5 text-[14px]",
-        lg: "h-12 px-6 text-[15px]",
+        sm: "h-9 px-3.5 text-meta",
+        md: "h-11 px-5 text-body-sm",
+        lg: "h-12 px-6 text-body",
         icon: "h-9 w-9",
       },
       block: { true: "w-full", false: "" },

@@ -70,14 +70,14 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
         add();
       }}
     >
-      <div className="flex items-center gap-2 rounded-2xl border border-line bg-cream py-1.5 pl-4 pr-1.5 focus-within:border-ink/40">
+      <div className="flex items-center gap-2 card py-1.5 pl-4 pr-1.5 focus-within:border-ink/40">
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={160}
           aria-label="Add a task"
           placeholder='Add a task, like "Gym 6pm"'
-          className="h-9 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-inksoft"
+          className="h-9 min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-inksoft"
         />
         <button
           type="submit"
@@ -88,7 +88,7 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
           <ArrowUp size={18} aria-hidden />
         </button>
       </div>
-      <p className="mt-1 min-h-[18px] px-1 text-[12px] text-inksoft" aria-live="polite">
+      <p className="mt-1 min-h-[18px] px-1 text-caption text-inksoft" aria-live="polite">
         {parsed?.title
           ? `${parsed.title} → ${
               parsed.repeat.length
@@ -112,20 +112,20 @@ export function SomedayList({ date }: { date: string }) {
   const drop = (id: string) => save((cur) => ({ someday: cur.someday.filter((x) => x.id !== id) }));
 
   return (
-    <section className="rounded-2xl border border-line bg-cream">
+    <section className="card">
       <button
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         className="flex w-full items-center justify-between px-5 py-3.5 text-left"
       >
-        <span className="text-[15px] font-bold">Someday · {ui.someday.length}</span>
-        <span className="text-[13px] font-semibold text-inksoft">{open ? "Hide" : "Show"}</span>
+        <span className="text-body font-bold">Someday · {ui.someday.length}</span>
+        <span className="text-meta font-semibold text-inksoft">{open ? "Hide" : "Show"}</span>
       </button>
       {open && (
         <ul className="divide-y divide-line border-t border-line px-5">
           {ui.someday.map((x) => (
             <li key={x.id} className="flex items-center gap-2 py-2.5">
-              <span className="min-w-0 flex-1 text-[14px]">{x.title}</span>
+              <span className="min-w-0 flex-1 text-body-sm">{x.title}</span>
               <button
                 onClick={() =>
                   taskM.create.mutate(
@@ -149,7 +149,7 @@ export function SomedayList({ date }: { date: string }) {
                     },
                   )
                 }
-                className="h-8 rounded-full border border-line px-3 text-[12px] font-semibold"
+                className="h-8 rounded-full border border-line px-3 text-caption font-semibold"
               >
                 Do it on this day
               </button>

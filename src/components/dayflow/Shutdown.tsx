@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { DFButton } from "@/components/dayflow/Button";
+import { Sheet } from "@/components/dayflow/Sheet";
 import { useTaskMutations, type Block, type Task } from "@/lib/api";
 import { nextFreeSlot, taskSpan, type Gap } from "@/lib/scheduler";
 import { addDays, fmtTime, toMinutes } from "@/lib/time";
@@ -61,15 +62,6 @@ export function Shutdown({
     setPickDate({});
     setPriorities(["", "", ""]);
   }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
 
   async function closeDay() {
     haptic([12, 50, 20]);
@@ -177,114 +169,96 @@ export function Shutdown({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 sm:items-center sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Daily shutdown"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-cream p-5 shadow-2xl sm:rounded-3xl sm:p-6">
-        <h2 className="text-[22px] font-extrabold">Close the day</h2>
-
-        <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
-          Done today · {done.length}
-        </p>
-        {done.length ? (
-          <ul className="mt-1 space-y-0.5 text-[14px]">
-            {done.map((t) => (
-              <li key={t.id}>✓ {t.title}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-1 text-[14px] text-inksoft">
-            Nothing ticked off. Tomorrow's a fresh go.
-          </p>
-        )}
-
-        {running.length > 0 && (
-          <p className="mt-3 rounded-lg bg-amber/15 px-3 py-2 text-[13px]">
-            {running.map((t) => t.title).join(", ")} is still running. Finish or pause it from the
-            card at the top.
-          </p>
-        )}
-
-        {open_.length > 0 && (
-          <>
-            <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft">
-              Not finished · {open_.length}
-            </p>
-            <ul className="mt-1 divide-y divide-line">
-              {open_.map((t) => {
-                const c = choiceOf(t);
-                return (
-                  <li key={t.id} className="py-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-0 flex-1 text-[14px] font-semibold">
-                        {t.title}
-                        {t.start_time && (
-                          <span className="ml-1.5 font-normal text-inksoft tnum">
-                            {fmtTime(t.start_time)}
-                          </span>
-                        )}
-                      </span>
-                      <select
-                        aria-label={`What to do with ${t.title}`}
-                        value={c}
-                        onChange={(e) => setChoice({ ...choice, [t.id]: e.target.value as Choice })}
-                        className="h-9 rounded-lg border border-line bg-paper px-2 text-[13px]"
-                      >
-                        <option value="keep">Keep today</option>
-                        <option value="tomorrow">Tomorrow</option>
-                        <option value="date">Pick a day</option>
-                        <option value="drop">Drop it</option>
-                      </select>
-                    </div>
-                    {c === "date" && (
-                      <input
-                        type="date"
-                        aria-label={`New day for ${t.title}`}
-                        min={addDays(date, 1)}
-                        value={pickDate[t.id] ?? ""}
-                        onChange={(e) => setPickDate({ ...pickDate, [t.id]: e.target.value })}
-                        className="mt-2 h-9 rounded-lg border border-line bg-paper px-2 text-[13px]"
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
-
-        <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft">
-          Tomorrow's top 3
-        </p>
-        <div className="mt-1.5 space-y-2">
-          {priorities.map((p, i) => (
-            <input
-              key={i}
-              value={p}
-              maxLength={120}
-              aria-label={`Top ${i + 1} for tomorrow`}
-              placeholder={["The one thing that matters most", "Second", "Third"][i]}
-              onChange={(e) =>
-                setPriorities(priorities.map((x, j) => (j === i ? e.target.value : x)))
-              }
-              className="h-10 w-full rounded-lg border border-line bg-paper px-3 text-[14px]"
-            />
+    <Sheet open={open} onClose={onClose} title="Close the day">
+      <p className="caps text-olive">Done today · {done.length}</p>
+      {done.length ? (
+        <ul className="mt-1 space-y-0.5 text-body-sm">
+          {done.map((t) => (
+            <li key={t.id}>✓ {t.title}</li>
           ))}
-        </div>
+        </ul>
+      ) : (
+        <p className="mt-1 text-body-sm text-inksoft">Nothing ticked off. Tomorrow's a fresh go.</p>
+      )}
 
-        <div className="mt-6 flex gap-2">
-          <DFButton block disabled={busy} onClick={closeDay}>
-            {busy ? "Closing…" : "Close the day"}
-          </DFButton>
-          <DFButton variant="quiet" onClick={onClose}>
-            Not yet
-          </DFButton>
-        </div>
+      {running.length > 0 && (
+        <p className="mt-3 rounded-lg bg-amber/15 px-3 py-2 text-meta">
+          {running.map((t) => t.title).join(", ")} is still running. Finish or pause it from the
+          card at the top.
+        </p>
+      )}
+
+      {open_.length > 0 && (
+        <>
+          <p className="mt-5 caps text-inksoft">Not finished · {open_.length}</p>
+          <ul className="mt-1 divide-y divide-line">
+            {open_.map((t) => {
+              const c = choiceOf(t);
+              return (
+                <li key={t.id} className="py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="min-w-0 flex-1 text-body-sm font-semibold">
+                      {t.title}
+                      {t.start_time && (
+                        <span className="ml-1.5 font-normal text-inksoft tnum">
+                          {fmtTime(t.start_time)}
+                        </span>
+                      )}
+                    </span>
+                    <select
+                      aria-label={`What to do with ${t.title}`}
+                      value={c}
+                      onChange={(e) => setChoice({ ...choice, [t.id]: e.target.value as Choice })}
+                      className="h-9 rounded-lg border border-line bg-paper px-2 text-meta"
+                    >
+                      <option value="keep">Keep today</option>
+                      <option value="tomorrow">Tomorrow</option>
+                      <option value="date">Pick a day</option>
+                      <option value="drop">Drop it</option>
+                    </select>
+                  </div>
+                  {c === "date" && (
+                    <input
+                      type="date"
+                      aria-label={`New day for ${t.title}`}
+                      min={addDays(date, 1)}
+                      value={pickDate[t.id] ?? ""}
+                      onChange={(e) => setPickDate({ ...pickDate, [t.id]: e.target.value })}
+                      className="mt-2 h-9 rounded-lg border border-line bg-paper px-2 text-meta"
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
+      <p className="mt-5 caps text-inksoft">Tomorrow's top 3</p>
+      <div className="mt-1.5 space-y-2">
+        {priorities.map((p, i) => (
+          <input
+            key={i}
+            value={p}
+            maxLength={120}
+            aria-label={`Top ${i + 1} for tomorrow`}
+            placeholder={["The one thing that matters most", "Second", "Third"][i]}
+            onChange={(e) =>
+              setPriorities(priorities.map((x, j) => (j === i ? e.target.value : x)))
+            }
+            className="h-10 w-full rounded-lg border border-line bg-paper px-3 text-body-sm"
+          />
+        ))}
       </div>
-    </div>
+
+      <div className="mt-6 flex gap-2">
+        <DFButton block disabled={busy} onClick={closeDay}>
+          {busy ? "Closing…" : "Close the day"}
+        </DFButton>
+        <DFButton variant="quiet" onClick={onClose}>
+          Not yet
+        </DFButton>
+      </div>
+    </Sheet>
   );
 }

@@ -40,8 +40,8 @@ export function MoodCard({
     );
 
   return (
-    <div className="rounded-2xl border border-line bg-cream p-5">
-      <h2 className="text-[16px] font-extrabold">
+    <div className="card p-5">
+      <h2 className="text-lead font-bold">
         {name ? `How are you feeling, ${name}?` : "How are you feeling?"}
       </h2>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -53,7 +53,7 @@ export function MoodCard({
               save(m.score);
             }}
             aria-pressed={today?.score === m.score}
-            className={`rounded-xl border px-3 py-2 text-[14px] font-semibold ${
+            className={`rounded-xl border px-3 py-2 text-body-sm font-semibold ${
               today?.score === m.score
                 ? "border-ink bg-ink text-cream"
                 : "border-line bg-paper text-ink"
@@ -79,7 +79,7 @@ export function MoodCard({
             maxLength={280}
             placeholder="Anything on your mind? (optional)"
             aria-label="Mood note"
-            className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-paper px-3 text-[14px]"
+            className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-paper px-3 text-body-sm"
           />
           <DFButton type="submit" size="sm" variant="quiet" disabled={note === (today.note ?? "")}>
             Save
@@ -87,11 +87,11 @@ export function MoodCard({
         </form>
       )}
 
-      <p className="mt-3 text-[14px] font-semibold">{report.headline}</p>
+      <p className="mt-3 text-body-sm font-semibold">{report.headline}</p>
       <button
         onClick={() => setMore(!more)}
         aria-expanded={more}
-        className="mt-1 text-[13px] font-semibold text-inksoft underline"
+        className="mt-1 text-meta font-semibold text-inksoft underline"
       >
         {more
           ? "Hide"
@@ -119,7 +119,7 @@ export function MoodCard({
           </div>
 
           {report.insights.map((line) => (
-            <p key={line} className="mt-1 text-[13px] text-inksoft">
+            <p key={line} className="mt-1 text-meta text-inksoft">
               {line}
             </p>
           ))}
@@ -127,7 +127,7 @@ export function MoodCard({
           {report.actions.length > 0 && (
             <ul className="mt-3 space-y-2">
               {report.actions.slice(0, 3).map((a) => (
-                <li key={a.title} className="flex items-center justify-between gap-2 text-[14px]">
+                <li key={a.title} className="flex items-center justify-between gap-2 text-body-sm">
                   <span>{a.title}</span>
                   {onAdd && (
                     <DFButton size="sm" variant="quiet" onClick={() => onAdd(a)}>
@@ -139,7 +139,7 @@ export function MoodCard({
             </ul>
           )}
 
-          <p className="mt-4 text-[12px] leading-snug text-inksoft">
+          <p className="mt-4 text-caption leading-snug text-inksoft">
             DayFlow spots patterns, it can't diagnose. If things feel heavy for a while, talk to
             someone you trust or a professional.
           </p>
