@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { readSteps } from "@/lib/steps";
 import { addDays, weekdayOf } from "@/lib/time";
 
 type Series = Database["public"]["Tables"]["task_series"]["Row"];
@@ -59,6 +60,7 @@ export async function materialize(series: Series[], today: string): Promise<numb
       category_key: s.category_key,
       priority: s.priority,
       remind_before: s.remind_before,
+      steps: s.steps,
       source: "manual" as const,
       status: "planned" as const,
     }));
@@ -97,6 +99,7 @@ export async function createSeries(
       category_key: row.category_key ?? null,
       priority: row.priority ?? 2,
       remind_before: row.remind_before ?? null,
+      steps: readSteps(row.steps).map((s) => ({ ...s, done: false })),
       starts_on: row.date < today ? today : row.date,
     })
     .select()

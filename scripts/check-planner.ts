@@ -32,6 +32,7 @@ import {
   blocksForDate,
   buildTimeline,
   currentAndNext,
+  dayLoad,
   freeGaps,
   generateSuggestions,
   nextFreeSlot,
@@ -1520,7 +1521,6 @@ assert.equal(readWhen("Read 3 chapters", MON), null, "a bare number is not a tim
 assert.equal(readWhen("Monster hunt", MON), null);
 assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
 
-console.log("planner checks passed");
 
 // quick add reads one line into a task
 {
@@ -1587,3 +1587,21 @@ console.log("planner checks passed");
   assert.equal(cn("bg-ink text-cream", "text-meta"), "bg-ink text-cream text-meta");
   assert.equal(cn("text-meta", "text-body"), "text-body");
 }
+
+// an overfull day: flexible work goes first, least important first, only as much as needed
+{
+  const blocks = [block(1, "09:00", "17:00")];
+  const loose = [3, 1, 2, 3].map((priority, i) => task(MON, null, null, { id: `l${i}`, priority }));
+  const fits = dayLoad(blocks, [task(MON, "18:00", "19:00"), ...loose.slice(0, 2)], "08:00", "22:00");
+  assert.equal(fits.free, 60 + 300, "free = 08-09 and 17-22");
+  assert.ok(fits.over < 0, "two loose tasks and an hour fit");
+  const full = dayLoad(blocks, [task(MON, "17:00", "21:00"), ...loose], "08:00", "22:00", 10 * 60);
+  assert.equal(full.free, 300, "nothing before 10:00 counts once it's past");
+  assert.equal(full.need, 240 + 4 * 30);
+  assert.deepEqual(full.movable.map((t) => t.id), ["l0", "l3"], "lowest priority first, just enough");
+  const tied = dayLoad(blocks, [task(MON, "17:00", "22:00"), task(MON, null, null, { deadline_id: "d" })], "08:00", "22:00", 17 * 60);
+  assert.equal(tied.movable.length, 0, "work for a deadline never moves on its own");
+  assert.equal(dayLoad(blocks, [task(MON, null, null, { status: "done" })], "08:00", "22:00").need, 0);
+}
+
+console.log("planner checks passed");

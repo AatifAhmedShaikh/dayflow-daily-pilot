@@ -64,6 +64,7 @@ import {
   blocksForDate,
   buildTimeline,
   currentAndNext,
+  dayLoad,
   freeGaps,
   nextFreeSlot,
   type Gap,
@@ -186,6 +187,25 @@ function TodayPage() {
     [dayBlocks, tasks.data, pendingSuggestions, wake, sleep],
   );
   const { current, next } = useMemo(() => currentAndNext(entries, now ?? 0), [entries, now]);
+  const load = useMemo(
+    () => dayLoad(dayBlocks, tasks.data ?? [], wake, sleep, isToday ? now : null),
+    [dayBlocks, tasks.data, wake, sleep, isToday, now],
+  );
+  // late in the evening there's nothing useful to say about fitting more in
+  const showLoad =
+    load.over >= 30 && date >= today && (!isToday || (now !== null && now < toMinutes(sleep) - 60));
+  function moveFlexible() {
+    const to = addDays(date, 1);
+    const moved = load.movable;
+    Promise.all(moved.map((t) => taskM.update.mutateAsync({ id: t.id, date: to })))
+      .then(() =>
+        toastUndo(
+          `Moved ${moved.length} flexible ${moved.length === 1 ? "task" : "tasks"} to ${longDate(to)}.`,
+          () => Promise.all(moved.map((t) => taskM.update.mutateAsync({ id: t.id, date: t.date }))),
+        ),
+      )
+      .catch((e: Error) => toast.error(e.message));
+  }
   const currentPct =
     current && now !== null
       ? Math.min(
@@ -720,6 +740,30 @@ function TodayPage() {
               balance={balance}
               onToggleDone={toggleDone}
             />
+
+            {showLoad && (
+              <section
+                aria-label="Too much planned"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-lead font-bold">
+                    {isToday ? "The rest of today is overfull" : "This day is overfull"}
+                  </span>
+                  <span className="block text-body-sm text-inksoft">
+                    About {fmtDuration(load.need)} planned, {fmtDuration(load.free)} free.
+                    {load.movable.length === 0 &&
+                      " Nothing here is flexible, so moving something with a set time would help."}
+                  </span>
+                </span>
+                {load.movable.length > 0 && (
+                  <DFButton size="sm" onClick={moveFlexible}>
+                    Move {load.movable.length} flexible{" "}
+                    {load.movable.length === 1 ? "task" : "tasks"} to tomorrow
+                  </DFButton>
+                )}
+              </section>
+            )}
 
             <section
               onTouchStart={(e) => {
