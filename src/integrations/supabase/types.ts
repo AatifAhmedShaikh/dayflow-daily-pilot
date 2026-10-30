@@ -639,6 +639,13 @@ export type Database = {
             referencedRelation: "exams_deadlines"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "tasks_series_id_fkey"
+            columns: ["series_id"]
+            isOneToOne: false
+            referencedRelation: "task_series"
+            referencedColumns: ["id"]
+          },
         ]
       }
       timetable_blocks: {
@@ -730,10 +737,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      calendar_feed: {
-        Args: { feed_token: string }
-        Returns: Json
-      }
+      calendar_feed: { Args: { feed_token: string }; Returns: Json }
       delete_custom_category: {
         Args: { category_uuid: string }
         Returns: undefined
@@ -760,6 +764,7 @@ export type Database = {
           start_time: string | null
           started_at: string | null
           status: Database["public"]["Enums"]["task_status"]
+          steps: Json
           title: string
           updated_at: string
           user_id: string
