@@ -34,7 +34,7 @@ export function GuestNudge() {
     >
       <div className="flex items-start gap-3">
         <UserRoundPlus size={20} className="mt-0.5 shrink-0" aria-hidden />
-        <p className="min-w-0 flex-1 text-[14px] leading-snug">
+        <p className="min-w-0 flex-1 text-body-sm leading-snug">
           You've been using DayFlow as a guest for {daysUntil(today, since)} days. Add your email in
           Settings to keep everything safe in an account.
         </p>

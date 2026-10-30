@@ -1,9 +1,11 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { Timer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { EmptyState } from "@/components/dayflow/States";
 import { AlarmsPanel, StopwatchPanel } from "@/components/dayflow/Clock";
 import { useFocusSessions, useSaveFocusSession, useTasks } from "@/lib/api";
 import { Stepper } from "@/components/dayflow/Stepper";
@@ -12,8 +14,6 @@ import { secondsLeft, useFocusState, writeFocus } from "@/lib/focus-timer";
 import { enableNotifications, notificationPermission } from "@/lib/notify";
 import { isoDate } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
-import { Timer } from "lucide-react";
-import { EmptyState } from "@/components/dayflow/EmptyState";
 
 const TABS = [
   { key: "focus", label: "Focus timer" },
@@ -104,7 +104,7 @@ function FocusPage() {
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader eyebrow="Clock" title={TABS.find((t) => t.key === tab)!.label} />
 
         <div role="tablist" aria-label="Clock" className="flex gap-1 rounded-full bg-ink/6 p-1">
@@ -115,7 +115,7 @@ function FocusPage() {
               search={t.key === "focus" ? {} : { tab: t.key }}
               role="tab"
               aria-selected={tab === t.key}
-              className={`flex-1 rounded-full px-3 py-2 text-center text-[14px] font-semibold transition-colors ${
+              className={`flex-1 rounded-full px-3 py-2 text-center text-body-sm font-semibold transition-colors ${
                 tab === t.key ? "bg-cream text-ink shadow-sm" : "text-inksoft hover:text-ink"
               }`}
             >
@@ -128,8 +128,8 @@ function FocusPage() {
         {tab === "alarms" && <AlarmsPanel />}
         {tab === "focus" && (
           <>
-            <section className="rounded-3xl border border-line bg-cream shadow-card p-7 text-center">
-              <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-inksoft">
+            <section className="card rounded-3xl p-7 text-center">
+              <p className="caps text-inksoft">
                 {timer
                   ? timer.endsAt === null
                     ? `Paused · ${timer.label}`
@@ -146,18 +146,20 @@ function FocusPage() {
                     strokeWidth="3"
                     className="stroke-line"
                   />
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="46"
-                    fill="none"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    pathLength={1}
-                    strokeDasharray={1}
-                    strokeDashoffset={1 - progress}
-                    className={`transition-[stroke-dashoffset] duration-1000 ease-linear ${timer?.endsAt === null ? "stroke-amber" : "stroke-olive"}`}
-                  />
+                  {timer && (
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="46"
+                      fill="none"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      pathLength={1}
+                      strokeDasharray={1}
+                      strokeDashoffset={1 - progress}
+                      className={`transition-[stroke-dashoffset] duration-1000 ease-linear ${timer.endsAt === null ? "stroke-amber" : "stroke-olive"}`}
+                    />
+                  )}
                 </svg>
                 <p
                   className="font-display text-[60px] font-extrabold leading-none tracking-tight tnum sm:text-[80px]"
@@ -176,7 +178,7 @@ function FocusPage() {
                         key={m}
                         onClick={() => setMinutes(m)}
                         aria-pressed={minutes === m}
-                        className={`rounded-xl border px-4 py-2 text-[15px] font-semibold ${minutes === m ? "border-ink bg-ink text-cream" : "border-line bg-paper"}`}
+                        className={`rounded-xl border px-4 py-2 text-body font-semibold ${minutes === m ? "border-ink bg-ink text-cream" : "border-line bg-paper"}`}
                       >
                         {m} min
                       </button>
@@ -194,13 +196,11 @@ function FocusPage() {
                     />
                   </div>
                   <label className="mx-auto mt-5 block max-w-sm text-left">
-                    <span className="mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft">
-                      Working on
-                    </span>
+                    <span className="field-label">Working on</span>
                     <select
                       value={taskId}
                       onChange={(e) => setTaskId(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px]"
+                      className="h-11 w-full rounded-xl border border-line bg-paper px-3 text-body"
                     >
                       <option value="">Something else</option>
                       {(tasks.data ?? [])
@@ -214,7 +214,7 @@ function FocusPage() {
                   </label>
                   <div className="mx-auto mt-3 max-w-sm text-left">
                     {chosen ? (
-                      <p className="text-[13px] text-inksoft">
+                      <p className="text-meta text-inksoft">
                         <CategoryLabel categoryKey={chosen.category_key ?? chosen.category} />
                       </p>
                     ) : (
@@ -246,16 +246,15 @@ function FocusPage() {
                   <DFButton onClick={start}>Start</DFButton>
                 )}
               </div>
-              <p className="mt-4 text-[13px] text-inksoft">
-                Keeps running if you switch pages, and you'll get a notification when the time is
-                up.
+              <p className="mt-4 text-meta text-inksoft">
+                A countdown for deep work. It keeps running if you switch pages, and you'll get a
+                notification when the time is up. To time a task until you finish it instead, tap
+                Start on the task, or Start at the top.
               </p>
             </section>
 
             <section>
-              <h2 className="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-                Recent sessions
-              </h2>
+              <h2 className="mb-2 caps text-inksoft">Recent sessions</h2>
               {!(sessions.data ?? []).length && (
                 <EmptyState icon={Timer} title="No sessions logged yet">
                   Finish a focus session and it shows up here, and on your week's balance.
@@ -265,16 +264,16 @@ function FocusPage() {
                 {(sessions.data ?? []).map((s) => (
                   <li key={s.id} className="flex items-center justify-between gap-3 py-3">
                     <span className="min-w-0">
-                      <span className="block truncate text-[15px] font-semibold">
+                      <span className="block truncate text-body font-semibold">
                         {s.label ?? "Focus session"}
                       </span>
                       {s.category_key && (
-                        <span className="text-[12px] text-inksoft">
+                        <span className="text-caption text-inksoft">
                           <CategoryLabel categoryKey={s.category_key} />
                         </span>
                       )}
                     </span>
-                    <span className="shrink-0 text-[13px] text-inksoft tnum">
+                    <span className="shrink-0 text-meta text-inksoft tnum">
                       {Math.round(s.duration_seconds / 60)} min ·{" "}
                       {new Date(s.started_at).toLocaleDateString(undefined, {
                         day: "numeric",

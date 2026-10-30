@@ -35,6 +35,7 @@ import {
   parseISODate,
   toMinutes,
   weekDates,
+  weekRange,
   weekStart,
 } from "@/lib/time";
 import { useClock, useFollowing } from "@/hooks/useClock";
@@ -86,10 +87,6 @@ function WeekPage() {
   const busiest = [...columns].sort((a, b) => a.freeMinutes - b.freeMinutes)[0];
 
   function saveDraft(d: TaskDraft) {
-    if (d.start_time >= d.end_time) {
-      toast.error("The end time needs to be after the start time.");
-      return;
-    }
     const payload = draftPayload(d);
     const done = { onError: (e: Error) => toast.error(e.message) };
     if (d.id) taskM.update.mutate({ id: d.id, ...payload }, done);
@@ -99,11 +96,8 @@ function WeekPage() {
 
   return (
     <AppShell>
-      <div className="space-y-7">
-        <PageHeader
-          eyebrow="Week of"
-          title={`${longDate(start)} to ${longDate(addDays(start, 6))}`}
-        />
+      <div className="space-y-6 sm:space-y-8">
+        <PageHeader eyebrow="This week" title={weekRange(start)} />
 
         <div className="flex flex-wrap items-center gap-2">
           <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, -7))}>
@@ -118,7 +112,7 @@ function WeekPage() {
         </div>
 
         {busiest && busiest.freeMinutes < 120 && (
-          <p className="rounded-2xl border border-line bg-cream shadow-card p-4 text-[15px]">
+          <p className="card p-4 text-body">
             <span className="font-semibold">
               {WEEKDAY_LABELS[parseISODate(busiest.date).getDay()]}
             </span>{" "}
@@ -136,16 +130,19 @@ function WeekPage() {
               }`}
             >
               <div className="flex items-baseline justify-between">
-                <h2 className="text-[16px] font-extrabold">
+                <h2 className="text-lead font-bold">
                   <Link to="/today" search={{ date }} className="hover:underline">
                     {WEEKDAY_LABELS[parseISODate(date).getDay()]}{" "}
                     <span className="text-inksoft">{parseISODate(date).getDate()}</span>
-                    <span className="ml-1 text-[13px] font-semibold text-olive">Open →</span>
+                    <span className="ml-1 text-meta font-semibold text-olive">View day →</span>
                   </Link>
                 </h2>
-                <span className="text-[12px] text-inksoft tnum">
-                  {fmtDuration(freeMinutes)} free
-                </span>
+                {/* a free day is obvious; the hours only help once something is planned */}
+                {(dayBlocks.length > 0 || dayTasks.length > 0) && (
+                  <span className="text-caption text-inksoft tnum">
+                    {fmtDuration(freeMinutes)} free
+                  </span>
+                )}
               </div>
 
               <div className="mt-2">
@@ -168,11 +165,11 @@ function WeekPage() {
                         className={`flex items-center gap-2 border-l-2 pl-2.5 ${isCalendarBlock(b) ? "border-sky" : "border-ink"}`}
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-[12px] font-semibold text-inksoft tnum">
+                          <p className="text-caption font-semibold text-inksoft tnum">
                             {fmtTime(b.start_time)} - {fmtTime(b.end_time)}
                             {isCalendarBlock(b) ? " · Google" : ""}
                           </p>
-                          <p className="text-[14px] font-semibold leading-snug">{b.title}</p>
+                          <p className="text-body-sm font-semibold leading-snug">{b.title}</p>
                         </div>
                         <AlertBell block={b} />
                       </li>
@@ -180,10 +177,10 @@ function WeekPage() {
                       <li
                         key={t.id}
                         data-colour={categories.find(t.category_key ?? t.category)?.colour}
-                        className={`category-chip flex items-center gap-2 rounded pl-2.5 ${t.status === "done" ? "border-line opacity-60" : "border-olive"}`}
+                        className={`category-chip flex items-center gap-2 rounded pl-2.5 ${t.status === "done" ? "settled border-line" : "border-olive"}`}
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="text-[12px] font-semibold text-inksoft tnum">
+                          <p className="text-caption font-semibold text-inksoft tnum">
                             {t.start_time
                               ? `${fmtTime(t.start_time)} - ${fmtTime(t.end_time)}`
                               : "Any time"}
@@ -191,11 +188,11 @@ function WeekPage() {
                           </p>
                           <button
                             onClick={() => setDraft(draftFromTask(t))}
-                            className="text-left text-[14px] font-semibold leading-snug underline decoration-transparent hover:decoration-inherit"
+                            className="text-left text-body-sm font-semibold leading-snug underline decoration-transparent hover:decoration-inherit"
                           >
                             {t.title}
                           </button>
-                          <div className="text-[12px] text-inksoft">
+                          <div className="text-caption text-inksoft">
                             <CategoryLabel categoryKey={t.category_key ?? t.category} />
                           </div>
                         </div>
@@ -204,13 +201,13 @@ function WeekPage() {
                     ) : null,
                   )}
                 {!dayBlocks.length && !dayTasks.length && (
-                  <li className="text-[13px] text-inksoft">Nothing planned yet.</li>
+                  <li className="text-meta text-inksoft">Nothing planned yet.</li>
                 )}
               </ul>
 
               <button
                 onClick={() => setDraft(emptyDraft(date))}
-                className="mt-3 text-[13px] font-semibold text-olive underline"
+                className="mt-3 text-meta font-semibold text-olive underline"
               >
                 Add to this day
               </button>

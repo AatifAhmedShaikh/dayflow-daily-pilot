@@ -11,6 +11,42 @@
  * inksoft = quiet/completed.
  */
 
+/*
+ * Scale. Every size, label and surface in the app comes from here, so screens stay
+ * consistent: nine text sizes, one caps style for section labels, one card surface,
+ * one field style with a visible focus ring.
+ */
+@theme {
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1.35;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.4;
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: 1.45;
+  --text-body-sm: 0.875rem;
+  --text-body-sm--line-height: 1.45;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5;
+  --text-lead: 1rem;
+  --text-lead--line-height: 1.4;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.3;
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.25;
+  --text-display: 1.75rem;
+  --text-display--line-height: 1.08;
+  --text-display-lg: 2.125rem;
+  --text-display-lg--line-height: 1.05;
+
+  --tracking-caps: 0.14em;
+
+  --shadow-card:
+    0 1px 2px color-mix(in oklch, var(--shade) 5%, transparent),
+    0 8px 24px -14px color-mix(in oklch, var(--shade) 16%, transparent);
+  --shadow-raised:
+    0 2px 6px oklch(0.25 0.02 60 / 0.08), 0 18px 40px -12px oklch(0.25 0.02 60 / 0.22);
+}
+
 @theme inline {
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -31,6 +67,7 @@
   --color-rose: var(--rose);
   --color-sky: var(--sky);
   --color-line: var(--line);
+  --color-onamber: var(--on-amber);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -66,14 +103,17 @@
   --radius: 0.75rem;
 
   --ink: oklch(0.2275 0.0217 60.06);
-  --inksoft: oklch(0.5058 0.0218 56.89);
+  --inksoft: oklch(0.48 0.0218 56.89);
   --paper: oklch(0.9603 0.0136 78.26);
   --cream: oklch(0.9945 0.0057 84.57);
-  --olive: oklch(0.5343 0.0946 154.63);
+  /* deep enough for 4.5:1 as text on paper and on its own tint */
+  --olive: oklch(0.5 0.095 154.63);
   --amber: oklch(0.7838 0.1489 70.51);
-  --rose: oklch(0.6381 0.175 26.51);
+  /* deep enough that red text reads at 4.5:1 on cream and paper */
+  --rose: oklch(0.52 0.19 27);
   --sky: oklch(0.6452 0.0942 246.74);
   --line: oklch(0.9031 0.0241 73.59);
+  --on-amber: oklch(0.2275 0.0217 60.06);
   --shade: oklch(0.2275 0.0217 60.06);
 
   --background: var(--paper);
@@ -100,13 +140,14 @@
 .dark,
 [data-theme="dark"] {
   color-scheme: dark;
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shade: oklch(0 0 0);
   --ink: oklch(0.96 0.008 84);
   --inksoft: oklch(0.72 0.018 70);
   --paper: oklch(0.19 0.014 60);
   --cream: oklch(0.24 0.016 60);
   --line: oklch(0.32 0.016 65);
-  --shade: oklch(0 0 0);
-  --olive: oklch(0.66 0.1 154);
+  --olive: oklch(0.7 0.1 154);
   --amber: oklch(0.8 0.14 70);
   --rose: oklch(0.7 0.16 26);
 
@@ -142,12 +183,13 @@
 /* near-black with pure white text and bright accents: for code and late nights */
 [data-theme="contrast"] {
   color-scheme: dark;
+  --shadow-card: none;
+  --shade: oklch(0 0 0);
   --ink: oklch(1 0 0);
   --inksoft: oklch(0.86 0 0);
   --paper: oklch(0.13 0 0);
   --cream: oklch(0.18 0 0);
   --line: oklch(0.46 0 0);
-  --shade: oklch(0 0 0);
   --olive: oklch(0.83 0.19 150);
   --amber: oklch(0.88 0.17 90);
   --rose: oklch(0.74 0.2 25);
@@ -198,30 +240,30 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* a soft, layered lift for cards that should feel touchable */
+/* a deeper lift for floating things: the phone tab bar and hero cards */
 @utility shadow-soft {
   box-shadow:
     0 1px 2px color-mix(in oklch, var(--shade) 6%, transparent),
     0 12px 32px -12px color-mix(in oklch, var(--shade) 22%, transparent);
 }
 
-/* the resting lift every card gets */
-@utility shadow-card {
-  box-shadow:
-    0 1px 2px color-mix(in oklch, var(--shade) 4%, transparent),
-    0 8px 24px -14px color-mix(in oklch, var(--shade) 16%, transparent);
-}
-
 /* warm glow behind hero areas; reads as paper catching light, not a gradient banner */
 @utility bg-glow {
   background-image:
-    radial-gradient(60% 50% at 85% 0%, color-mix(in oklch, var(--amber) 22%, transparent), transparent 70%),
+    radial-gradient(
+      60% 50% at 85% 0%,
+      color-mix(in oklch, var(--amber) 22%, transparent),
+      transparent 70%
+    ),
     radial-gradient(50% 45% at 0% 20%, color-mix(in oklch, var(--olive) 16%, transparent), transparent 70%);
 }
 
 /* fine dot grid, like planner paper */
 @utility bg-dots {
-  background-image: radial-gradient(color-mix(in oklch, var(--ink) 12%, transparent) 1px, transparent 1px);
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--ink) 12%, transparent) 1px,
+    transparent 1px
+  );
   background-size: 22px 22px;
 }
 
@@ -247,11 +289,6 @@
   }
   100% {
     box-shadow: 0 0 0 10px transparent;
-  }
-}
-@keyframes draw {
-  from {
-    stroke-dashoffset: 1;
   }
 }
 @keyframes fill {
@@ -281,6 +318,114 @@
   animation-delay: var(--d, 0ms);
 }
 
+/* the one surface: cards, panels and sheets' inner blocks */
+@utility card {
+  border-radius: var(--radius-2xl);
+  border: 1px solid var(--color-line);
+  background-color: var(--color-cream);
+  box-shadow: var(--shadow-card);
+}
+
+/* status tags like FIXED or ON TRACK; colour comes from the classes beside it */
+@utility badge {
+  display: inline-block;
+  border-radius: var(--radius-sm);
+  padding: 0.125rem 0.375rem;
+  font-size: 0.625rem;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/*
+ * Done or past items: quieter, but still readable. Opacity would drop small text
+ * below WCAG contrast, so the text turns soft grey and only the colour marks fade.
+ */
+@utility settled {
+  color: var(--color-inksoft);
+  & :where(*) {
+    color: var(--color-inksoft) !important;
+  }
+  & .category-dot,
+  & svg {
+    opacity: 0.55;
+  }
+  & .badge {
+    background-color: transparent !important;
+    padding-inline: 0;
+  }
+}
+
+/* small caps for section labels and eyebrows; colour comes from the text colour */
+@utility caps {
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 700;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+@utility field-label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+/* inputs and selects; --field-bg lifts them on paper-coloured pages */
+@utility field {
+  height: 2.75rem;
+  min-width: 0;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-line);
+  background-color: var(--field-bg, var(--color-paper));
+  padding-inline: 0.75rem;
+  font-size: var(--text-body);
+  color: var(--color-ink);
+  outline: none;
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+  &::placeholder {
+    color: color-mix(in oklch, var(--color-inksoft) 85%, transparent);
+  }
+  &:hover:not(:disabled) {
+    border-color: color-mix(in oklch, var(--color-ink) 25%, var(--color-line));
+  }
+  &:focus {
+    border-color: var(--color-olive);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-olive) 22%, transparent);
+  }
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+@utility field-sm {
+  height: 2.5rem;
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-line);
+  background-color: var(--field-bg, var(--color-paper));
+  padding-inline: 0.625rem;
+  font-size: var(--text-body-sm);
+  color: var(--color-ink);
+  outline: none;
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+  &::placeholder {
+    color: color-mix(in oklch, var(--color-inksoft) 85%, transparent);
+  }
+  &:focus {
+    border-color: var(--color-olive);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-olive) 22%, transparent);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -291,10 +436,29 @@
   }
 }
 
-[data-colour="olive"] { --category-colour: var(--olive); }
-[data-colour="amber"] { --category-colour: var(--amber); }
-[data-colour="rose"] { --category-colour: var(--rose); }
-[data-colour="sky"] { --category-colour: var(--sky); }
-[data-colour="inksoft"] { --category-colour: var(--inksoft); }
-.category-dot { background: var(--category-colour, var(--olive)); width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.category-chip { border-left: 3px solid var(--category-colour, var(--olive)); background: color-mix(in oklch, var(--category-colour, var(--olive)) 12%, var(--cream)); }
+[data-colour="olive"] {
+  --category-colour: var(--olive);
+}
+[data-colour="amber"] {
+  --category-colour: var(--amber);
+}
+[data-colour="rose"] {
+  --category-colour: var(--rose);
+}
+[data-colour="sky"] {
+  --category-colour: var(--sky);
+}
+[data-colour="inksoft"] {
+  --category-colour: var(--inksoft);
+}
+.category-dot {
+  background: var(--category-colour, var(--olive));
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.category-chip {
+  border-left: 3px solid var(--category-colour, var(--olive));
+  background: color-mix(in oklch, var(--category-colour, var(--olive)) 12%, var(--cream));
+}

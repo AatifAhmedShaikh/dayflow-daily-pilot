@@ -18,9 +18,9 @@ import type { BalanceRow } from "@/lib/balance";
 import { MODES, type Mode } from "@/lib/modes";
 import { addDays, daysUntil, fmtTime, shortDate } from "@/lib/time";
 
-const heading = "text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft";
+const heading = "caps text-inksoft";
 const linkClass =
-  "inline-flex h-9 items-center rounded-full border border-ink/25 px-3.5 text-[13px] font-semibold hover:bg-ink/5";
+  "inline-flex h-9 items-center rounded-full border border-ink/25 px-3.5 text-meta font-semibold hover:bg-ink/5";
 
 const CHECKLIST_MATCH: Record<Exclude<Mode, "general">, RegExp> = {
   study: /college|class|study|exam|revis|lecture/i,
@@ -48,7 +48,7 @@ export function ModeSwitcher({ compact = false }: { compact?: boolean }) {
         aria-label="Mode"
         value={ui.mode}
         onChange={(e) => update.save({ mode: e.target.value as Mode })}
-        className="h-9 shrink-0 rounded-full border border-line bg-cream px-3 text-[13px] font-semibold"
+        className="h-9 shrink-0 rounded-full border border-line bg-cream px-3 text-meta font-semibold"
       >
         {MODES.map((m) => (
           <option key={m.key} value={m.key}>
@@ -70,7 +70,7 @@ export function ModeSwitcher({ compact = false }: { compact?: boolean }) {
           aria-checked={ui.mode === m.key}
           title={m.blurb}
           onClick={() => update.save({ mode: m.key })}
-          className={`h-8 shrink-0 rounded-full px-3 text-[13px] font-semibold transition-colors ${
+          className={`h-8 shrink-0 rounded-full px-3 text-meta font-semibold transition-colors ${
             ui.mode === m.key
               ? "bg-ink text-cream"
               : "border border-line text-inksoft hover:bg-ink/5"
@@ -84,7 +84,7 @@ export function ModeSwitcher({ compact = false }: { compact?: boolean }) {
 }
 
 function Countdown({ items, date, empty }: { items: Deadline[]; date: string; empty: string }) {
-  if (!items.length) return <p className="mt-1 text-[14px] text-inksoft">{empty}</p>;
+  if (!items.length) return <p className="mt-1 text-body-sm text-inksoft">{empty}</p>;
   return (
     <ul className="mt-1 divide-y divide-line">
       {items.slice(0, 5).map((d) => {
@@ -92,11 +92,11 @@ function Countdown({ items, date, empty }: { items: Deadline[]; date: string; em
         return (
           <li key={d.id} className="flex items-center gap-3 py-2">
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-semibold">{d.title}</span>
-              <span className="block text-[12px] text-inksoft">{typeLabel(d.type)}</span>
+              <span className="block truncate text-body-sm font-semibold">{d.title}</span>
+              <span className="block text-caption text-inksoft">{typeLabel(d.type)}</span>
             </span>
             <span
-              className={`shrink-0 text-[13px] font-bold tnum ${{ urgent: "text-rose", soon: "text-ink", later: "text-inksoft" }[deadlineUrgency(away, d.warn_days)]}`}
+              className={`shrink-0 text-meta font-bold tnum ${{ urgent: "text-rose", soon: "text-ink", later: "text-inksoft" }[deadlineUrgency(away, d.warn_days)]}`}
             >
               {away === 0 ? "today" : away === 1 ? "tomorrow" : `${away} days`}
             </span>
@@ -116,11 +116,11 @@ function TaskList({
   empty: string;
   onToggleDone: (t: Task) => void;
 }) {
-  if (!tasks.length) return <p className="mt-1 text-[14px] text-inksoft">{empty}</p>;
+  if (!tasks.length) return <p className="mt-1 text-body-sm text-inksoft">{empty}</p>;
   return (
     <ul className="mt-1 space-y-1">
       {tasks.map((t) => (
-        <li key={t.id} className="flex items-center gap-2.5 text-[14px]">
+        <li key={t.id} className="flex items-center gap-2.5 text-body-sm">
           <input
             type="checkbox"
             checked={t.status === "done"}
@@ -128,7 +128,7 @@ function TaskList({
             aria-label={`Mark ${t.title} ${t.status === "done" ? "not done" : "done"}`}
             className="size-4 accent-[var(--olive)]"
           />
-          <span className="w-[42px] shrink-0 text-[12px] text-inksoft tnum">
+          <span className="w-[42px] shrink-0 text-caption text-inksoft tnum">
             {fmtTime(t.start_time) || "any"}
           </span>
           <span
@@ -159,10 +159,10 @@ function ModeChecklists({ mode, date }: { mode: Exclude<Mode, "general">; date: 
             <li key={c.id}>
               <Link
                 to="/checklists"
-                className="flex items-center gap-3 text-[14px] hover:underline"
+                className="flex items-center gap-3 text-body-sm hover:underline"
               >
                 <span className="min-w-0 flex-1 truncate font-semibold">{c.title}</span>
-                <span className="text-[12px] text-inksoft tnum">
+                <span className="text-caption text-inksoft tnum">
                   {ticked}/{total}
                 </span>
               </Link>
@@ -235,7 +235,7 @@ export function ModePanel({
                     style={{ height: `${(w.load / peak) * 100}%` }}
                   />
                 </div>
-                <p className="mt-1 text-[11px] text-inksoft">{shortDate(w.week)}</p>
+                <p className="mt-1 text-label text-inksoft">{shortDate(w.week)}</p>
               </div>
             ))}
           </div>
@@ -321,8 +321,8 @@ export function ModePanel({
         <ModeChecklists mode={mode} date={date} />
         <div>
           <p className={heading}>Recovery</p>
-          <p className="mt-1 text-[14px]">{recovery}</p>
-          <p className="mt-0.5 text-[12px] text-inksoft">
+          <p className="mt-1 text-body-sm">{recovery}</p>
+          <p className="mt-0.5 text-caption text-inksoft">
             {thisWeek} workout day{thisWeek === 1 ? "" : "s"} in the last 7.
           </p>
         </div>
@@ -342,7 +342,7 @@ export function ModePanel({
             <ul className="mt-1.5 space-y-2">
               {balance.slice(0, 5).map((r) => (
                 <li key={r.categoryKey}>
-                  <div className="flex justify-between text-[13px]">
+                  <div className="flex justify-between text-meta">
                     <CategoryLabel categoryKey={r.categoryKey} />
                     <span className="text-inksoft tnum">
                       {r.actual} / {r.target} {r.unit}
@@ -358,7 +358,7 @@ export function ModePanel({
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-[14px] text-inksoft">No weekly goals set yet.</p>
+            <p className="mt-1 text-body-sm text-inksoft">No weekly goals set yet.</p>
           )}
         </div>
         <div>
@@ -386,15 +386,10 @@ export function ModePanel({
   }
 
   return (
-    <section
-      aria-label={`${info.label} mode`}
-      className="space-y-5 rounded-2xl border border-line bg-cream shadow-card p-5"
-    >
+    <section aria-label={`${info.label} mode`} className="space-y-5 card p-5">
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
-          {info.label} mode
-        </p>
-        <p className="text-[14px] text-inksoft">{info.blurb}</p>
+        <p className="caps text-olive">{info.label} mode</p>
+        <p className="text-body-sm text-inksoft">{info.blurb}</p>
       </div>
       {body}
     </section>

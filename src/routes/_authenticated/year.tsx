@@ -22,6 +22,7 @@ import {
   type YearItem,
   type YearKind,
 } from "@/lib/year-calendar";
+import { toastUndo } from "@/lib/undo";
 
 export const Route = createFileRoute("/_authenticated/year")({
   head: () => ({
@@ -43,14 +44,13 @@ export const Route = createFileRoute("/_authenticated/year")({
   component: YearPage,
 });
 
-const input =
-  "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+const input = "field-sm";
 
 const BADGE: Record<YearKind, string> = {
-  term: "bg-olive/12 text-olive",
-  exam: "bg-rose/12 text-rose",
+  term: "bg-olive/8 text-olive",
+  exam: "bg-rose/8 text-rose",
   holiday: "bg-amber/30 text-ink",
-  deadline: "bg-rose/12 text-rose",
+  deadline: "bg-rose/8 text-rose",
   event: "bg-sky/20 text-ink",
 };
 
@@ -118,16 +118,14 @@ function YearPage() {
   const line = (r: Row, withDate = true) => (
     <li key={r.item.id} className="flex items-start gap-3 py-3">
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-semibold leading-snug">{r.item.title}</p>
-        <p className="mt-0.5 text-[13px] text-inksoft">
+        <p className="text-body font-semibold leading-snug">{r.item.title}</p>
+        <p className="mt-0.5 text-meta text-inksoft">
           {withDate && `${rangeLabel(r.item)} · `}
           {whenLabel(r.item, today)}
           {calendars.length > 1 && ` · ${r.calendar}`}
         </p>
       </div>
-      <span
-        className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${BADGE[r.item.kind]}`}
-      >
+      <span className={`mt-0.5 shrink-0 badge ${BADGE[r.item.kind]}`}>
         {YEAR_KIND_LABEL[r.item.kind]}
       </span>
       <button
@@ -142,7 +140,7 @@ function YearPage() {
 
   return (
     <AppShell>
-      <div className="space-y-7">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow="Your year"
           title="Year calendar"
@@ -197,8 +195,8 @@ function YearPage() {
           }}
         />
 
-        <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-          <h2 className="text-[16px] font-extrabold">Add one yourself</h2>
+        <section className="card p-5">
+          <h2 className="text-lead font-bold">Add one yourself</h2>
           <form
             className="mt-3 space-y-2"
             onSubmit={(e) => {
@@ -237,11 +235,11 @@ function YearPage() {
                   </option>
                 ))}
               </select>
-              <label className="block text-[12px] text-inksoft">
+              <label className="block text-caption text-inksoft">
                 First day
                 <input name="start" type="date" className={`${input} mt-1 w-full`} />
               </label>
-              <label className="block text-[12px] text-inksoft">
+              <label className="block text-caption text-inksoft">
                 Last day (optional)
                 <input name="end" type="date" className={`${input} mt-1 w-full`} />
               </label>
@@ -254,7 +252,7 @@ function YearPage() {
 
         {soon.length > 0 && (
           <section className="rounded-2xl border border-amber/50 bg-amber/15 p-5">
-            <h2 className="text-[16px] font-extrabold">Coming up</h2>
+            <h2 className="text-lead font-bold">Coming up</h2>
             <ul className="mt-1 divide-y divide-line">
               {soon.map(({ item, calendar }) => line({ item, calendar }))}
             </ul>
@@ -262,19 +260,19 @@ function YearPage() {
         )}
 
         {calendars.length > 0 && (
-          <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-            <h2 className="text-[16px] font-extrabold">Your calendars</h2>
+          <section className="card p-5">
+            <h2 className="text-lead font-bold">Your calendars</h2>
             <ul className="mt-1 divide-y divide-line">
               {calendars.map((c) => (
                 <li key={c.id} className="py-3">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="min-w-0 truncate text-[15px] font-semibold">{c.name}</p>
-                    <span className="shrink-0 text-[13px] text-inksoft">
+                    <p className="min-w-0 truncate text-body font-semibold">{c.name}</p>
+                    <span className="shrink-0 text-meta text-inksoft">
                       {c.items.length} date{c.items.length === 1 ? "" : "s"}
                     </span>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <label className="flex items-center gap-2.5 text-[14px]">
+                    <label className="flex items-center gap-2.5 text-body-sm">
                       <input
                         type="checkbox"
                         checked={c.remind}
@@ -290,14 +288,14 @@ function YearPage() {
                       Remind me before each date
                     </label>
                     <button
-                      className="text-[13px] text-rose underline"
+                      className="text-meta text-rose underline"
                       onClick={() => {
-                        if (!window.confirm(`Remove ${c.name} and its ${c.items.length} dates?`))
-                          return;
                         update.save((u) => ({
                           yearCalendars: u.yearCalendars.filter((x) => x.id !== c.id),
                         }));
-                        toast(`${c.name} removed.`);
+                        toastUndo(`Removed ${c.name} and its ${c.items.length} dates.`, () =>
+                          update.save((u) => ({ yearCalendars: [...u.yearCalendars, c] })),
+                        );
                       }}
                     >
                       Remove
@@ -306,7 +304,7 @@ function YearPage() {
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-[12px] text-inksoft">
+            <p className="mt-2 text-caption text-inksoft">
               Reminders come the evening before, and a week ahead for exams and deadlines.
             </p>
           </section>
@@ -314,18 +312,14 @@ function YearPage() {
 
         {[...months].map(([key, list]) => (
           <section key={key}>
-            <h2 className="mb-1 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-              {monthLabel(key)}
-            </h2>
-            <ul className="divide-y divide-line rounded-2xl border border-line bg-cream shadow-card px-4">
-              {list.map((r) => line(r))}
-            </ul>
+            <h2 className="mb-1 caps text-inksoft">{monthLabel(key)}</h2>
+            <ul className="divide-y divide-line card px-4">{list.map((r) => line(r))}</ul>
           </section>
         ))}
 
         {earlier.length > 0 && (
-          <details className="rounded-2xl border border-line bg-cream shadow-card px-4">
-            <summary className="cursor-pointer py-3 text-[14px] font-semibold">
+          <details className="card px-4">
+            <summary className="cursor-pointer py-3 text-body-sm font-semibold">
               Earlier dates ({earlier.length})
             </summary>
             <ul className="divide-y divide-line">{earlier.map((r) => line(r))}</ul>
@@ -399,11 +393,11 @@ function YearUpload({
   const upcomingExams = kept.filter((i) => i.kind === "exam" && i.start >= isoDate()).length;
 
   return (
-    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-      <h2 className="text-[16px] font-extrabold">Add a calendar</h2>
+    <section className="card p-5">
+      <h2 className="text-lead font-bold">Add a calendar</h2>
       {!found && (
         <>
-          <p className="mt-1 text-[14px] text-inksoft">
+          <p className="mt-1 text-body-sm text-inksoft">
             A photo, screenshot or PDF of your academic year or office calendar, a spreadsheet saved
             as CSV, or an .ics file. DayFlow finds the dates and you check them before they're
             added.
@@ -416,11 +410,11 @@ function YearUpload({
             aria-label="Which program, year or group's dates to use"
             className={`${input} mt-3 h-11 w-full`}
           />
-          <p className="mt-1 text-[12px] text-inksoft">
+          <p className="mt-1 text-caption text-inksoft">
             Many college calendars have a column for each program or year. Say which is yours.
           </p>
           <label
-            className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-ink/25 px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
+            className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-ink/25 px-4 text-body-sm font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
           >
             <Upload size={16} aria-hidden />
             {reading ?? "Choose a file"}
@@ -436,7 +430,7 @@ function YearUpload({
               }}
             />
           </label>
-          <p className="mt-2 text-[12px] text-inksoft">
+          <p className="mt-2 text-caption text-inksoft">
             Timed meetings in an .ics file aren't added. Connect your Outlook or Google calendar in
             Settings for those.
           </p>
@@ -445,9 +439,7 @@ function YearUpload({
       {found && (
         <>
           <label className="mt-3 block">
-            <span className="mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft">
-              Calendar name
-            </span>
+            <span className="field-label">Calendar name</span>
             <input
               value={found.name}
               maxLength={60}
@@ -456,11 +448,11 @@ function YearUpload({
             />
           </label>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] font-semibold text-inksoft">
+            <p className="text-meta font-semibold text-inksoft">
               Found {found.items.length}. Untick anything you don't want, and fix any that look off.
             </p>
             <button
-              className="text-[13px] underline"
+              className="text-meta underline"
               onClick={() => {
                 const all = !found.items.every((i) => i.keep);
                 setFound({ ...found, items: found.items.map((i) => ({ ...i, keep: all })) });
@@ -526,7 +518,7 @@ function YearUpload({
             ))}
           </ul>
           {upcomingExams > 0 && (
-            <label className="mt-3 flex items-start gap-2.5 text-[14px] leading-snug">
+            <label className="mt-3 flex items-start gap-2.5 text-body-sm leading-snug">
               <input
                 type="checkbox"
                 checked={toBoard}

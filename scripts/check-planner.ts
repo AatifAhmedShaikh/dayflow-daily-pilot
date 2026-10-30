@@ -1521,3 +1521,69 @@ assert.equal(readWhen("Monster hunt", MON), null);
 assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
 
 console.log("planner checks passed");
+
+// quick add reads one line into a task
+{
+  const { parseQuickAdd } = await import("@/lib/quick-add");
+  const FRI = "2026-10-30";
+  const q = (t: string) => parseQuickAdd(t, FRI);
+  assert.deepEqual(q("Gym 6pm"), { title: "Gym", date: FRI, start: "18:00", end: "19:00", repeat: [] });
+  assert.deepEqual(q("call mum tomorrow at 7"), { title: "Call mum", date: "2026-10-31", start: "19:00", end: "20:00", repeat: [] });
+  assert.deepEqual(q("Revise 4-6pm mon"), { title: "Revise", date: "2026-11-02", start: "16:00", end: "18:00", repeat: [] });
+  assert.deepEqual(q("Read chapter 3-4"), { title: "Read chapter 3-4", date: FRI, start: null, end: null, repeat: [] });
+  assert.deepEqual(q("Learn Docker someday"), { title: "Learn Docker", date: null, start: null, end: null, repeat: [] });
+  assert.deepEqual(q("standup 9:30 for 15m"), { title: "Standup", date: FRI, start: "09:30", end: "09:45", repeat: [] });
+  assert.deepEqual(q("Lab report friday"), { title: "Lab report", date: FRI, start: null, end: null, repeat: [] });
+  assert.deepEqual(q("Monitor setup at 10am"), { title: "Monitor setup", date: FRI, start: "10:00", end: "11:00", repeat: [] });
+  assert.deepEqual(q("Wedding prep 18:00"), { title: "Wedding prep", date: FRI, start: "18:00", end: "19:00", repeat: [] });
+  assert.equal(q("late night 11pm for 2h").end, "23:59");
+  assert.deepEqual(q("Gym 6pm every mon wed fri").repeat, [1, 3, 5]);
+  assert.equal(q("Gym 6pm every mon wed fri").title, "Gym");
+  assert.equal(q("Gym 6pm every mon wed fri").start, "18:00");
+  assert.deepEqual(q("Read 20 min daily").repeat, [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(q("Standup 9:30 every weekday").repeat, [1, 2, 3, 4, 5]);
+  assert.deepEqual(q("Weekly review every week").repeat, [5]);
+  assert.deepEqual(q("Long run every Sunday at 7am").repeat, [0]);
+  assert.equal(q("Pay rent every month").title, "Pay rent every month");
+  // repeating tasks: which days still need a copy
+  const { seriesDates, repeatLabel } = await import("@/lib/repeat");
+  const series = { weekdays: [1, 3], starts_on: FRI, materialized_until: null };
+  assert.deepEqual(seriesDates(series, FRI, 13), ["2026-11-02", "2026-11-04", "2026-11-09", "2026-11-11"]);
+  assert.deepEqual(seriesDates({ ...series, materialized_until: "2026-11-04" }, FRI, 13), ["2026-11-09", "2026-11-11"]);
+  assert.deepEqual(seriesDates({ ...series, starts_on: "2026-10-01", materialized_until: "2026-10-10" }, FRI, 6), ["2026-11-02", "2026-11-04"]);
+  assert.equal(repeatLabel([5, 1, 3]), "Every Mon, Wed, Fri");
+  assert.equal(repeatLabel([1, 2, 3, 4, 5]), "Every weekday");
+}
+
+// the private calendar link: what Google or Outlook will read back
+{
+  const { buildFeed } = await import("@/lib/ics-feed");
+  const { expandEvents } = await import("@/lib/calendar");
+  const ics = buildFeed(
+    {
+      tasks: [
+        { id: "a", title: "Gym, legs; then stretch", date: "2026-11-02", start: "18:00:00", end: "19:00:00", done: false, note: "Bring\nwater" },
+        { id: "b", title: "Read paper", date: "2026-11-03", start: null, end: null, done: true, note: null },
+        { id: "c", title: "x".repeat(120), date: "2026-11-04", start: null, end: null, done: false, note: null },
+      ],
+      deadlines: [{ id: "d", title: "Databases final", date: "2026-11-05", time: null, type: "exam" }],
+    },
+    new Date("2026-10-30T10:00:00Z"),
+  );
+  assert.ok(ics.split("\r\n").every((l) => new TextEncoder().encode(l).length <= 75));
+  assert.ok(ics.includes("SUMMARY:Gym\\, legs\\; then stretch"));
+  assert.ok(ics.includes("DTSTART:20261102T180000"));
+  const { name, events } = expandEvents(ics, Date.parse("2026-11-01T00:00:00Z"), Date.parse("2026-11-08T00:00:00Z"));
+  assert.equal(name, "DayFlow");
+  assert.deepEqual(
+    events.map((e) => [e.title, e.allDay]).sort(),
+    [["Due: Databases final (Exam)", true], ["Gym, legs; then stretch", false], ["x".repeat(120), true], ["✓ Read paper", true]].sort(),
+  );
+}
+
+// the type scale is a size to the class merger, so buttons keep their text colour
+{
+  const { cn } = await import("@/lib/utils");
+  assert.equal(cn("bg-ink text-cream", "text-meta"), "bg-ink text-cream text-meta");
+  assert.equal(cn("text-meta", "text-body"), "text-body");
+}

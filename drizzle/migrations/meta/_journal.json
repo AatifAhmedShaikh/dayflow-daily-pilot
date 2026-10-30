@@ -71,6 +71,20 @@
       "when": 1792914065384,
       "tag": "0009_push_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792914065385,
+      "tag": "0010_repeating_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792914065386,
+      "tag": "0011_calendar_feed",
+      "breakpoints": true
     }
   ]
 }

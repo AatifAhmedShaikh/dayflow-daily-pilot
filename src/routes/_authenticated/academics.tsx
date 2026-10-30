@@ -21,7 +21,9 @@ import {
   type Assessment,
 } from "@/lib/academics";
 import { isoDate, parseISODate, shortDate, weekStart } from "@/lib/time";
-import { EmptyState } from "@/components/dayflow/EmptyState";
+import { useQueryClient } from "@tanstack/react-query";
+import { removeWithUndo } from "@/lib/undo";
+import { EmptyState, LoadingRows } from "@/components/dayflow/States";
 
 export const Route = createFileRoute("/_authenticated/academics")({
   head: () => ({
@@ -43,8 +45,7 @@ export const Route = createFileRoute("/_authenticated/academics")({
   component: AcademicsPage,
 });
 
-const input =
-  "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+const input = "field-sm";
 
 const loadLabel = (load: number) =>
   load === 0 ? "Free" : load >= 5 ? "Heavy" : load >= 3 ? "Busy" : "Light";
@@ -95,15 +96,15 @@ function AcademicsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-8">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow="Your semester"
           title="Academics"
           subtitle="Keep attendance above the line, see what each grade outcome would mean, and spot the heavy weeks early."
         />
 
-        <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-          <h2 className="text-[16px] font-extrabold">Add a course</h2>
+        <section className="card p-5">
+          <h2 className="text-lead font-bold">Add a course</h2>
           <form
             className="mt-3 flex gap-2"
             onSubmit={(e) => {
@@ -132,7 +133,7 @@ function AcademicsPage() {
           {fromTimetable.length > 0 && (
             <div className="mt-4 border-t border-line pt-4">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[13px] font-semibold text-inksoft">From your timetable</p>
+                <p className="text-meta font-semibold text-inksoft">From your timetable</p>
                 {fromTimetable.length > 1 && (
                   <DFButton
                     size="sm"
@@ -156,7 +157,7 @@ function AcademicsPage() {
                           onSuccess: () => toast.success(`${course} added.`),
                         })
                       }
-                      className="flex max-w-full items-start gap-1 rounded-full border border-line bg-paper px-3 py-1.5 text-left text-[13px] leading-snug transition-colors hover:border-ink"
+                      className="flex max-w-full items-start gap-1 rounded-full border border-line bg-paper px-3 py-1.5 text-left text-meta leading-snug transition-colors hover:border-ink"
                     >
                       <Plus size={14} className="mt-0.5 shrink-0" aria-hidden />
                       <span className="min-w-0">{course}</span>
@@ -169,10 +170,11 @@ function AcademicsPage() {
         </section>
 
         {courses.isLoading ? (
-          <p className="text-[14px] text-inksoft">Loading your courses…</p>
+          <LoadingRows label="Loading your courses" rows={2} />
         ) : !(courses.data ?? []).length ? (
           <EmptyState icon={GraduationCap} title="No courses yet">
-            Add one above to track attendance and grades.
+            Add one above, or pick from your timetable, to track attendance and see what each grade
+            would need.
           </EmptyState>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
@@ -183,13 +185,11 @@ function AcademicsPage() {
         )}
 
         <section>
-          <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-            Semester workload map
-          </h2>
-          <p className="mt-1 text-[14px] text-inksoft">
+          <h2 className="caps text-inksoft">Semester workload map</h2>
+          <p className="mt-1 text-body-sm text-inksoft">
             The next 16 weeks at a glance. Exams weigh most, then submissions and presentations.
           </p>
-          <div className="mt-3 rounded-2xl border border-line bg-cream shadow-card p-4">
+          <div className="mt-3 card p-4">
             <ol
               className="flex h-20 items-end gap-1"
               aria-label="Load for each of the next 16 weeks"
@@ -227,7 +227,7 @@ function AcademicsPage() {
                 );
               })}
             </div>
-            <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-inksoft">
+            <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-caption text-inksoft">
               {(["Light", "Busy", "Heavy"] as const).map((l, i) => (
                 <span key={l} className="inline-flex items-center gap-1.5">
                   <span className={`size-2.5 rounded-sm ${loadTone([1, 3, 5][i]!)}`} aria-hidden />
@@ -251,14 +251,14 @@ function AcademicsPage() {
                   />
                   <div className="min-w-0 flex-1">
                     <p className="flex items-baseline justify-between gap-2">
-                      <span className="text-[14px] font-semibold">
+                      <span className="text-body-sm font-semibold">
                         {w.week === weeks[0]!.week ? "This week" : `Week of ${shortDate(w.week)}`}
                       </span>
-                      <span className="text-[12px] font-semibold text-inksoft">
+                      <span className="text-caption font-semibold text-inksoft">
                         {loadLabel(w.load)}
                       </span>
                     </p>
-                    <ul className="mt-1 space-y-0.5 text-[13px] text-inksoft">
+                    <ul className="mt-1 space-y-0.5 text-meta text-inksoft">
                       {w.items.map((d) => (
                         <li key={d.id} className="truncate">
                           {d.title} · {typeLabel(d.type)}, {shortDate(d.date)}
@@ -270,7 +270,7 @@ function AcademicsPage() {
               ))}
             </ul>
           ) : (
-            <p className="mt-3 text-[14px] text-inksoft">
+            <p className="mt-3 text-body-sm text-inksoft">
               Nothing due in the next 16 weeks.{" "}
               <Link to="/deadlines" className="font-semibold text-ink underline">
                 Add your exams and deadlines
@@ -310,7 +310,7 @@ function NumberField({
     if (v !== value) onCommit(v);
   };
   return (
-    <label className="text-[12px] text-inksoft">
+    <label className="text-caption text-inksoft">
       {label}
       <input
         type="number"
@@ -330,6 +330,7 @@ function NumberField({
 
 function CourseCard({ course }: { course: Course }) {
   const m = useCourseMutations();
+  const qc = useQueryClient();
   const [rows, setRows] = useState<Assessment[]>(() => readAssessments(course.assessments));
   const [rest, setRest] = useState(70);
   const [goal, setGoal] = useState(70);
@@ -347,25 +348,29 @@ function CourseCard({ course }: { course: Course }) {
   };
 
   return (
-    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
+    <section className="card p-5">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-[18px] font-extrabold">{course.name}</h2>
+        <h2 className="text-title font-bold">{course.name}</h2>
         <button
-          className="text-[13px] text-rose underline"
-          onClick={() => {
-            if (window.confirm(`Remove ${course.name}?`)) m.remove.mutate(course.id);
-          }}
+          className="text-meta text-rose underline"
+          onClick={() =>
+            removeWithUndo({
+              qc,
+              queryKey: "courses",
+              id: course.id,
+              message: `Removed ${course.name}.`,
+              commit: () => m.remove.mutateAsync(course.id),
+            })
+          }
         >
           Remove
         </button>
       </div>
 
-      <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft">
-        Attendance
-      </p>
+      <p className="mt-3 caps text-inksoft">Attendance</p>
       <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-2">
         <p
-          className={`text-[30px] font-extrabold leading-none tnum ${below ? "text-rose" : "text-olive"}`}
+          className={`text-display font-extrabold leading-none tnum ${below ? "text-rose" : "text-olive"}`}
         >
           {att.pct}%
         </p>
@@ -390,7 +395,7 @@ function CourseCard({ course }: { course: Course }) {
           onCommit={(v) => save({ target_pct: v })}
         />
       </div>
-      <p className="mt-2 text-[14px]">
+      <p className="mt-2 text-body-sm">
         {course.total === 0
           ? "Log each class as you go and DayFlow will tell you where you stand."
           : below
@@ -414,12 +419,10 @@ function CourseCard({ course }: { course: Course }) {
         </DFButton>
       </div>
 
-      <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.16em] text-inksoft">
-        Grade scenarios
-      </p>
+      <p className="mt-5 caps text-inksoft">Grade scenarios</p>
       {rows.length > 0 && (
         <div className="mt-1 space-y-1.5">
-          <div className="grid grid-cols-[minmax(0,1fr)_3.5rem_3.5rem_3.75rem_1.25rem] gap-1.5 text-[11px] text-inksoft">
+          <div className="grid grid-cols-[minmax(0,1fr)_3.5rem_3.5rem_3.75rem_1.25rem] gap-1.5 text-label text-inksoft">
             <span>Assessment</span>
             <span>Weight %</span>
             <span>Score</span>
@@ -474,7 +477,7 @@ function CourseCard({ course }: { course: Course }) {
                 />
                 <button
                   aria-label={`Remove ${r.name || "assessment"}`}
-                  className="text-[16px] text-inksoft"
+                  className="text-lead text-inksoft"
                   onClick={() => saveRows(rows.filter((_, j) => j !== i))}
                 >
                   ×
@@ -506,7 +509,7 @@ function CourseCard({ course }: { course: Course }) {
       {rows.length > 0 && (
         <div className="mt-3 space-y-3 rounded-xl bg-paper p-3">
           {scenario.remainingWeight > 0 ? (
-            <label className="block text-[14px]">
+            <label className="block text-body-sm">
               If I average <strong className="tnum">{rest}%</strong> on what's left, I finish on{" "}
               <strong className="tnum">{scenario.final}%</strong>
               <input
@@ -519,17 +522,17 @@ function CourseCard({ course }: { course: Course }) {
               />
             </label>
           ) : (
-            <p className="text-[14px]">
+            <p className="text-body-sm">
               Everything's marked. Final grade: <strong className="tnum">{scenario.final}%</strong>
             </p>
           )}
           {scenario.sofar !== null && (
-            <p className="text-[13px] text-inksoft">
+            <p className="text-meta text-inksoft">
               {scenario.sofar}% on the {scenario.gradedWeight}% marked so far.
             </p>
           )}
           {needed !== null && (
-            <p className="flex flex-wrap items-center gap-1.5 text-[14px]">
+            <p className="flex flex-wrap items-center gap-1.5 text-body-sm">
               To finish on
               <input
                 type="number"

@@ -13,8 +13,10 @@ import {
 } from "@/lib/api";
 import { isoDate, shortDate } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
+import { useQueryClient } from "@tanstack/react-query";
+import { removeWithUndo } from "@/lib/undo";
+import { EmptyState, LoadingRows } from "@/components/dayflow/States";
 import { ListChecks } from "lucide-react";
-import { EmptyState } from "@/components/dayflow/EmptyState";
 
 export const Route = createFileRoute("/_authenticated/checklists")({
   head: () => ({
@@ -97,8 +99,7 @@ const TEMPLATES: { title: string; items: string[] }[] = [
   },
 ];
 
-const input =
-  "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+const input = "field-sm";
 
 function ChecklistsPage() {
   const today = isoDate();
@@ -117,38 +118,43 @@ function ChecklistsPage() {
   }, [lists.data]);
   const unused = TEMPLATES.filter((t) => !groups.some((g) => g.active.title === t.title));
 
+  // once you have checklists they come first; templates move below them
+  const templates = (unused.length > 0 || !creating) && (
+    <section className="card p-5">
+      <h2 className="text-lead font-bold">
+        {groups.length ? "Add another" : "Start from a template"}
+      </h2>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {unused.map((t) => (
+          <DFButton
+            key={t.title}
+            size="sm"
+            variant="outline"
+            disabled={m.create.isPending}
+            onClick={() =>
+              m.create.mutate(t, { onSuccess: () => toast.success(`${t.title} added.`) })
+            }
+          >
+            + {t.title}
+          </DFButton>
+        ))}
+        <DFButton size="sm" variant="quiet" onClick={() => setCreating(true)}>
+          + Your own
+        </DFButton>
+      </div>
+    </section>
+  );
+
   return (
     <AppShell>
-      <div className="space-y-7">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow="Routines"
           title="Checklists"
           subtitle="Tick through them each day. Change one and save it as a new version, so you can always go back."
         />
 
-        {(unused.length > 0 || !creating) && (
-          <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-            <h2 className="text-[16px] font-extrabold">Start from a template</h2>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {unused.map((t) => (
-                <DFButton
-                  key={t.title}
-                  size="sm"
-                  variant="outline"
-                  disabled={m.create.isPending}
-                  onClick={() =>
-                    m.create.mutate(t, { onSuccess: () => toast.success(`${t.title} added.`) })
-                  }
-                >
-                  + {t.title}
-                </DFButton>
-              ))}
-              <DFButton size="sm" variant="quiet" onClick={() => setCreating(true)}>
-                + Your own
-              </DFButton>
-            </div>
-          </section>
-        )}
+        {!groups.length && templates}
 
         {creating && (
           <Editor
@@ -170,10 +176,11 @@ function ChecklistsPage() {
         )}
 
         {lists.isLoading ? (
-          <p className="text-[14px] text-inksoft">Loading…</p>
+          <LoadingRows label="Loading your checklists" rows={2} />
         ) : !groups.length ? (
           <EmptyState icon={ListChecks} title="No checklists yet">
-            Pick a template above, or start your own. Each one resets every day.
+            Pick a template above or make your own. Tick through it each day, and it resets by
+            itself.
           </EmptyState>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
@@ -187,6 +194,8 @@ function ChecklistsPage() {
             ))}
           </div>
         )}
+
+        {groups.length > 0 && templates}
       </div>
     </AppShell>
   );
@@ -210,6 +219,7 @@ function ChecklistCard({
   date: string;
 }) {
   const m = useChecklistMutations();
+  const qc = useQueryClient();
   const runs = useChecklistRuns(date);
   const [editing, setEditing] = useState(false);
   const items = checklistItems(active);
@@ -265,11 +275,11 @@ function ChecklistCard({
     );
 
   return (
-    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
+    <section className="card p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-[18px] font-extrabold">{active.title}</h2>
-          <p className="text-[12px] text-inksoft tnum">
+          <h2 className="text-title font-bold">{active.title}</h2>
+          <p className="text-caption text-inksoft tnum">
             {done.size} of {items.length} today · {active.version_label}
           </p>
         </div>
@@ -303,7 +313,7 @@ function ChecklistCard({
       <ul className="mt-3 space-y-1">
         {items.map((item, i) => (
           <li key={`${i}-${item}`}>
-            <label className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 text-[15px] hover:bg-ink/5">
+            <label className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 text-body hover:bg-ink/5">
               <input
                 type="checkbox"
                 checked={done.has(i)}
@@ -320,7 +330,7 @@ function ChecklistCard({
       </ul>
 
       {changes && (changes.added.length > 0 || changes.removed.length > 0) && (
-        <p className="mt-3 text-[12px] text-inksoft">
+        <p className="mt-3 text-caption text-inksoft">
           Since {previous!.version_label}:{" "}
           {[
             changes.added.length && `added ${changes.added.join(", ")}`,
@@ -331,7 +341,7 @@ function ChecklistCard({
         </p>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-3 text-[13px]">
+      <div className="mt-4 flex flex-wrap gap-3 text-meta">
         <button className="underline" onClick={() => setEditing(true)}>
           Edit
         </button>
@@ -346,14 +356,17 @@ function ChecklistCard({
         <button
           className="text-rose underline"
           onClick={() => {
-            if (window.confirm(`Delete ${active.version_label} of ${active.title}?`)) {
-              m.remove.mutate(active.id, {
-                onSuccess: () => {
-                  const fallback = ordered.filter((v) => v.id !== active.id).at(-1);
-                  if (fallback) m.activate.mutate(fallback);
-                },
-              });
-            }
+            const fallback = ordered.filter((v) => v.id !== active.id).at(-1);
+            removeWithUndo({
+              qc,
+              queryKey: "checklists",
+              id: active.id,
+              message: `Deleted ${active.version_label} of ${active.title}.`,
+              commit: async () => {
+                await m.remove.mutateAsync(active.id);
+                if (fallback) m.activate.mutate(fallback);
+              },
+            });
           }}
         >
           Delete {versions.length > 1 ? "this version" : ""}
@@ -384,8 +397,8 @@ function Editor({
     .filter(Boolean);
   const ok = title.trim().length > 0 && items.length > 0;
   return (
-    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-      <label className="block text-[13px] font-semibold">
+    <section className="card p-5">
+      <label className="block text-meta font-semibold">
         Name
         <input
           value={title}
@@ -395,13 +408,13 @@ function Editor({
           placeholder="Sunday reset"
         />
       </label>
-      <label className="mt-3 block text-[13px] font-semibold">
+      <label className="mt-3 block text-meta font-semibold">
         Items, one per line
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={Math.max(5, items.length + 1)}
-          className="mt-1 w-full rounded-lg border border-line bg-paper p-2.5 text-[14px] outline-none focus:border-ink"
+          className="mt-1 w-full rounded-lg border border-line bg-paper p-2.5 text-body-sm outline-none focus:border-ink"
         />
       </label>
       <div className="mt-3 flex flex-wrap gap-2">

@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Scale } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { EmptyState } from "@/components/dayflow/States";
 import {
   useBlocks,
   useFocusRange,
@@ -19,17 +21,15 @@ import { useCategories, categoryPayload } from "@/lib/categories";
 import { balanceInsights, computeBalance, type BalanceStatus } from "@/lib/balance";
 import { analyzeMood } from "@/lib/mood";
 import { blocksForDate, taskSpan } from "@/lib/scheduler";
-import { addDays, longDate, toMinutes, weekStart } from "@/lib/time";
+import { addDays, longDate, toMinutes, weekRange, weekStart } from "@/lib/time";
 import { useClock, useFollowing } from "@/hooks/useClock";
-import { Scale } from "lucide-react";
-import { EmptyState } from "@/components/dayflow/EmptyState";
 
 export const Route = createFileRoute("/_authenticated/balance")({
   head: () => ({
     meta: [
-      { title: "Balance | DayFlow" },
+      { title: "Goals | DayFlow" },
       { name: "description", content: "Where your week actually went, against what you wanted." },
-      { property: "og:title", content: "Balance | DayFlow" },
+      { property: "og:title", content: "Goals | DayFlow" },
       {
         property: "og:description",
         content: "Where your week actually went, against what you wanted.",
@@ -42,10 +42,10 @@ export const Route = createFileRoute("/_authenticated/balance")({
 });
 
 const STATUS: Record<BalanceStatus, { label: string; className: string }> = {
-  done: { label: "Done", className: "bg-olive/12 text-olive" },
-  "on-track": { label: "On track", className: "bg-olive/12 text-olive" },
+  done: { label: "Done", className: "bg-olive/8 text-olive" },
+  "on-track": { label: "On track", className: "bg-olive/8 text-olive" },
   planned: { label: "Planned", className: "bg-sky/20 text-ink" },
-  behind: { label: "Behind", className: "bg-rose/12 text-rose" },
+  behind: { label: "Behind", className: "bg-rose/8 text-rose" },
 };
 
 function BalancePage() {
@@ -121,8 +121,8 @@ function BalancePage() {
 
   return (
     <AppShell>
-      <div className="space-y-7">
-        <PageHeader eyebrow="Week of" title={longDate(start)} />
+      <div className="space-y-6 sm:space-y-8">
+        <PageHeader eyebrow="Weekly goals" title={weekRange(start)} />
 
         <div className="flex flex-wrap items-center gap-2">
           <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, -7))}>
@@ -139,7 +139,7 @@ function BalancePage() {
         {notes.length > 0 && (
           <section className="space-y-2 rounded-2xl border border-amber/50 bg-amber/15 p-4">
             {notes.map((n) => (
-              <p key={n} className="text-[15px] leading-snug">
+              <p key={n} className="text-body leading-snug">
                 {n}
               </p>
             ))}
@@ -147,11 +147,9 @@ function BalancePage() {
         )}
 
         <section>
-          <h2 className="mb-3 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-            Your intentions
-          </h2>
+          <h2 className="mb-3 caps text-inksoft">Weekly goals</h2>
           {!rows.length && (
-            <EmptyState icon={Scale} title="No weekly intentions yet">
+            <EmptyState icon={Scale} title="No weekly goals yet">
               Add one below and DayFlow will track it and nudge you when it slips.
             </EmptyState>
           )}
@@ -159,15 +157,13 @@ function BalancePage() {
             {rows.map((r) => (
               <li key={r.categoryKey} className="py-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-3">
-                  <p className="flex items-center gap-2 text-[16px] font-semibold">
+                  <p className="flex items-center gap-2 text-lead font-semibold">
                     <CategoryLabel categoryKey={r.categoryKey} />
-                    <span
-                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${STATUS[r.status].className}`}
-                    >
+                    <span className={`badge ${STATUS[r.status].className}`}>
                       {STATUS[r.status].label}
                     </span>
                   </p>
-                  <p className="text-[13px] text-inksoft tnum">
+                  <p className="text-meta text-inksoft tnum">
                     {r.actual} / {r.target} {r.unit}
                     {r.planned > 0 && ` · ${r.planned} planned`}
                   </p>
@@ -180,7 +176,7 @@ function BalancePage() {
                   <div className="h-full bg-olive/35" style={{ width: `${r.plannedPct}%` }} />
                 </div>
                 {r.status === "behind" && r.daysLeft > 0 && (
-                  <p className="mt-1.5 text-[13px] text-inksoft">
+                  <p className="mt-1.5 text-meta text-inksoft">
                     About {r.perDay}{" "}
                     {r.unit === "sessions"
                       ? r.perDay === 1
@@ -209,11 +205,11 @@ function BalancePage() {
                       })
                     }
                   />
-                  <span className="text-[13px] text-inksoft">per week</span>
+                  <span className="text-meta text-inksoft">per week</span>
                   {r.goalId && (
                     <button
                       onClick={() => r.goalId && goalM.remove.mutate(r.goalId)}
-                      className="ml-auto text-[13px] text-rose underline"
+                      className="ml-auto text-meta text-rose underline"
                     >
                       Remove
                     </button>
@@ -223,7 +219,7 @@ function BalancePage() {
             ))}
           </ul>
           {rows.length > 0 && (
-            <p className="mt-2 text-[12px] text-inksoft">
+            <p className="mt-2 text-caption text-inksoft">
               Counts finished tasks, live-tracked time and focus sessions. The lighter part of each
               bar is what's still planned.
             </p>
@@ -231,8 +227,8 @@ function BalancePage() {
         </section>
 
         {unused.length > 0 && (
-          <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-            <h2 className="text-[16px] font-extrabold">Track something else</h2>
+          <section className="card p-5">
+            <h2 className="text-lead font-bold">Track something else</h2>
             <form
               className="mt-3 flex flex-wrap items-end gap-2"
               onSubmit={(e) => {
@@ -279,10 +275,8 @@ function BalancePage() {
 
         {mood.state !== "none" && (
           <section>
-            <h2 className="mb-2 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
-              Mood
-            </h2>
-            <p className="text-[15px]">
+            <h2 className="mb-2 caps text-inksoft">Mood</h2>
+            <p className="text-body">
               {mood.headline} <span className="text-inksoft tnum">Average {mood.average} / 5.</span>
             </p>
           </section>
@@ -292,5 +286,4 @@ function BalancePage() {
   );
 }
 
-const smallInput =
-  "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+const smallInput = "field-sm";

@@ -62,6 +62,24 @@ export type Database = {
         }
         Relationships: []
       }
+      calendar_feeds: {
+        Row: {
+          created_at: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          token?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       checklist_runs: {
         Row: {
           checklist_id: string
@@ -465,6 +483,54 @@ export type Database = {
         }
         Relationships: []
       }
+      task_series: {
+        Row: {
+          category: Database["public"]["Enums"]["activity_category"]
+          category_key: string | null
+          created_at: string
+          end_time: string | null
+          id: string
+          materialized_until: string | null
+          priority: number
+          remind_before: number | null
+          start_time: string | null
+          starts_on: string
+          title: string
+          user_id: string
+          weekdays: number[]
+        }
+        Insert: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          category_key?: string | null
+          created_at?: string
+          end_time?: string | null
+          id?: string
+          materialized_until?: string | null
+          priority?: number
+          remind_before?: number | null
+          start_time?: string | null
+          starts_on: string
+          title: string
+          user_id: string
+          weekdays: number[]
+        }
+        Update: {
+          category?: Database["public"]["Enums"]["activity_category"]
+          category_key?: string | null
+          created_at?: string
+          end_time?: string | null
+          id?: string
+          materialized_until?: string | null
+          priority?: number
+          remind_before?: number | null
+          start_time?: string | null
+          starts_on?: string
+          title?: string
+          user_id?: string
+          weekdays?: number[]
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           category: Database["public"]["Enums"]["activity_category"]
@@ -481,6 +547,7 @@ export type Database = {
           priority: number
           remind_before: number | null
           resumed_at: string | null
+          series_id: string | null
           source: Database["public"]["Enums"]["task_source"]
           start_time: string | null
           started_at: string | null
@@ -504,6 +571,7 @@ export type Database = {
           priority?: number
           remind_before?: number | null
           resumed_at?: string | null
+          series_id?: string | null
           source?: Database["public"]["Enums"]["task_source"]
           start_time?: string | null
           started_at?: string | null
@@ -527,6 +595,7 @@ export type Database = {
           priority?: number
           remind_before?: number | null
           resumed_at?: string | null
+          series_id?: string | null
           source?: Database["public"]["Enums"]["task_source"]
           start_time?: string | null
           started_at?: string | null
@@ -634,6 +703,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      calendar_feed: {
+        Args: { feed_token: string }
+        Returns: Json
+      }
       delete_custom_category: {
         Args: { category_uuid: string }
         Returns: undefined
@@ -655,6 +728,7 @@ export type Database = {
           priority: number
           remind_before: number | null
           resumed_at: string | null
+          series_id: string | null
           source: Database["public"]["Enums"]["task_source"]
           start_time: string | null
           started_at: string | null

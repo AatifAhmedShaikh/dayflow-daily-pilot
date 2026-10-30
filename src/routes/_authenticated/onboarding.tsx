@@ -5,10 +5,9 @@ import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
 import { DayPreview } from "@/components/dayflow/DayPreview";
 import {
-  AddBlockRow,
+  AddBlockForm,
   TimetableEditor,
   TimetableUpload,
-  newBlockDraft,
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
 import {
@@ -164,14 +163,14 @@ function Onboarding() {
         <div className="mx-auto w-full max-w-2xl">
           <div className="mb-8 flex items-center gap-2.5">
             <img src="/logo.png" alt="" width={32} height={32} className="size-8" />
-            <span className="text-[18px] font-extrabold tracking-tight">DayFlow</span>
+            <span className="text-lead font-extrabold tracking-tight">DayFlow</span>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[13px] font-semibold text-olive">Step {step + 1} of 3</p>
+            <p className="text-meta font-semibold text-olive">Step {step + 1} of 3</p>
             {redoing && (
               <button
                 onClick={() => navigate({ to: "/settings" })}
-                className="text-[13px] font-semibold text-inksoft underline"
+                className="text-meta font-semibold text-inksoft underline"
               >
                 Keep my current setup
               </button>
@@ -190,10 +189,10 @@ function Onboarding() {
           <div key={step} className="animate-rise">
             {step === 0 && (
               <section className="mt-8">
-                <h1 className="text-[32px] font-extrabold leading-[1.02] tracking-tight sm:text-[40px]">
+                <h1 className="text-display font-extrabold leading-[1.02] tracking-tight sm:text-display-lg">
                   First, the basics.
                 </h1>
-                <p className="mt-3 text-[16px] text-inksoft">
+                <p className="mt-3 text-lead text-inksoft">
                   DayFlow plans around your real day, so it needs to know when your day starts and
                   ends.
                 </p>
@@ -217,7 +216,7 @@ function Onboarding() {
                           key={r}
                           onClick={() => setRole(r)}
                           aria-pressed={role === r}
-                          className={`flex-1 rounded-xl border px-4 py-3 text-[15px] font-semibold ${
+                          className={`flex-1 rounded-xl border px-4 py-3 text-body font-semibold ${
                             role === r ? "border-ink bg-ink text-cream" : "border-line bg-cream"
                           }`}
                         >
@@ -258,14 +257,14 @@ function Onboarding() {
             {step === 1 && (
               <section className="mt-8">
                 {firstName && (
-                  <p className="mb-2 text-[15px] font-semibold text-olive">
+                  <p className="mb-2 text-body font-semibold text-olive">
                     Nice to meet you, {firstName}.
                   </p>
                 )}
-                <h1 className="text-[32px] font-extrabold leading-[1.02] tracking-tight sm:text-[40px]">
+                <h1 className="text-display font-extrabold leading-[1.02] tracking-tight sm:text-display-lg">
                   Now the parts you can't move.
                 </h1>
-                <p className="mt-3 text-[16px] text-inksoft">
+                <p className="mt-3 text-lead text-inksoft">
                   Classes, lectures, shifts, standing meetings. Upload a photo, screenshot or PDF of
                   your timetable, or type it in. You only do this once.
                 </p>
@@ -274,7 +273,7 @@ function Onboarding() {
                   <TimetableUpload onBlocks={(found) => setBlocks((prev) => [...prev, ...found])} />
                 </div>
 
-                <div className="mt-6 rounded-2xl border border-line bg-cream shadow-card px-4">
+                <div className="mt-6 card px-4 py-1">
                   <TimetableEditor
                     blocks={blocks}
                     onChange={(i, patch) =>
@@ -285,9 +284,7 @@ function Onboarding() {
                     onRemove={(i) => setBlocks((prev) => prev.filter((_, idx) => idx !== i))}
                   />
                   <div className="pb-4">
-                    <AddBlockRow
-                      onAdd={(wd) => setBlocks((prev) => [...prev, newBlockDraft(wd)])}
-                    />
+                    <AddBlockForm onAdd={(added) => setBlocks((prev) => [...prev, ...added])} />
                   </div>
                 </div>
 
@@ -304,10 +301,10 @@ function Onboarding() {
 
             {step === 2 && (
               <section className="mt-8">
-                <h1 className="text-[32px] font-extrabold leading-[1.02] tracking-tight sm:text-[40px]">
+                <h1 className="text-display font-extrabold leading-[1.02] tracking-tight sm:text-display-lg">
                   What matters to you right now?
                 </h1>
-                <p className="mt-3 text-[16px] text-inksoft">
+                <p className="mt-3 text-lead text-inksoft">
                   Pick a few. DayFlow uses these to decide what to suggest in your free time, and to
                   tell you when one is being squeezed out.
                 </p>
@@ -324,7 +321,7 @@ function Onboarding() {
                           )
                         }
                         aria-pressed={on}
-                        className={`rounded-xl border px-3.5 py-2.5 text-[15px] font-semibold ${
+                        className={`rounded-xl border px-3.5 py-2.5 text-body font-semibold ${
                           on ? "border-ink bg-ink text-cream" : "border-line bg-cream"
                         }`}
                       >
@@ -350,9 +347,9 @@ function Onboarding() {
         <aside aria-hidden className="hidden lg:block">
           <div className="sticky top-12">
             <DayPreview />
-            <div className="mt-12 rounded-2xl border border-line bg-cream/80 p-5 shadow-card backdrop-blur">
-              <p className="text-[15px] font-extrabold">{TIPS[step]![0]}</p>
-              <p className="mt-1 text-[14px] leading-relaxed text-inksoft">{TIPS[step]![1]}</p>
+            <div className="card mt-12 bg-cream/80 p-5">
+              <p className="text-body font-extrabold">{TIPS[step]![0]}</p>
+              <p className="mt-1 text-body-sm leading-relaxed text-inksoft">{TIPS[step]![1]}</p>
             </div>
           </div>
         </aside>
@@ -371,7 +368,5 @@ const TIPS = [
   ],
 ];
 
-const labelClass =
-  "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
-const inputClass =
-  "h-12 w-full rounded-xl border border-line bg-cream px-3.5 text-[16px] outline-none transition-shadow focus:border-olive focus:ring-4 focus:ring-olive/15";
+const labelClass = "field-label";
+const inputClass = "field h-12 w-full text-lead [--field-bg:var(--color-cream)]";

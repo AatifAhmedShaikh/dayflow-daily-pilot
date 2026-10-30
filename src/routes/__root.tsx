@@ -18,16 +18,14 @@ function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-paper bg-glow px-6">
       <div className="max-w-sm">
-        <p className="text-[13px] font-semibold uppercase tracking-[0.18em] text-inksoft">
-          Nothing here
-        </p>
-        <h1 className="mt-2 text-[32px] font-extrabold leading-tight">
+        <p className="caps text-inksoft">Nothing here</p>
+        <h1 className="mt-2 text-display font-extrabold leading-tight">
           That page isn't part of your day
         </h1>
-        <p className="mt-2 text-[15px] text-inksoft">The link may be old, or the page has moved.</p>
+        <p className="mt-2 text-body text-inksoft">The link may be old, or the page has moved.</p>
         <Link
           to="/"
-          className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-5 text-[14px] font-bold text-cream"
+          className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-5 text-body-sm font-bold text-cream"
         >
           Back to today
         </Link>
@@ -37,7 +35,6 @@ function NotFoundComponent() {
 }
 
 const ErrorComponent = lazy(() => import("@/components/dayflow/RouteError"));
-
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
@@ -110,7 +107,13 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <Outlet />
       {/* sits below the phone top bar so it never covers Start now / Add */}
-      <Toaster position="top-center" offset={16} mobileOffset={{ top: 64 }} />
+      {/* above the tab bar on phones, one at a time, so messages never cover what you're doing */}
+      <Toaster
+        position="bottom-center"
+        visibleToasts={1}
+        offset={24}
+        mobileOffset={{ bottom: 92 }}
+      />
     </QueryClientProvider>
   );
 }

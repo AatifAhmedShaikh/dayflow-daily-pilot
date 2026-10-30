@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -16,7 +16,9 @@ import { readDocument } from "@/lib/file-reader";
 import { readDeadlines, type ParsedDeadline } from "@/lib/ocr.functions";
 import { Hourglass, Upload } from "lucide-react";
 import { daysUntil, fmtTime, isoDate, longDate, parseISODate } from "@/lib/time";
-import { EmptyState } from "@/components/dayflow/EmptyState";
+import { useQueryClient } from "@tanstack/react-query";
+import { removeWithUndo } from "@/lib/undo";
+import { EmptyState, LoadingRows } from "@/components/dayflow/States";
 
 export const Route = createFileRoute("/_authenticated/deadlines")({
   head: () => ({
@@ -51,8 +53,26 @@ const DEFAULT_WARN: Record<Deadline["type"], number> = {
   milestone: 7,
 };
 
-const input =
-  "h-10 rounded-lg border border-line bg-paper px-2.5 text-[14px] outline-none focus:border-ink";
+const input = "field-sm";
+
+// the everyday kinds first; the rest are there when you need them
+const COMMON: Deadline["type"][] = ["exam", "assignment", "deadline", "bill", "interview"];
+const typeOptions = (
+  <>
+    {COMMON.map((t) => (
+      <option key={t} value={t}>
+        {typeLabel(t)}
+      </option>
+    ))}
+    <optgroup label="More">
+      {DEADLINE_TYPES.filter((t) => !COMMON.includes(t)).map((t) => (
+        <option key={t} value={t}>
+          {typeLabel(t)}
+        </option>
+      ))}
+    </optgroup>
+  </>
+);
 
 function dueAt(d: Pick<Deadline, "date" | "due_time">): Date {
   const at = parseISODate(d.date);
@@ -81,6 +101,7 @@ function DeadlinesPage() {
   const today = isoDate();
   const deadlines = useDeadlines(today);
   const m = useDeadlineMutations();
+  const qc = useQueryClient();
   const [now, setNow] = useState(() => Date.now());
   const [filter, setFilter] = useState<Deadline["type"] | "all">("all");
   const [type, setType] = useState<Deadline["type"]>("exam");
@@ -96,93 +117,17 @@ function DeadlinesPage() {
     .filter(({ ms }) => ms > -3_600_000)
     .sort((a, b) => a.ms - b.ms);
   const kinds = DEADLINE_TYPES.filter((t) => rows.some((r) => r.d.type === t));
-  const shown = rows.filter((r) => filter === "all" || r.d.type === filter);
+  const active = filter !== "all" && kinds.includes(filter) ? filter : "all";
+  const shown = rows.filter((r) => active === "all" || r.d.type === active);
 
   return (
     <AppShell>
-      <div className="space-y-7">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow="Countdown"
           title="Deadlines"
-          subtitle="Exams, submissions, interviews, bills and milestones. Each one turns amber inside its warning window and red when it's close."
+          subtitle="Everything with a due date, counting down. Amber means it's getting close, red means it's urgent."
         />
-
-        <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-          <h2 className="text-[16px] font-extrabold">Add one</h2>
-          <form
-            className="mt-3 flex flex-wrap items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = e.currentTarget;
-              const data = new FormData(form);
-              const title = String(data.get("title") ?? "").trim();
-              const date = String(data.get("date") ?? "");
-              if (!title || !date) {
-                toast.error("It needs a name and a date.");
-                return;
-              }
-              m.create.mutate(
-                {
-                  title,
-                  date,
-                  type,
-                  priority: 1,
-                  due_time: String(data.get("time") ?? "") || null,
-                  warn_days: Number(data.get("warn") ?? DEFAULT_WARN[type]),
-                },
-                {
-                  onSuccess: () => {
-                    form.reset();
-                    toast.success(`${title} is on the board.`);
-                  },
-                  onError: (err) => toast.error(err.message),
-                },
-              );
-            }}
-          >
-            <input
-              name="title"
-              placeholder="Internship interview"
-              aria-label="Name"
-              maxLength={120}
-              className={`${input} min-w-[180px] flex-1`}
-            />
-            <select
-              aria-label="Type"
-              value={type}
-              onChange={(e) => setType(e.target.value as Deadline["type"])}
-              className={input}
-            >
-              {DEADLINE_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {typeLabel(t)}
-                </option>
-              ))}
-            </select>
-            <input name="date" type="date" min={today} aria-label="Date" className={input} />
-            <input name="time" type="time" aria-label="Time (optional)" className={input} />
-            <label className="flex items-center gap-1.5 text-[13px] text-inksoft">
-              Warn
-              <input
-                key={type}
-                name="warn"
-                type="number"
-                min={0}
-                max={365}
-                defaultValue={DEFAULT_WARN[type]}
-                aria-label="Warning days"
-                className={`${input} w-16`}
-              />
-              days before
-            </label>
-            <DFButton type="submit" size="sm" disabled={m.create.isPending}>
-              Add
-            </DFButton>
-          </form>
-        </section>
-
-        <DeadlineUpload existing={deadlines.data ?? []} source="any" />
-        <DeadlineUpload existing={deadlines.data ?? []} source="classroom" />
 
         {kinds.length > 1 && (
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Show">
@@ -190,10 +135,10 @@ function DeadlinesPage() {
               <button
                 key={k}
                 role="radio"
-                aria-checked={filter === k}
+                aria-checked={active === k}
                 onClick={() => setFilter(k)}
-                className={`h-8 rounded-full px-3 text-[13px] font-semibold ${
-                  filter === k ? "bg-ink text-cream" : "border border-line text-inksoft"
+                className={`h-8 rounded-full px-3 text-meta font-semibold ${
+                  active === k ? "bg-ink text-cream" : "border border-line text-inksoft"
                 }`}
               >
                 {k === "all" ? "Everything" : typeLabel(k)}
@@ -203,10 +148,10 @@ function DeadlinesPage() {
         )}
 
         {deadlines.isLoading ? (
-          <p className="text-[14px] text-inksoft">Loading your deadlines…</p>
+          <LoadingRows label="Loading your deadlines" />
         ) : !shown.length ? (
           <EmptyState icon={Hourglass} title="Nothing counting down">
-            Add an exam, a bill or a milestone above.
+            Add an exam, a bill or a milestone below, or read them from a photo of your schedule.
           </EmptyState>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
@@ -215,23 +160,23 @@ function DeadlinesPage() {
               const warnSpan = Math.max(1, d.warn_days) * 86_400_000;
               const fill = Math.min(100, Math.max(4, (1 - ms / warnSpan) * 100));
               return (
-                <li key={d.id} className="rounded-2xl border border-line bg-cream shadow-card p-4">
+                <li key={d.id} className="card p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate text-[16px] font-extrabold">{d.title}</p>
-                      <p className="text-[12px] text-inksoft">
+                      <p className="truncate text-lead font-bold">{d.title}</p>
+                      <p className="text-caption text-inksoft">
                         {typeLabel(d.type)} · {longDate(d.date)}
                         {d.due_time ? ` · ${fmtTime(d.due_time)}` : ""}
                       </p>
                     </div>
-                    <p className={`shrink-0 text-right text-[20px] font-extrabold tnum ${t.text}`}>
+                    <p className={`shrink-0 text-right text-heading font-bold tnum ${t.text}`}>
                       {countdown(ms)}
                     </p>
                   </div>
                   <div className="mt-3 h-2 overflow-hidden rounded-full bg-line">
                     <div className={`h-full rounded-full ${t.bar}`} style={{ width: `${fill}%` }} />
                   </div>
-                  <p className="mt-1.5 text-[12px] text-inksoft">
+                  <p className="mt-1.5 text-caption text-inksoft">
                     {t.label} · warns {d.warn_days} day{d.warn_days === 1 ? "" : "s"} ahead
                     {daysUntil(d.date, today) === 0 ? " · today" : ""}
                   </p>
@@ -297,16 +242,30 @@ function DeadlinesPage() {
                       </DFButton>
                     </form>
                   ) : (
-                    <div className="mt-2 flex gap-3 text-[13px]">
+                    <div className="mt-2 flex gap-3 text-meta">
                       <button className="underline" onClick={() => setEditing(d.id)}>
                         Edit
                       </button>
+                      {(d.type === "exam" || d.type === "assignment") && (
+                        <Link
+                          to="/month"
+                          search={{ plan: d.id }}
+                          className="font-semibold underline"
+                        >
+                          Plan revision
+                        </Link>
+                      )}
                       <button
                         className="text-rose underline"
-                        onClick={() => {
-                          if (window.confirm(`Remove ${d.title}?`))
-                            m.remove.mutate(d.id, { onError: (err) => toast.error(err.message) });
-                        }}
+                        onClick={() =>
+                          removeWithUndo({
+                            qc,
+                            queryKey: "deadlines",
+                            id: d.id,
+                            message: `Removed ${d.title}.`,
+                            commit: () => m.remove.mutateAsync(d.id),
+                          })
+                        }
                       >
                         Remove
                       </button>
@@ -317,6 +276,81 @@ function DeadlinesPage() {
             })}
           </ul>
         )}
+
+        <section className="card p-5">
+          <h2 className="text-lead font-bold">Add a deadline</h2>
+          <form
+            className="mt-3 flex flex-wrap items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const data = new FormData(form);
+              const title = String(data.get("title") ?? "").trim();
+              const date = String(data.get("date") ?? "");
+              if (!title || !date) {
+                toast.error("It needs a name and a date.");
+                return;
+              }
+              m.create.mutate(
+                {
+                  title,
+                  date,
+                  type,
+                  priority: 1,
+                  due_time: String(data.get("time") ?? "") || null,
+                  warn_days: Number(data.get("warn") ?? DEFAULT_WARN[type]),
+                },
+                {
+                  onSuccess: () => {
+                    form.reset();
+                    toast.success(`${title} is on the board.`);
+                  },
+                  onError: (err) => toast.error(err.message),
+                },
+              );
+            }}
+          >
+            <input
+              name="title"
+              placeholder="Internship interview"
+              aria-label="Name"
+              maxLength={120}
+              className={`${input} min-w-[180px] flex-1`}
+            />
+            <select
+              aria-label="Type"
+              value={type}
+              onChange={(e) => setType(e.target.value as Deadline["type"])}
+              className={input}
+            >
+              {typeOptions}
+            </select>
+            <input name="date" type="date" min={today} aria-label="Date" className={input} />
+            <input name="time" type="time" aria-label="Time (optional)" className={input} />
+            <label className="flex items-center gap-1.5 text-meta text-inksoft">
+              Warn
+              <input
+                key={type}
+                name="warn"
+                type="number"
+                min={0}
+                max={365}
+                defaultValue={DEFAULT_WARN[type]}
+                aria-label="Warning days"
+                className={`${input} w-16`}
+              />
+              days before
+            </label>
+            <DFButton type="submit" size="sm" disabled={m.create.isPending}>
+              Add
+            </DFButton>
+          </form>
+        </section>
+
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <DeadlineUpload existing={deadlines.data ?? []} source="any" />
+          <DeadlineUpload existing={deadlines.data ?? []} source="classroom" />
+        </div>
       </div>
     </AppShell>
   );
@@ -398,19 +432,16 @@ function DeadlineUpload({
   const count = (found ?? []).filter((f) => f.keep).length;
 
   return (
-    <section
-      id={classroom ? "classroom" : undefined}
-      className="scroll-mt-24 rounded-2xl border border-line bg-cream shadow-card p-5"
-    >
-      <h2 className="text-[16px] font-extrabold">
+    <section id={classroom ? "classroom" : undefined} className="scroll-mt-24 card p-5">
+      <h2 className="text-lead font-bold">
         {classroom ? "Add from Google Classroom" : "Add from a photo or PDF"}
       </h2>
       {classroom ? (
         <>
-          <p className="mt-1 text-[14px] text-inksoft">
+          <p className="mt-1 text-body-sm text-inksoft">
             Turn your Classroom to-do list into deadlines with reminders.
           </p>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-[14px]">
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-body-sm">
             <li>
               Open{" "}
               <a
@@ -428,14 +459,14 @@ function DeadlineUpload({
           </ol>
         </>
       ) : (
-        <p className="mt-1 text-[14px] text-inksoft">
+        <p className="mt-1 text-body-sm text-inksoft">
           Snap an assignment sheet, an exam timetable or your class portal. DayFlow finds the dates,
           and you check them before they go on the board.
         </p>
       )}
       {!found && (
         <label
-          className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-ink/25 px-4 text-[14px] font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
+          className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-ink/25 px-4 text-body-sm font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
         >
           <Upload size={16} aria-hidden />
           {reading ?? (classroom ? "Choose Classroom screenshots" : "Choose a photo or PDF")}
@@ -454,7 +485,7 @@ function DeadlineUpload({
       )}
       {found && (
         <>
-          <p className="mt-3 text-[13px] font-semibold text-inksoft">
+          <p className="mt-3 text-meta font-semibold text-inksoft">
             Found {found.length}. Untick anything you don't want, and fix any that look off.
           </p>
           <ul className="mt-2 divide-y divide-line">
@@ -482,11 +513,7 @@ function DeadlineUpload({
                       aria-label="Type"
                       className={`${input} col-span-2 w-full sm:col-span-1`}
                     >
-                      {DEADLINE_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {typeLabel(t)}
-                        </option>
-                      ))}
+                      {typeOptions}
                     </select>
                     <input
                       type="date"
@@ -503,7 +530,7 @@ function DeadlineUpload({
                       className={`${input} w-full`}
                     />
                   </div>
-                  {f.dupe && <p className="text-[12px] text-inksoft">Already on the board.</p>}
+                  {f.dupe && <p className="text-caption text-inksoft">Already on the board.</p>}
                 </div>
               </li>
             ))}

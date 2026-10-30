@@ -1,15 +1,17 @@
 import { Link, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { Sheet } from "@/components/dayflow/Sheet";
+import { LoadingRows } from "@/components/dayflow/States";
 import { ModeSwitcher } from "@/components/dayflow/ModePanel";
 import {
-  AddBlockRow,
+  AddBlockForm,
   TimetableEditor,
   TimetableUpload,
-  newBlockDraft,
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
 import { signOut, useAuth } from "@/hooks/useAuth";
@@ -46,6 +48,8 @@ import { callName } from "@/lib/personal";
 import { addDays, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
 import { CALENDAR_STEPS } from "@/components/dayflow/ConnectSteps";
 import { haptic } from "@/lib/haptics";
+import { needsIosInstall, useInstall } from "@/lib/install";
+import { removeWithUndo } from "@/lib/undo";
 import { readWellness, wellnessPrefs, WELLNESS_DEFAULTS } from "@/lib/wellness";
 import { Stepper } from "@/components/dayflow/Stepper";
 import { Plus, X } from "lucide-react";
@@ -76,12 +80,12 @@ export const Route = createFileRoute("/_authenticated/settings")({
       { title: "Settings | DayFlow" },
       {
         name: "description",
-        content: "Your timetable, reminders, quiet hours and wellness targets.",
+        content: "Your timetable, reminders, quiet hours and wellness goals.",
       },
       { property: "og:title", content: "Settings | DayFlow" },
       {
         property: "og:description",
-        content: "Your timetable, reminders, quiet hours and wellness targets.",
+        content: "Your timetable, reminders, quiet hours and wellness goals.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -119,13 +123,13 @@ function SettingsPage() {
   const updatePrefs = useUpdatePrefs();
   const blocks = useBlocks();
   const blockM = useBlockMutations();
+  const qc = useQueryClient();
 
   const [name, setName] = useState("");
   const [preferred, setPreferred] = useState("");
   const [wake, setWake] = useState("07:00");
   const [sleep, setSleep] = useState("23:00");
   const [drafts, setDrafts] = useState<BlockDraft[]>([]);
-  const [newBlocks, setNewBlocks] = useState<BlockDraft[]>([]);
 
   useEffect(() => {
     if (!profile.data) return;
@@ -169,41 +173,49 @@ function SettingsPage() {
     ...((prefs.data?.suggestion_preferences ?? {}) as Partial<SuggestionPrefs>),
   };
 
-  function saveBasics() {
-    updateProfile.mutate(
-      {
-        name: name.trim(),
-        preferred_name: preferred.trim() || null,
-        wake_time: wake,
-        sleep_time: sleep,
-      },
-      {
-        onSuccess: () => {
-          const n = callName({ name, preferred_name: preferred });
-          toast.success(n ? `Got it, ${n}.` : "Saved.");
-        },
-      },
+  // every field saves as soon as you leave it, so nothing is lost by switching page
+  function saveBasics(patch: {
+    name?: string;
+    preferred_name?: string | null;
+    wake_time?: string;
+    sleep_time?: string;
+  }) {
+    const was = profile.data;
+    if (!was) return;
+    const changed = Object.entries(patch).some(
+      ([k, v]) =>
+        (k === "wake_time" || k === "sleep_time"
+          ? fmtTime(was[k])
+          : (was[k as "name" | "preferred_name"] ?? null)) !== v,
     );
+    if (!changed) return;
+    updateProfile.mutate(patch, {
+      onSuccess: () => {
+        if ("preferred_name" in patch || "name" in patch) {
+          const n = callName({ name, preferred_name: preferred });
+          if (n) toast.success(`Got it, ${n}.`);
+        }
+      },
+    });
   }
 
-  function saveTimetable() {
-    const existing = drafts.filter((d) => d.id);
-    for (const d of existing) {
-      const original = (blocks.data ?? []).find((b) => b.id === d.id);
-      if (!original) continue;
-      const changed =
-        original.title !== d.title.trim() ||
-        fmtTime(original.start_time) !== d.start_time ||
-        fmtTime(original.end_time) !== d.end_time ||
-        (original.location ?? "") !== d.location ||
-        original.type !== d.type ||
-        original.weekday !== d.weekday;
-      if (!changed) continue;
-      if (d.start_time >= d.end_time) {
-        toast.error(`"${d.title}" ends before it starts.`);
-        return;
-      }
-      blockM.update.mutate({
+  // each class saves the moment you leave it, so there's no Save button to forget
+  function saveBlock(i: number) {
+    const d = drafts[i];
+    const original = d?.id ? (blocks.data ?? []).find((b) => b.id === d.id) : undefined;
+    if (!d || !original) return;
+    const changed =
+      original.title !== d.title.trim() ||
+      fmtTime(original.start_time) !== d.start_time ||
+      fmtTime(original.end_time) !== d.end_time ||
+      (original.location ?? "") !== d.location.trim() ||
+      original.type !== d.type ||
+      original.weekday !== d.weekday;
+    if (!changed) return;
+    if (!d.title.trim()) return void toast.error("A class needs a name.");
+    if (d.start_time >= d.end_time) return void toast.error(`"${d.title}" ends before it starts.`);
+    blockM.update.mutate(
+      {
         id: original.id,
         title: d.title.trim(),
         start_time: d.start_time,
@@ -211,24 +223,28 @@ function SettingsPage() {
         location: d.location.trim() || null,
         type: d.type,
         weekday: d.weekday,
-      });
-    }
-    const fresh = newBlocks.filter((b) => b.title.trim() && b.start_time < b.end_time);
-    if (fresh.length) {
-      blockM.create.mutate(
-        fresh.map((b) => ({
-          weekday: b.weekday,
-          title: b.title.trim(),
-          start_time: b.start_time,
-          end_time: b.end_time,
-          location: b.location.trim() || null,
-          type: b.type,
-          locked: true,
-        })),
-        { onSuccess: () => setNewBlocks([]) },
-      );
-    }
-    toast.success("Timetable updated.");
+      },
+      { onError: (e) => toast.error(e.message) },
+    );
+  }
+
+  function createBlocks(list: BlockDraft[]) {
+    blockM.create.mutate(
+      list.map((b) => ({
+        weekday: b.weekday,
+        title: b.title.trim(),
+        start_time: b.start_time,
+        end_time: b.end_time,
+        location: b.location.trim() || null,
+        type: b.type,
+        locked: true,
+      })),
+      {
+        onSuccess: () =>
+          toast.success(list.length === 1 ? `Added ${list[0]!.title}.` : `Added ${list.length}.`),
+        onError: (e) => toast.error(e.message),
+      },
+    );
   }
 
   // until your settings arrive, the controls would show (and save) defaults
@@ -236,50 +252,62 @@ function SettingsPage() {
     return (
       <AppShell>
         <PageHeader eyebrow="Your setup" title="Settings" />
-        <p className="mt-6 text-[14px] text-inksoft">
-          {prefs.error
-            ? `Couldn't load your settings: ${prefs.error.message}`
-            : "Loading your settings…"}
-        </p>
+        <div className="mt-6">
+          {prefs.error ? (
+            <p role="alert" className="rounded-xl bg-rose/10 px-4 py-3 text-body-sm">
+              Couldn't load your settings: {prefs.error.message}. Check your connection and refresh.
+            </p>
+          ) : (
+            <LoadingRows label="Loading your settings" />
+          )}
+        </div>
       </AppShell>
     );
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader eyebrow="Your setup" title="Settings" />
 
-        <nav
-          aria-label="Settings sections"
-          className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
-        >
-          {TABS.map((t) => (
-            <Link
-              key={t.key}
-              to="/settings"
-              search={{ tab: t.key }}
-              replace
-              aria-current={t.key === tab ? "page" : undefined}
-              className={`-mb-px shrink-0 border-b-2 px-3 pb-2.5 pt-1 text-[14px] font-semibold transition-colors ${
-                t.key === tab
-                  ? "border-ink text-ink"
-                  : "border-transparent text-inksoft hover:text-ink"
-              }`}
-            >
-              {t.label}
-            </Link>
-          ))}
-        </nav>
+        <div className="sticky top-[57px] z-10 -mx-4 flex items-end gap-2 border-b border-line bg-paper px-4 sm:mx-0 sm:px-0 min-[900px]:top-0">
+          <nav
+            aria-label="Settings sections"
+            className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]"
+          >
+            {TABS.map((t) => (
+              <Link
+                key={t.key}
+                to="/settings"
+                search={{ tab: t.key }}
+                replace
+                aria-current={t.key === tab ? "page" : undefined}
+                className={`-mb-px shrink-0 border-b-2 px-3 pb-2.5 pt-1 text-body-sm font-semibold transition-colors ${
+                  t.key === tab
+                    ? "border-ink text-ink"
+                    : "border-transparent text-inksoft hover:text-ink"
+                }`}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </nav>
+          <SaveStatus />
+        </div>
 
         {tab === "you" && <AccountAccess />}
 
         {tab === "you" && (
-          <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-            <h2 className="text-[18px] font-extrabold">You and your day</h2>
+          <section className="card p-5">
+            <h2 className="text-title font-bold">You and your day</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <label className="block">
                 <span className={label}>Name</span>
-                <input value={name} onChange={(e) => setName(e.target.value)} className={input} />
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onBlur={() => name.trim() && saveBasics({ name: name.trim() })}
+                  className={input}
+                />
               </label>
               <label className="block sm:col-span-2">
                 <span className={label}>What should DayFlow call you?</span>
@@ -287,6 +315,7 @@ function SettingsPage() {
                   value={preferred}
                   maxLength={40}
                   onChange={(e) => setPreferred(e.target.value)}
+                  onBlur={() => saveBasics({ preferred_name: preferred.trim() || null })}
                   placeholder={name.trim().split(/\s+/)[0] || "A nickname"}
                   className={input}
                 />
@@ -296,7 +325,10 @@ function SettingsPage() {
                 <input
                   type="time"
                   value={wake}
-                  onChange={(e) => setWake(e.target.value)}
+                  onChange={(e) => {
+                    setWake(e.target.value);
+                    if (e.target.value) saveBasics({ wake_time: e.target.value });
+                  }}
                   className={input}
                 />
               </label>
@@ -305,23 +337,23 @@ function SettingsPage() {
                 <input
                   type="time"
                   value={sleep}
-                  onChange={(e) => setSleep(e.target.value)}
+                  onChange={(e) => {
+                    setSleep(e.target.value);
+                    if (e.target.value) saveBasics({ sleep_time: e.target.value });
+                  }}
                   className={input}
                 />
               </label>
             </div>
-            <DFButton className="mt-4" size="sm" onClick={saveBasics}>
-              Save
-            </DFButton>
           </section>
         )}
 
         {tab === "you" && <LookAndModes />}
 
         {tab === "timetable" && (
-          <section className="rounded-2xl border border-line bg-cream shadow-card px-5 pb-5 pt-5">
-            <h2 className="text-[18px] font-extrabold">Your fixed week</h2>
-            <p className="mt-1 text-[14px] text-inksoft">
+          <section className="card px-5 pb-5 pt-5">
+            <h2 className="text-title font-bold">Your fixed week</h2>
+            <p className="mt-1 text-body-sm text-inksoft">
               Everything here is treated as unmovable. DayFlow plans around it.
             </p>
             <TimetableEditor
@@ -329,39 +361,28 @@ function SettingsPage() {
               onChange={(i, patch) =>
                 setDrafts((prev) => prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)))
               }
+              onCommit={saveBlock}
               onRemove={(i) => {
                 const target = drafts[i];
-                if (target?.id) blockM.remove.mutate(target.id);
-                setDrafts((prev) => prev.filter((_, idx) => idx !== i));
+                if (!target?.id) return;
+                removeWithUndo({
+                  qc,
+                  queryKey: "blocks",
+                  id: target.id,
+                  message: `Removed ${target.title}.`,
+                  commit: () => blockM.remove.mutateAsync(target.id!),
+                });
               }}
             />
-            {newBlocks.length > 0 && (
-              <div className="mt-2 border-t border-line pt-2">
-                <p className={label}>New blocks</p>
-                <TimetableEditor
-                  blocks={newBlocks}
-                  onChange={(i, patch) =>
-                    setNewBlocks((prev) =>
-                      prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)),
-                    )
-                  }
-                  onRemove={(i) => setNewBlocks((prev) => prev.filter((_, idx) => idx !== i))}
-                />
-              </div>
-            )}
+            <AddBlockForm onAdd={createBlocks} />
             <div className="mt-4">
               <TimetableUpload
                 onBlocks={(found) => {
-                  const known = new Set(
-                    drafts
-                      .concat(newBlocks)
-                      .map((b) => `${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`),
-                  );
-                  const fresh = found.filter(
-                    (b) =>
-                      !known.has(`${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`),
-                  );
-                  setNewBlocks((prev) => [...prev, ...fresh]);
+                  const key = (b: BlockDraft) =>
+                    `${b.weekday}|${b.start_time}|${b.title.trim().toLowerCase()}`;
+                  const known = new Set(drafts.map(key));
+                  const fresh = found.filter((b) => b.title.trim() && !known.has(key(b)));
+                  if (fresh.length) createBlocks(fresh);
                   if (fresh.length < found.length)
                     toast(
                       `${found.length - fresh.length} were already in your timetable and were skipped.`,
@@ -369,16 +390,12 @@ function SettingsPage() {
                 }}
               />
             </div>
-            <AddBlockRow onAdd={(wd) => setNewBlocks((prev) => [...prev, newBlockDraft(wd)])} />
-            <DFButton className="mt-4" size="sm" onClick={saveTimetable}>
-              Save timetable
-            </DFButton>
           </section>
         )}
 
         {tab === "calendars" && (
           <>
-            <p className="text-[14px] text-inksoft">
+            <p className="text-body-sm text-inksoft">
               New to this?{" "}
               <Link to="/connect" className="font-semibold text-ink underline">
                 See how to connect, step by step
@@ -386,6 +403,7 @@ function SettingsPage() {
             </p>
             <CalendarSettings provider="google" />
             <CalendarSettings provider="outlook" />
+            <CalendarFeedSettings />
             <ClassroomSettings />
             <HolidaySettings />
           </>
@@ -393,11 +411,11 @@ function SettingsPage() {
 
         {tab === "reminders" && (
           <>
-            <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-              <h2 className="text-[18px] font-extrabold">Reminders</h2>
+            <section className="card p-5">
+              <h2 className="text-title font-bold">Reminders</h2>
               <NotificationSetup />
               <SampleNotifications />
-              <p className="mt-3 text-[14px] text-inksoft">
+              <p className="mt-3 text-body-sm text-inksoft">
                 Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
                 minutes before bed. Those two are always on.
               </p>
@@ -410,7 +428,7 @@ function SettingsPage() {
                     ["focus", "When a focus session or timed task ends"],
                   ] as const
                 ).map(([key, text]) => (
-                  <label key={key} className="flex items-center gap-3 text-[15px]">
+                  <label key={key} className="flex items-center gap-3 text-body">
                     <input
                       type="checkbox"
                       checked={reminders[key]}
@@ -470,9 +488,9 @@ function SettingsPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-              <h2 className="text-[18px] font-extrabold">Suggestions</h2>
-              <p className="mt-1 text-[14px] text-inksoft">
+            <section className="card p-5">
+              <h2 className="text-title font-bold">Suggestions</h2>
+              <p className="mt-1 text-body-sm text-inksoft">
                 Turn off anything you'd rather DayFlow didn't bring up.
               </p>
               <div className="mt-3 space-y-2">
@@ -484,7 +502,7 @@ function SettingsPage() {
                     ["rest", "Rest and downtime"],
                   ] as const
                 ).map(([key, text]) => (
-                  <label key={key} className="flex items-center gap-3 text-[15px]">
+                  <label key={key} className="flex items-center gap-3 text-body">
                     <input
                       type="checkbox"
                       checked={sugg[key]}
@@ -528,10 +546,12 @@ function SettingsPage() {
           </>
         )}
 
+        {tab === "you" && <InstallApp />}
+
         {tab === "you" && (
-          <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-            <h2 className="text-[18px] font-extrabold">Account</h2>
-            <p className="mt-1 text-[14px] text-inksoft">
+          <section className="card p-5">
+            <h2 className="text-title font-bold">Account</h2>
+            <p className="mt-1 text-body-sm text-inksoft">
               Redo setup walks you through your basics, fixed week and priorities again, starting
               from what you have now.
             </p>
@@ -539,6 +559,7 @@ function SettingsPage() {
               <DFButton variant="outline" size="sm" onClick={() => navigate({ to: "/onboarding" })}>
                 Redo setup
               </DFButton>
+              <DownloadData />
               <ResetAccount />
               <PasswordButton />
               <DFButton
@@ -558,9 +579,8 @@ function SettingsPage() {
   );
 }
 
-const label = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft";
-const input =
-  "h-11 w-full rounded-xl border border-line bg-paper px-3 text-[15px] outline-none focus:border-ink";
+const label = "field-label";
+const input = "field w-full";
 
 /** Shows what each kind of DayFlow notification looks like, on this device or from the server. */
 /** Water, exercise and sleep start on sensible defaults; change them or add your own. */
@@ -583,12 +603,9 @@ function WellnessTargets() {
   );
 
   return (
-    <section
-      id="wellness"
-      className="scroll-mt-24 rounded-2xl border border-line bg-cream shadow-card p-5"
-    >
-      <h2 className="text-[18px] font-extrabold">Wellness targets</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section id="wellness" className="scroll-mt-24 card p-5">
+      <h2 className="text-title font-bold">Wellness goals</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         Leave these as they are to keep the defaults, or set your own. Anything you add shows up in
         Today's quick log.
       </p>
@@ -598,8 +615,8 @@ function WellnessTargets() {
           return (
             <li key={t.key} className="flex items-center gap-2 py-3">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-semibold">{t.name}</p>
-                <p className="text-[12px] text-inksoft">
+                <p className="truncate text-body font-semibold">{t.name}</p>
+                <p className="text-caption text-inksoft">
                   {t.unit} {t.key === "sleep" ? "a night" : t.per === "week" ? "a week" : "a day"}
                   {limits && t.target === WELLNESS_DEFAULTS[limits.field] && " · default"}
                 </p>
@@ -780,8 +797,8 @@ function SampleNotifications() {
 
   return (
     <div className="mt-4 rounded-xl border border-line bg-paper p-4">
-      <p className="text-[14px] font-semibold">Try sample notifications</p>
-      <p className="mt-0.5 text-[13px] text-inksoft">Tap one to see how it looks on this device.</p>
+      <p className="text-body-sm font-semibold">Try sample notifications</p>
+      <p className="mt-0.5 text-meta text-inksoft">Tap one to see how it looks on this device.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {samples.map((n) => (
           <DFButton
@@ -860,13 +877,13 @@ function AccountAccess() {
   if (user.is_anonymous)
     return (
       <section className="rounded-2xl border border-amber/50 bg-amber/15 p-5">
-        <h2 className="text-[18px] font-extrabold">You're using DayFlow as a guest</h2>
-        <p className="mt-1 text-[14px] leading-snug">
+        <h2 className="text-title font-bold">You're using DayFlow as a guest</h2>
+        <p className="mt-1 text-body-sm leading-snug">
           Your progress is saved on this device. Add your email to keep it safe and open it on your
           other devices too.
         </p>
         {sentTo ? (
-          <p className="mt-3 text-[14px] font-semibold">
+          <p className="mt-3 text-body-sm font-semibold">
             Check {sentTo} for a link. Open it and everything you've done so far stays with your
             account.
           </p>
@@ -910,9 +927,9 @@ function AccountAccess() {
 
   if (!justSaved) return null;
   return (
-    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-      <h2 className="text-[18px] font-extrabold">Your progress is saved</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section className="card p-5">
+      <h2 className="text-title font-bold">Your progress is saved</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         Everything is in your account now, {user.email}. Choose a password so you can sign in with
         it anywhere.
       </p>
@@ -997,54 +1014,45 @@ function ResetAccount() {
       >
         Reset DayFlow
       </DFButton>
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Reset DayFlow"
-          className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 sm:items-center sm:p-6"
-          onClick={(e) => e.target === e.currentTarget && setOpen(false)}
-        >
-          <div className="w-full max-w-md rounded-t-3xl border-t-[3px] border-ink bg-cream p-5 sm:rounded-3xl sm:border-2 sm:p-6">
-            <h2 className="text-[22px] font-extrabold">Start over?</h2>
-            <p className="mt-2 text-[14px] leading-snug text-inksoft">
-              This deletes your timetable, tasks, goals, deadlines, moods, habits, focus sessions,
-              checklists, courses, categories and alarms, and resets your settings. Your account and
-              name stay. This can't be undone.
-            </p>
-            <label className="mt-4 block text-[13px] font-semibold">
-              Type RESET to confirm
-              <input
-                value={typed}
-                autoCapitalize="characters"
-                autoComplete="off"
-                onChange={(e) => setTyped(e.target.value)}
-                className={`${input} mt-1`}
-              />
-            </label>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <DFButton
-                className="flex-1 bg-rose text-cream hover:bg-rose/90"
-                disabled={!confirmed || reset.isPending}
-                onClick={() =>
-                  reset.mutate(undefined, {
-                    onSuccess: () => {
-                      toast.success("DayFlow is reset. Let's set it up again.");
-                      navigate({ to: "/onboarding", replace: true });
-                    },
-                    onError: (e) => toast.error(e.message),
-                  })
-                }
-              >
-                {reset.isPending ? "Resetting…" : "Delete everything"}
-              </DFButton>
-              <DFButton variant="quiet" onClick={() => setOpen(false)}>
-                Cancel
-              </DFButton>
-            </div>
-          </div>
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        size="sm"
+        title="Reset DayFlow and start over?"
+        description="This deletes your timetable, tasks, goals, deadlines, moods, habits, focus sessions, checklists, courses, categories and alarms, and resets your settings. Your account and name stay. This can't be undone."
+      >
+        <label className="field-label">
+          Type RESET to confirm
+          <input
+            value={typed}
+            autoCapitalize="characters"
+            autoComplete="off"
+            onChange={(e) => setTyped(e.target.value)}
+            className={`${input} mt-1.5`}
+          />
+        </label>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <DFButton
+            variant="destructive"
+            className="flex-1"
+            disabled={!confirmed || reset.isPending}
+            onClick={() =>
+              reset.mutate(undefined, {
+                onSuccess: () => {
+                  toast.success("DayFlow is reset. Let's set it up again.");
+                  navigate({ to: "/onboarding", replace: true });
+                },
+                onError: (e) => toast.error(e.message),
+              })
+            }
+          >
+            {reset.isPending ? "Resetting…" : "Delete everything"}
+          </DFButton>
+          <DFButton variant="quiet" onClick={() => setOpen(false)}>
+            Cancel
+          </DFButton>
         </div>
-      )}
+      </Sheet>
     </>
   );
 }
@@ -1102,18 +1110,15 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
   }
 
   return (
-    <section
-      id={`${provider}-calendar`}
-      className="scroll-mt-24 rounded-2xl border border-line bg-cream shadow-card p-5"
-    >
-      <h2 className="text-[18px] font-extrabold">{meta.name}</h2>
+    <section id={`${provider}-calendar`} className="scroll-mt-24 card p-5">
+      <h2 className="text-title font-bold">{meta.name}</h2>
       {cal ? (
         <>
-          <p className="mt-1 text-[14px] text-inksoft">
+          <p className="mt-1 text-body-sm text-inksoft">
             Connected{cal.name ? `: ${cal.name}` : ""}. DayFlow only reads it, shows your events on
             Today and This week, and keeps suggestions out of their way.
           </p>
-          <label className="mt-3 flex items-center gap-3 text-[15px]">
+          <label className="mt-3 flex items-center gap-3 text-body">
             <input
               type="checkbox"
               checked={cal.enabled}
@@ -1136,11 +1141,11 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
         </>
       ) : (
         <>
-          <p className="mt-1 text-[14px] text-inksoft">
+          <p className="mt-1 text-body-sm text-inksoft">
             See your {meta.name} events alongside your plan, and let DayFlow schedule around them.
             Only you can see them.
           </p>
-          <ol className="mt-3 list-decimal space-y-1 pl-5 text-[14px]">
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-body-sm">
             {meta.steps.map((step, i) => (
               <li key={i}>{step}</li>
             ))}
@@ -1158,7 +1163,7 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
               {checking ? "Checking…" : "Connect"}
             </DFButton>
           </div>
-          <p className="mt-2 text-[12px] text-inksoft">
+          <p className="mt-2 text-caption text-inksoft">
             <Link
               to="/connect"
               search={{ service: provider }}
@@ -1179,26 +1184,23 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
 /** Classroom assignments come in from a screenshot, so this just points to where that happens. */
 function ClassroomSettings() {
   return (
-    <section
-      id="google-classroom"
-      className="scroll-mt-24 rounded-2xl border border-line bg-cream shadow-card p-5"
-    >
-      <h2 className="text-[18px] font-extrabold">Google Classroom</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section id="google-classroom" className="scroll-mt-24 card p-5">
+      <h2 className="text-title font-bold">Google Classroom</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         Screenshot your Classroom to-do list and DayFlow turns the assignments into deadlines, with
         reminders the evening before and the morning they're due.
       </p>
       <Link
         to="/deadlines"
         hash="classroom"
-        className="mt-3 inline-flex h-9 items-center rounded-full border border-ink/25 px-4 text-[14px] font-semibold"
+        className="mt-3 inline-flex h-9 items-center rounded-full border border-ink/25 px-4 text-body-sm font-semibold"
       >
         Add from Classroom
       </Link>
       <Link
         to="/connect"
         search={{ service: "classroom" }}
-        className="ml-3 text-[14px] font-semibold underline"
+        className="ml-3 text-body-sm font-semibold underline"
       >
         How it works
       </Link>
@@ -1234,9 +1236,9 @@ function HolidaySettings() {
     }));
 
   return (
-    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-      <h2 className="text-[18px] font-extrabold">Holidays and festivals</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section className="card p-5">
+      <h2 className="text-title font-bold">Holidays and festivals</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         Government holidays and festivals for where you are, on Today, This week and the month
         calendar.
       </p>
@@ -1260,7 +1262,7 @@ function HolidaySettings() {
       </div>
       {country !== "off" && (
         <>
-          <label className="mt-3 flex items-center gap-3 text-[15px]">
+          <label className="mt-3 flex items-center gap-3 text-body">
             <input
               type="checkbox"
               checked={festivals}
@@ -1269,7 +1271,7 @@ function HolidaySettings() {
             />
             Include festivals and observances, not just public holidays
           </label>
-          <div className="mt-3 text-[14px]">
+          <div className="mt-3 text-body-sm">
             {upcoming.isLoading ? (
               <p className="text-inksoft">Looking up holidays…</p>
             ) : upcoming.error ? (
@@ -1311,9 +1313,9 @@ function LookAndModes() {
     </option>
   ));
   return (
-    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
-      <h2 className="text-[18px] font-extrabold">Look and modes</h2>
-      <p className="mt-1 text-[14px] text-inksoft">
+    <section className="card p-5">
+      <h2 className="text-title font-bold">Look and modes</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
         A mode shows only what matters for it. Themes can follow the time of day, the mode you're
         in, or a running focus session.
       </p>
@@ -1355,16 +1357,16 @@ function LookAndModes() {
         )}
       </div>
       <details className="mt-5 rounded-xl border border-line px-4 py-3">
-        <summary className="cursor-pointer list-none text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
+        <summary className="cursor-pointer list-none text-body-sm font-semibold [&::-webkit-details-marker]:hidden">
           More theme options
-          <span className="block text-[13px] font-normal text-inksoft">
+          <span className="block text-meta font-normal text-inksoft">
             Per mode and during a focus session
           </span>
         </summary>
         <p className={`${label} mt-4`}>Theme for each mode</p>
         <div className="grid gap-2 sm:grid-cols-2">
           {MODES.map((m) => (
-            <label key={m.key} className="flex items-center gap-3 text-[14px]">
+            <label key={m.key} className="flex items-center gap-3 text-body-sm">
               <span className="w-24 shrink-0">{m.label}</span>
               <select
                 aria-label={`Theme in ${m.label} mode`}
@@ -1517,8 +1519,8 @@ function NotificationSetup() {
 
   return (
     <div className="mt-3 rounded-xl border border-line bg-paper p-3">
-      <p className="text-[14px] font-semibold">{title}</p>
-      <p className="mt-1 text-[13px] text-inksoft">{detail}</p>
+      <p className="text-body-sm font-semibold">{title}</p>
+      <p className="mt-1 text-meta text-inksoft">{detail}</p>
       {!blocker && permission !== "unsupported" && permission !== "denied" && (
         <div className="mt-2 flex flex-wrap gap-2">
           {permission === "default" && (
@@ -1539,5 +1541,214 @@ function NotificationSetup() {
         </div>
       )}
     </div>
+  );
+}
+
+/** "Saving…" while any change is on its way, then "Saved ✓" for a moment. */
+function SaveStatus() {
+  const busy = useIsMutating() > 0;
+  const [shown, setShown] = useState<"saving" | "saved" | null>(null);
+  useEffect(() => {
+    if (busy) return setShown("saving");
+    setShown((was) => (was ? "saved" : null));
+    const id = setTimeout(() => setShown(null), 1800);
+    return () => clearTimeout(id);
+  }, [busy]);
+  return (
+    <span aria-live="polite" className="shrink-0 pb-2.5 text-meta font-semibold text-olive">
+      {shown === "saving" ? "Saving…" : shown === "saved" ? "Saved ✓" : ""}
+    </span>
+  );
+}
+
+/** A private link that puts the DayFlow plan into Google Calendar, Outlook or Apple Calendar. */
+function CalendarFeedSettings() {
+  const qc = useQueryClient();
+  const feed = useQuery({
+    queryKey: ["calendar-feed"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("calendar_feeds").select("token").maybeSingle();
+      if (error) throw new Error(error.message);
+      return data?.token ?? null;
+    },
+  });
+  const [busy, setBusy] = useState(false);
+  const url = feed.data ? `${location.origin}/api/calendar/${feed.data}.ics` : "";
+
+  async function change(make: boolean) {
+    setBusy(true);
+    try {
+      const uid = await currentUserId();
+      const del = await supabase.from("calendar_feeds").delete().eq("user_id", uid);
+      if (del.error) throw new Error(del.error.message);
+      if (make) {
+        const ins = await supabase.from("calendar_feeds").insert({ user_id: uid });
+        if (ins.error) throw new Error(ins.error.message);
+      }
+      await qc.invalidateQueries({ queryKey: ["calendar-feed"] });
+      toast.success(
+        make ? "Your private link is ready." : "The link is off. Calendars using it stop updating.",
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card p-5">
+      <h2 className="text-title font-bold">See DayFlow in your calendar</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
+        A private link that shows your plan and deadlines in Google Calendar, Outlook or Apple
+        Calendar. It updates by itself, and only reads from DayFlow.
+      </p>
+      {feed.isLoading ? null : !feed.data ? (
+        <DFButton className="mt-3" size="sm" disabled={busy} onClick={() => change(true)}>
+          Create my private link
+        </DFButton>
+      ) : (
+        <>
+          <div className="mt-3 flex gap-2">
+            <input
+              readOnly
+              value={url}
+              aria-label="Your private calendar link"
+              className={`${input} text-meta`}
+              onFocus={(e) => e.target.select()}
+            />
+            <DFButton
+              size="sm"
+              className="h-11"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(url);
+                  toast.success("Copied.");
+                } catch {
+                  toast("Select the link and copy it.");
+                }
+              }}
+            >
+              Copy
+            </DFButton>
+          </div>
+          <ul className="mt-3 space-y-1 text-body-sm">
+            <li>
+              <b>Google Calendar</b> on a computer: Other calendars, +, From URL, then paste.
+            </li>
+            <li>
+              <b>Outlook</b>: Add calendar, Subscribe from web, then paste.
+            </li>
+            <li>
+              <b>Apple Calendar</b>:{" "}
+              <a href={url.replace(/^https?:/, "webcal:")} className="underline">
+                open it here
+              </a>
+              .
+            </li>
+          </ul>
+          <p className="mt-2 text-meta text-inksoft">
+            Keep it private: anyone with the link can see your plan. Google can take a few hours to
+            show changes.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <DFButton size="sm" variant="quiet" disabled={busy} onClick={() => change(true)}>
+              Make a new link
+            </DFButton>
+            <DFButton size="sm" variant="quiet" disabled={busy} onClick={() => change(false)}>
+              Turn it off
+            </DFButton>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Install DayFlow as an app: one tap where the browser allows it, steps on iPhone. */
+function InstallApp() {
+  const { canInstall, install } = useInstall();
+  const [ios, setIos] = useState(false);
+  useEffect(() => setIos(needsIosInstall()), []);
+  if (!canInstall && !ios) return null;
+  return (
+    <section className="card p-5">
+      <h2 className="text-title font-bold">Install the app</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
+        DayFlow then opens from your home screen like any other app, and reminders arrive more
+        reliably.
+      </p>
+      {canInstall ? (
+        <DFButton
+          className="mt-3"
+          size="sm"
+          onClick={async () => {
+            if (await install()) toast.success("Installed. Find DayFlow on your home screen.");
+          }}
+        >
+          Install DayFlow
+        </DFButton>
+      ) : (
+        <p className="mt-2 text-body-sm">
+          In Safari, tap the Share button, then Add to Home Screen.
+        </p>
+      )}
+    </section>
+  );
+}
+
+const EXPORT_TABLES = [
+  "profiles",
+  "user_preferences",
+  "timetable_blocks",
+  "tasks",
+  "task_series",
+  "goals",
+  "exams_deadlines",
+  "checklists",
+  "checklist_runs",
+  "courses",
+  "mood_entries",
+  "habit_logs",
+  "focus_sessions",
+  "custom_categories",
+] as const;
+
+/** Everything DayFlow holds for you, as one file you keep. */
+function DownloadData() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <DFButton
+      variant="quiet"
+      size="sm"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const out: Record<string, unknown> = { exported_at: new Date().toISOString() };
+          for (const table of EXPORT_TABLES) {
+            const { data, error } = await supabase.from(table as "tasks").select("*");
+            if (error) throw new Error(error.message);
+            out[table] = data;
+          }
+          const href = URL.createObjectURL(
+            new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }),
+          );
+          const a = Object.assign(document.createElement("a"), {
+            href,
+            download: `dayflow-${isoDate()}.json`,
+          });
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(href), 1000);
+          toast.success("Your data is downloading.");
+        } catch (e) {
+          toast.error((e as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? "Preparing…" : "Download my data"}
+    </DFButton>
   );
 }

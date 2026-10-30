@@ -9,7 +9,7 @@ import { addDays, fromMinutes, longDate } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
 
 const KIND_LABEL = { fixed: "fixed", task: "planned", proposed: "suggested" } as const;
-const heading = "text-[11px] font-bold uppercase tracking-[0.16em]";
+const heading = "caps";
 
 /**
  * The morning briefing. Folded to one line so Today stays calm; it remembers
@@ -90,8 +90,7 @@ export function Launchpad({
   const missionIds = new Set(briefing.missions.map((m) => m.task?.id));
   const leftovers = briefing.carryOver.filter((t) => !missionIds.has(t.id));
   const summary = [
-    briefing.missions.length &&
-      `${briefing.missions.length} mission${briefing.missions.length === 1 ? "" : "s"}`,
+    briefing.missions.length && `top ${briefing.missions.length} for today`,
     briefing.attention.length && `${briefing.attention.length} to watch`,
     leftovers.length && `${leftovers.length} left over`,
   ]
@@ -99,10 +98,7 @@ export function Launchpad({
     .join(" · ");
 
   return (
-    <section
-      aria-label="Morning launchpad"
-      className="rounded-2xl border border-line bg-cream shadow-card"
-    >
+    <section aria-label="Morning launchpad" className="card">
       <button
         onClick={toggle}
         aria-expanded={open}
@@ -110,30 +106,28 @@ export function Launchpad({
       >
         <Sunrise size={22} className="shrink-0 text-amber" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block text-[17px] font-extrabold">Morning launchpad</span>
-          <span className="block text-[13px] text-inksoft">
+          <span className="block text-lead font-bold">Morning launchpad</span>
+          <span className="block text-meta text-inksoft">
             {summary || "A clear day. Nothing needs you yet."}
           </span>
         </span>
-        <span className="text-[13px] font-semibold text-inksoft">{open ? "Hide" : "Show"}</span>
+        <span className="text-meta font-semibold text-inksoft">{open ? "Hide" : "Show"}</span>
       </button>
 
       {open && (
         <div className="space-y-6 border-t border-line px-5 pb-5 pt-4">
           <div>
-            <p className={`${heading} text-olive`}>Your three missions</p>
+            <p className={`${heading} text-olive`}>Today's top 3</p>
             {briefing.missions.length ? (
               <ol className="mt-2 space-y-2.5">
                 {briefing.missions.map((m, i) => (
                   <li key={m.key} className="flex items-center gap-3">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-bold text-cream">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-meta font-bold text-cream">
                       {i + 1}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-semibold leading-snug">
-                        {m.title}
-                      </span>
-                      <span className="block text-[12px] text-inksoft">{m.why}</span>
+                      <span className="block text-body font-semibold leading-snug">{m.title}</span>
+                      <span className="block text-caption text-inksoft">{m.why}</span>
                     </span>
                     {!m.task ? (
                       <DFButton size="sm" variant="outline" onClick={() => onPlanMission(m)}>
@@ -177,7 +171,7 @@ export function Launchpad({
                 ))}
               </ol>
             ) : (
-              <p className="mt-1 text-[14px] text-inksoft">
+              <p className="mt-1 text-body-sm text-inksoft">
                 Nothing pressing. Add a task, or enjoy the room.
               </p>
             )}
@@ -186,7 +180,7 @@ export function Launchpad({
           {briefing.attention.length > 0 && (
             <div>
               <p className={`${heading} text-rose`}>What deserves attention</p>
-              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[14px]">
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 text-body-sm">
                 {(allAttention ? briefing.attention : briefing.attention.slice(0, 3)).map((a) => (
                   <li key={a}>{a}</li>
                 ))}
@@ -194,7 +188,7 @@ export function Launchpad({
               {briefing.attention.length > 3 && (
                 <button
                   onClick={() => setAllAttention(!allAttention)}
-                  className="mt-1 text-[13px] font-semibold text-inksoft underline"
+                  className="mt-1 text-meta font-semibold text-inksoft underline"
                 >
                   {allAttention ? "Show less" : `${briefing.attention.length - 3} more`}
                 </button>
@@ -209,8 +203,8 @@ export function Launchpad({
                 {briefing.postpone.map(({ task, reason }) => (
                   <li key={task.id} className="flex flex-wrap items-center gap-2 py-2">
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-semibold">{task.title}</span>
-                      <span className="block text-[12px] text-inksoft">{reason}</span>
+                      <span className="block text-body-sm font-semibold">{task.title}</span>
+                      <span className="block text-caption text-inksoft">{reason}</span>
                     </span>
                     <DFButton
                       size="sm"
@@ -226,8 +220,8 @@ export function Launchpad({
                 {briefing.drop.map(({ task, reason }) => (
                   <li key={task.id} className="flex flex-wrap items-center gap-2 py-2">
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-semibold">{task.title}</span>
-                      <span className="block text-[12px] text-inksoft">{reason}</span>
+                      <span className="block text-body-sm font-semibold">{task.title}</span>
+                      <span className="block text-caption text-inksoft">{reason}</span>
                     </span>
                     <DFButton size="sm" variant="danger" onClick={() => drop(task)}>
                       Drop it
@@ -245,8 +239,8 @@ export function Launchpad({
                 {leftovers.slice(0, 5).map((t) => (
                   <li key={t.id} className="flex flex-wrap items-center gap-2 py-2">
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-semibold">{t.title}</span>
-                      <span className="block text-[12px] text-inksoft">{longDate(t.date)}</span>
+                      <span className="block text-body-sm font-semibold">{t.title}</span>
+                      <span className="block text-caption text-inksoft">{longDate(t.date)}</span>
                     </span>
                     <DFButton
                       size="sm"
@@ -278,7 +272,7 @@ export function Launchpad({
                 {briefing.plan.map((b) => (
                   <li
                     key={b.key}
-                    className={`flex items-baseline gap-3 rounded-lg px-2 py-1.5 text-[14px] ${
+                    className={`flex items-baseline gap-3 rounded-lg px-2 py-1.5 text-body-sm ${
                       b.kind === "proposed" ? "bg-amber/15" : b.kind === "fixed" ? "bg-olive/8" : ""
                     }`}
                   >
@@ -286,7 +280,7 @@ export function Launchpad({
                       {fromMinutes(b.start)}-{fromMinutes(b.end)}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{b.title}</span>
-                    <span className="shrink-0 text-[11px] text-inksoft">
+                    <span className="shrink-0 text-label text-inksoft">
                       {b.key.startsWith("block-gcal:") ? "Google" : KIND_LABEL[b.kind]}
                     </span>
                   </li>

@@ -139,6 +139,7 @@ function Landing({ known }: { known: string }) {
           <div className="flex items-center gap-1.5">
             <Link
               to="/auth"
+              search={{ mode: "signin" }}
               className="hidden h-9 items-center rounded-full px-3.5 text-[14px] font-semibold text-inksoft hover:text-ink sm:inline-flex"
             >
               Sign in
@@ -394,7 +395,7 @@ function Landing({ known }: { known: string }) {
             <img src="/logo.png" alt="" width={20} height={20} className="size-5" />
             DayFlow · your day, planned
           </span>
-          <Link to="/auth" className="hover:text-ink">
+          <Link to="/auth" search={{ mode: "signin" }} className="hover:text-ink">
             Sign in
           </Link>
         </div>

@@ -6,7 +6,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import { useBlocks, useHabits, useMoods, useProfile, useTasks } from "@/lib/api";
 import { callName } from "@/lib/personal";
 import { weeklyReflection } from "@/lib/scheduler";
-import { addDays, isoDate, longDate, weekDates, weekStart } from "@/lib/time";
+import { addDays, isoDate, longDate, weekDates, weekRange, weekStart } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/reflection")({
   head: () => ({
@@ -44,10 +44,10 @@ function ReflectionPage() {
 
   return (
     <AppShell>
-      <div className="space-y-7">
+      <div className="space-y-6 sm:space-y-8">
         <PageHeader
           eyebrow={name ? `Looking back, ${name}` : "Looking back"}
-          title={`${longDate(start)} to ${longDate(addDays(start, 6))}`}
+          title={weekRange(start)}
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -66,23 +66,21 @@ function ReflectionPage() {
           </DFButton>
         </div>
 
-        <section className="rounded-3xl border border-line bg-cream shadow-card p-6">
-          <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-olive">
-            Your week, plainly
-          </p>
+        <section className="card rounded-3xl p-6">
+          <p className="caps text-olive">Your week, plainly</p>
           <ul className="mt-4 space-y-3">
             {lines.map((line, i) => (
-              <li key={i} className="text-[17px] leading-snug">
+              <li key={i} className="text-lead leading-snug">
                 {line}
               </li>
             ))}
           </ul>
-          <p className="mt-5 text-[13px] text-inksoft tnum">
+          <p className="mt-5 text-meta text-inksoft tnum">
             {done} things finished across {days.length} days.
           </p>
         </section>
 
-        <p className="text-[14px] text-inksoft">
+        <p className="text-body-sm text-inksoft">
           No scores, no streaks. This is here so next week can be planned a bit more honestly.
         </p>
       </div>

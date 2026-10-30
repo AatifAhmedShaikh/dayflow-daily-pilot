@@ -1,4 +1,4 @@
-import { BellRing } from "lucide-react";
+import { BellRing, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -10,22 +10,30 @@ import {
   type NotifyPermission,
 } from "@/lib/notify";
 
+const SNOOZE = "dayflow:notify-nudge-until";
+
 /**
- * Stays on Today until notifications are on, because the daily good-morning hello and
- * wind-down nudge only reach you that way. Browsers decide the permission, so this is
- * the most "compulsory" a web app can be.
+ * Asks on Today until notifications are on, because the daily good-morning hello and
+ * wind-down nudge only reach you that way. "Not now" puts it away for two weeks, and
+ * Settings, then Reminders, always has the switch.
  */
 export function NotificationNudge({ name }: { name: string }) {
   const [state, setState] = useState<{
     permission: NotifyPermission;
     blocker: ReturnType<typeof notificationBlocker>;
   } | null>(null);
-  useEffect(
-    () => setState({ permission: notificationPermission(), blocker: notificationBlocker() }),
-    [],
-  );
+  const [snoozed, setSnoozed] = useState(true);
+  useEffect(() => {
+    setState({ permission: notificationPermission(), blocker: notificationBlocker() });
+    try {
+      setSnoozed(Number(localStorage.getItem(SNOOZE) ?? 0) > Date.now());
+    } catch {
+      setSnoozed(false);
+    }
+  }, []);
 
-  if (!state || state.permission === "granted" || state.blocker === "framed") return null;
+  if (snoozed || !state || state.permission === "granted" || state.blocker === "framed")
+    return null;
   if (state.permission === "unsupported" && state.blocker !== "ios-install") return null;
 
   const text =
@@ -41,7 +49,7 @@ export function NotificationNudge({ name }: { name: string }) {
       className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber/50 bg-amber/15 p-4"
     >
       <BellRing size={20} className="shrink-0 text-amber" aria-hidden />
-      <p className="min-w-0 flex-1 text-[14px] leading-snug">{text}</p>
+      <p className="min-w-0 flex-1 text-body-sm leading-snug">{text}</p>
       {state.permission === "default" && !state.blocker && (
         <DFButton
           size="sm"
@@ -55,6 +63,22 @@ export function NotificationNudge({ name }: { name: string }) {
           Turn on
         </DFButton>
       )}
+      <button
+        aria-label="Not now"
+        title="Not now"
+        onClick={() => {
+          try {
+            localStorage.setItem(SNOOZE, String(Date.now() + 14 * 86_400_000));
+          } catch {
+            /* private mode */
+          }
+          setSnoozed(true);
+          toast("Hidden for two weeks. Settings, then Reminders, has the switch any time.");
+        }}
+        className="grid size-8 shrink-0 place-items-center rounded-full text-inksoft hover:bg-ink/5"
+      >
+        <X size={16} aria-hidden />
+      </button>
     </section>
   );
 }

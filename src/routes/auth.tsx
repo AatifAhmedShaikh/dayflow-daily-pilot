@@ -15,8 +15,11 @@ const IN_APP_BROWSER = /Instagram|FBAN|FBAV|FB_IAB|Snapchat|TikTok|musical_ly|Li
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>): { mode?: "signup" | undefined } => ({
-    mode: search["mode"] === "signup" ? "signup" : undefined,
+  // the landing page says which one the visitor picked
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: "signup" | "signin" | undefined } => ({
+    mode: search["mode"] === "signup" || search["mode"] === "signin" ? search["mode"] : undefined,
   }),
   head: () => ({
     meta: [
@@ -48,14 +51,18 @@ function AuthPage() {
   // the name from your last visit on this device, if any
   const [known, setKnown] = useState("");
   useEffect(() => {
+    let remembered = "";
     try {
-      setKnown(localStorage.getItem(REMEMBERED_NAME) ?? "");
+      remembered = localStorage.getItem(REMEMBERED_NAME) ?? "";
     } catch {
       /* private mode */
     }
+    setKnown(remembered);
     setInApp(IN_APP_BROWSER.test(navigator.userAgent));
     setSavedGuest(hasSavedGuest());
-  }, []);
+    // someone who has never been here on this device is most likely new
+    if (!search.mode && !remembered && !hasSavedGuest()) setMode("signup");
+  }, [search.mode]);
 
   useEffect(() => {
     if (!loading && session) navigate({ to: "/today", replace: true });
@@ -136,13 +143,13 @@ function AuthPage() {
   if (sent) {
     return (
       <Frame>
-        <h1 className="text-[30px] font-extrabold leading-tight">Check your inbox</h1>
-        <p className="mt-3 text-[15px] text-inksoft">
+        <h1 className="text-display font-extrabold leading-tight">Check your inbox</h1>
+        <p className="mt-3 text-body text-inksoft">
           {sent === "confirm"
             ? `We sent a confirmation link to ${email}. Open it, then come back here and sign in.`
             : `We sent a password reset link to ${email}.`}
         </p>
-        <p className="mt-2 text-[14px] text-inksoft">
+        <p className="mt-2 text-body-sm text-inksoft">
           It can take a minute or two. Not there? Check your spam folder.
         </p>
         <div className="mt-6 flex flex-wrap gap-2">
@@ -167,16 +174,45 @@ function AuthPage() {
 
   return (
     <Frame>
-      <h1 className="text-[32px] font-extrabold leading-[1.05] sm:text-[38px]">
+      {mode !== "forgot" && (
+        <div
+          role="tablist"
+          aria-label="Account"
+          className="mb-6 flex gap-1 rounded-full bg-ink/6 p-1"
+        >
+          {(
+            [
+              ["signup", "I'm new here"],
+              ["signin", "I have an account"],
+            ] as const
+          ).map(([m, text]) => (
+            <button
+              key={m}
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => {
+                setMode(m);
+                setUnconfirmed(false);
+              }}
+              className={`h-10 flex-1 rounded-full text-body-sm font-semibold transition-colors ${
+                mode === m ? "bg-cream text-ink shadow-sm" : "text-inksoft"
+              }`}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
+      <h1 className="text-display font-extrabold leading-[1.05] sm:text-display-lg">
         {mode === "signup"
-          ? "Set up your day"
+          ? "Plan your day around what's fixed"
           : mode === "forgot"
             ? "Reset your password"
             : known
               ? `Welcome back, ${known}`
               : "Welcome back"}
       </h1>
-      <p className="mt-2 text-[15px] text-inksoft">
+      <p className="mt-2 text-body text-inksoft">
         {mode === "signup"
           ? "Tell DayFlow your timetable once. It plans around it from then on."
           : mode === "forgot"
@@ -186,8 +222,8 @@ function AuthPage() {
 
       {unconfirmed && mode === "signin" && (
         <div role="alert" className="mt-6 rounded-2xl border border-amber/50 bg-amber/15 p-4">
-          <p className="text-[15px] font-semibold">Confirm your email first</p>
-          <p className="mt-1 text-[14px] leading-snug">
+          <p className="text-body font-semibold">Confirm your email first</p>
+          <p className="mt-1 text-body-sm leading-snug">
             When you signed up we sent a link to {email}. Open it (check spam too), then sign in
             here again.
           </p>
@@ -249,7 +285,7 @@ function AuthPage() {
 
       {mode !== "forgot" && (
         <>
-          <div className="my-6 flex items-center gap-3 text-[12px] uppercase tracking-[0.18em] text-inksoft">
+          <div className="my-6 flex items-center gap-3 caps text-inksoft">
             <span className="h-px flex-1 bg-line" />
             or
             <span className="h-px flex-1 bg-line" />
@@ -258,45 +294,36 @@ function AuthPage() {
             Continue with Google
           </DFButton>
           {inApp && (
-            <p className="mt-2 text-[13px] text-inksoft">
+            <p className="mt-2 text-meta text-inksoft">
               Google sign-in doesn't work inside Instagram and other in-app browsers. Open this page
               in Safari or Chrome to use it.
             </p>
           )}
           <DFButton
-            variant="quiet"
+            variant="outline"
             block
             size="lg"
             className="mt-3"
             onClick={guest}
             disabled={busy}
           >
-            {savedGuest ? "Continue as guest where you left off" : "Continue as guest"}
+            {savedGuest ? "Continue as guest where you left off" : "Try it without an account"}
           </DFButton>
-          <p className="mt-2 text-center text-[13px] text-inksoft">
-            No account needed. Your progress is saved on this device.
+          <p className="mt-2 text-center text-meta text-inksoft">
+            No email needed. Your progress is saved on this device, and you can add an email later.
           </p>
         </>
       )}
 
-      <div className="mt-7 space-y-2 text-[14px]">
+      <div className="mt-7 space-y-2 text-body-sm">
         {mode === "signin" && (
           <>
             <button className="text-inksoft underline" onClick={() => setMode("forgot")}>
               Forgot your password?
             </button>
-            <p className="text-inksoft">
-              New here?{" "}
-              <button
-                className="font-semibold text-ink underline"
-                onClick={() => setMode("signup")}
-              >
-                Create an account
-              </button>
-            </p>
           </>
         )}
-        {mode !== "signin" && (
+        {mode === "forgot" && (
           <p className="text-inksoft">
             <button className="font-semibold text-ink underline" onClick={() => setMode("signin")}>
               Back to sign in
@@ -308,15 +335,12 @@ function AuthPage() {
   );
 }
 
-const inputClass =
-  "h-12 w-full rounded-xl border border-line bg-cream px-3.5 text-[15px] text-ink outline-none transition-shadow focus:border-olive focus:ring-4 focus:ring-olive/15";
+const inputClass = "field w-full [--field-bg:var(--color-cream)]";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.14em] text-inksoft">
-        {label}
-      </span>
+      <span className="field-label">{label}</span>
       {children}
     </label>
   );
@@ -330,8 +354,8 @@ function Frame({ children }: { children: React.ReactNode }) {
           <Link to="/" className="mb-10 flex w-fit items-center gap-2.5">
             <img src="/logo.png" alt="" width={40} height={40} className="size-10 shrink-0" />
             <div className="leading-tight">
-              <p className="text-[20px] font-extrabold tracking-tight">DayFlow</p>
-              <p className="text-[11px] text-inksoft">your day, planned</p>
+              <p className="text-heading font-extrabold tracking-tight">DayFlow</p>
+              <p className="text-label text-inksoft">your day, planned</p>
             </div>
           </Link>
           {children}
@@ -343,7 +367,7 @@ function Frame({ children }: { children: React.ReactNode }) {
       >
         <div className="pointer-events-none absolute inset-0 bg-dots opacity-50 [mask-image:radial-gradient(70%_60%_at_50%_45%,black,transparent)]" />
         <DayPreview className="relative" />
-        <p className="relative mt-14 max-w-sm text-center font-display text-[22px] font-extrabold leading-snug tracking-tight">
+        <p className="relative mt-14 max-w-sm text-center font-display text-heading font-extrabold leading-snug tracking-tight">
           Your timetable once. <span className="text-olive">A plan for every free hour after.</span>
         </p>
       </aside>

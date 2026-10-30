@@ -9,6 +9,7 @@ import { useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Constants, type Database, type Json } from "@/integrations/supabase/types";
 import { effectiveGoals } from "@/lib/planner-rules";
+import { createSeries } from "@/lib/repeat";
 import { toast } from "sonner";
 import { addDays, isoDate, parseISODate, weekStart } from "@/lib/time";
 import { readUi } from "@/lib/modes";
@@ -232,8 +233,16 @@ export function useTaskMutations() {
   };
   return {
     create: useMutation({
-      mutationFn: async (row: Omit<Insert<"tasks">, "user_id">) => {
+      mutationFn: async ({
+        repeat,
+        ...row
+      }: Omit<Insert<"tasks">, "user_id"> & { repeat?: number[] | undefined }) => {
         const uid = await currentUserId();
+        if (repeat?.length) {
+          const first = await createSeries(uid, row, repeat, isoDate());
+          if (!first) throw new Error("None of those days are coming up in the next two weeks.");
+          return first;
+        }
         return unwrap(
           await supabase
             .from("tasks")
@@ -257,27 +266,23 @@ export function useTaskMutations() {
       onSuccess: done,
     }),
     update: useMutation({
-      mutationFn: async ({ id, ...patch }: Update<"tasks"> & { id: string }) =>
-        unwrap(await supabase.from("tasks").update(patch).eq("id", id).select().single()),
+      mutationFn: async ({
+        id,
+        repeat: _repeat,
+        ...patch
+      }: Update<"tasks"> & { id: string; repeat?: number[] | undefined }) => {
+        // a copy of a repeating task moved to another day becomes a one-off there
+        const row = patch.date ? { ...patch, series_id: null } : patch;
+        return unwrap(await supabase.from("tasks").update(row).eq("id", id).select().single());
+      },
       onSuccess: done,
     }),
     remove: useMutation({
-      mutationFn: async (id: string) =>
-        unwrap(await supabase.from("tasks").delete().eq("id", id).select().single()),
-      // a mis-tap shouldn't cost a task: one tap puts it back as it was
-      onSuccess: (row) => {
-        done();
-        toast("Removed.", {
-          action: {
-            label: "Undo",
-            onClick: async () => {
-              const { error } = await supabase.from("tasks").insert(row);
-              if (error) toast.error(friendlyError(error));
-              else done();
-            },
-          },
-        });
+      mutationFn: async (id: string) => {
+        const { error } = await supabase.from("tasks").delete().eq("id", id);
+        if (error) throw new Error(error.message);
       },
+      onSuccess: done,
     }),
   };
 }
@@ -1153,7 +1158,10 @@ const MY_TABLES = [
   "focus_sessions",
   "notifications",
   "ai_suggestions",
+  // before tasks, so no repeating task can make new copies after the reset
+  "task_series",
   "tasks",
+  "calendar_feeds",
   "exams_deadlines",
   "goals",
   "timetable_blocks",

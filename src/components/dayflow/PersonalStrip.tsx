@@ -21,11 +21,11 @@ function Tile({
   action?: ReactNode;
 }) {
   return (
-    <li className="flex w-[168px] shrink-0 snap-start items-start gap-2.5 rounded-2xl border border-line bg-cream shadow-card p-3 sm:w-auto sm:min-w-0">
+    <li className="flex w-[168px] shrink-0 snap-start items-start gap-2.5 card p-3 sm:w-auto sm:min-w-0">
       <span className="mt-0.5 shrink-0">{icon}</span>
       <span className="min-w-0">
-        <span className="block text-[14px] font-bold leading-snug">{title}</span>
-        <span className="block text-[12px] leading-snug text-inksoft">{note}</span>
+        <span className="block text-body-sm font-bold leading-snug">{title}</span>
+        <span className="block text-caption leading-snug text-inksoft">{note}</span>
         {action}
       </span>
     </li>
@@ -120,7 +120,7 @@ export function PersonalStrip({
           bestFree && (
             <button
               onClick={() => onProtect(bestStart, bestStart + 90)}
-              className="mt-1 text-[12px] font-semibold text-olive underline"
+              className="mt-1 text-caption font-semibold text-olive underline"
             >
               Protect it
             </button>
@@ -133,7 +133,7 @@ export function PersonalStrip({
         note={
           goal
             ? `${categories.find(goal.categoryKey).name} this week${goal.status === "behind" ? ", behind pace" : ""}.`
-            : "Set one on the Balance page."
+            : "Set one under Progress, then Goals."
         }
       />
     </ul>
@@ -165,25 +165,23 @@ export function Intention({ date, name }: { date: string; name: string }) {
           onChange={(e) => setText(e.target.value)}
           aria-label="Today's intention"
           placeholder="Stay calm and finish the lab report"
-          className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-paper px-3 text-[14px] outline-none focus:border-ink"
+          className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-paper px-3 text-body-sm outline-none focus:border-ink"
         />
-        <button className="h-10 rounded-full bg-ink px-4 text-[13px] font-semibold text-cream">
+        <button className="h-10 rounded-full bg-ink px-4 text-meta font-semibold text-cream">
           Save
         </button>
       </form>
     );
   return today ? (
-    <p className="flex items-baseline gap-2 text-[15px]">
-      <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
-        Today's intention
-      </span>
+    <p className="flex items-baseline gap-2 text-body">
+      <span className="caps text-olive">Today's intention</span>
       <span className="min-w-0 flex-1 font-semibold">{today}</span>
       <button
         onClick={() => {
           setText(today);
           setEditing(true);
         }}
-        className="text-[12px] text-inksoft underline"
+        className="text-caption text-inksoft underline"
       >
         Edit
       </button>
@@ -194,7 +192,7 @@ export function Intention({ date, name }: { date: string; name: string }) {
         setText("");
         setEditing(true);
       }}
-      className="text-[14px] font-semibold text-olive underline"
+      className="text-body-sm font-semibold text-olive underline"
     >
       Set an intention for today{name ? `, ${name}` : ""}
     </button>
