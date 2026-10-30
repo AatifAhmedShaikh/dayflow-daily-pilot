@@ -14,6 +14,27 @@ export type Database = {
   }
   public: {
     Tables: {
+      achievements: {
+        Row: {
+          key: string
+          unlocked_at: string
+          user_id: string
+          xp: number
+        }
+        Insert: {
+          key: string
+          unlocked_at?: string
+          user_id: string
+          xp: number
+        }
+        Update: {
+          key?: string
+          unlocked_at?: string
+          user_id?: string
+          xp?: number
+        }
+        Relationships: []
+      }
       ai_suggestions: {
         Row: {
           category: Database["public"]["Enums"]["activity_category"]
@@ -495,6 +516,7 @@ export type Database = {
           remind_before: number | null
           start_time: string | null
           starts_on: string
+          steps: Json
           title: string
           user_id: string
           weekdays: number[]
@@ -510,6 +532,7 @@ export type Database = {
           remind_before?: number | null
           start_time?: string | null
           starts_on: string
+          steps?: Json
           title: string
           user_id: string
           weekdays: number[]
@@ -525,6 +548,7 @@ export type Database = {
           remind_before?: number | null
           start_time?: string | null
           starts_on?: string
+          steps?: Json
           title?: string
           user_id?: string
           weekdays?: number[]
@@ -552,6 +576,7 @@ export type Database = {
           start_time: string | null
           started_at: string | null
           status: Database["public"]["Enums"]["task_status"]
+          steps: Json
           title: string
           updated_at: string
           user_id: string
@@ -576,6 +601,7 @@ export type Database = {
           start_time?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["task_status"]
+          steps?: Json
           title: string
           updated_at?: string
           user_id: string
@@ -600,6 +626,7 @@ export type Database = {
           start_time?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["task_status"]
+          steps?: Json
           title?: string
           updated_at?: string
           user_id?: string
@@ -610,6 +637,13 @@ export type Database = {
             columns: ["deadline_id"]
             isOneToOne: false
             referencedRelation: "exams_deadlines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_series_id_fkey"
+            columns: ["series_id"]
+            isOneToOne: false
+            referencedRelation: "task_series"
             referencedColumns: ["id"]
           },
         ]
@@ -703,10 +737,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      calendar_feed: {
-        Args: { feed_token: string }
-        Returns: Json
-      }
+      calendar_feed: { Args: { feed_token: string }; Returns: Json }
       delete_custom_category: {
         Args: { category_uuid: string }
         Returns: undefined
@@ -733,6 +764,7 @@ export type Database = {
           start_time: string | null
           started_at: string | null
           status: Database["public"]["Enums"]["task_status"]
+          steps: Json
           title: string
           updated_at: string
           user_id: string
