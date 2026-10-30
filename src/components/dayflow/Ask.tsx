@@ -1,14 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
-import { ArrowUp, Sparkles } from "lucide-react";
+import { ArrowUp, ChevronRight, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { DFButton } from "./Button";
 import { Sheet } from "./Sheet";
-import { useCalendarEvents, useTaskMutations } from "@/lib/api";
+import { useCalendarEvents, useProfile, useTaskMutations } from "@/lib/api";
 import { askPlanner, type AskResult } from "@/lib/ask.functions";
 import { eventsOn } from "@/lib/calendar";
 import { categoryPayload } from "@/lib/categories";
+import { askGreeting, callName } from "@/lib/personal";
 import { addDays, isoDate, longDate, nowMinutes } from "@/lib/time";
 
 const STARTERS = [
@@ -37,6 +38,9 @@ export function AskDayFlow() {
   const today = isoDate();
   const calendar = useCalendarEvents(today, addDays(today, 7));
   const taskM = useTaskMutations();
+  const name = callName(useProfile().data);
+  // worked out when the sheet opens, so it says good evening in the evening
+  const [greeting, setGreeting] = useState("");
   const end = useRef<HTMLDivElement>(null);
 
   const ask = useMutation({
@@ -71,6 +75,7 @@ export function AskDayFlow() {
   useEffect(() => {
     const on = (e: Event) => {
       const q = (e as CustomEvent<string>).detail;
+      setGreeting(askGreeting(nowMinutes(), name));
       setOpen(true);
       if (q) send(q);
     };
@@ -133,8 +138,17 @@ export function AskDayFlow() {
       size="lg"
     >
       <div className="space-y-4">
+        <div className="flex items-start gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-olive text-cream">
+            <Sparkles size={15} aria-hidden />
+          </span>
+          <p className="max-w-[85%] rounded-2xl rounded-tl-md bg-ink/5 px-3.5 py-2.5 text-body-sm">
+            {greeting || askGreeting(nowMinutes(), name)}
+          </p>
+        </div>
+
         {!turns.length && !ask.isPending && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 pl-10">
             {STARTERS.map((s) => (
               <button
                 key={s}
@@ -263,5 +277,45 @@ function Changes({
         )}
       </div>
     </section>
+  );
+}
+
+/** The way into Ask DayFlow on Today: looks like the start of a chat, and opens one. */
+export function AskBar() {
+  return (
+    <button
+      type="button"
+      onClick={() => openAsk()}
+      className="group flex w-full items-center gap-3 rounded-2xl border border-olive/30 bg-cream bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklch,var(--olive)_14%,transparent),transparent_60%)] p-3 pr-4 text-left shadow-soft transition-colors hover:border-olive/60"
+    >
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-olive text-cream">
+        <Sparkles size={20} aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-body font-bold">Ask DayFlow</span>
+        <span className="block truncate text-meta text-inksoft">
+          What should I focus on? When am I free? Plan my evening.
+        </span>
+      </span>
+      <ChevronRight
+        size={20}
+        className="shrink-0 text-olive transition-transform group-hover:translate-x-0.5"
+        aria-hidden
+      />
+    </button>
+  );
+}
+
+/** Ask DayFlow in the sidebar on larger screens, under search. */
+export function AskSideButton() {
+  return (
+    <button
+      type="button"
+      onClick={() => openAsk()}
+      className="hidden h-10 w-full items-center gap-2 rounded-xl bg-olive/12 px-3 text-body-sm font-semibold text-ink hover:bg-olive/20 min-[900px]:order-last min-[900px]:col-span-2 min-[900px]:flex"
+    >
+      <Sparkles size={17} className="text-olive" aria-hidden />
+      Ask DayFlow
+    </button>
   );
 }

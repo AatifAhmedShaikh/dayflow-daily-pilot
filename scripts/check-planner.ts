@@ -2052,4 +2052,13 @@ assert.deepEqual(
   [{ title: "Gym", when: "evening", days: [1], during: ["exams"], since: "2026-10-01" }],
 );
 
+// Ask DayFlow opens with a greeting for the time of day
+{
+  const { askGreeting } = await import("@/lib/personal");
+  assert.equal(askGreeting(9 * 60, "Aatif"), "Good morning, Aatif. How may I assist you today?");
+  assert.equal(askGreeting(13 * 60, "Aatif"), "Good afternoon, Aatif. How may I assist you today?");
+  assert.equal(askGreeting(19 * 60, "Aatif"), "Good evening, Aatif. How may I assist you today?");
+  assert.equal(askGreeting(1 * 60, ""), "Good evening. How may I assist you today?", "late night");
+}
+
 console.log("planner checks passed");
