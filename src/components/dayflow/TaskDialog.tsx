@@ -9,11 +9,13 @@ import { usePrefs, useTaskMutations, type Category, type Task } from "@/lib/api"
 import { readReminderSettings } from "@/lib/notifications";
 import {
   WEEKDAY_FULL,
+  addDays,
   fmtTime,
   fromMinutes,
   isoDate,
   longDate,
   nowMinutes,
+  readWhen,
   toMinutes,
   weekdayOf,
 } from "@/lib/time";
@@ -128,6 +130,24 @@ export function TaskDialog({
   const set = <K extends keyof TaskDraft>(key: K, v: TaskDraft[K]) =>
     setValue({ ...value, [key]: v });
 
+  // "Gym tomorrow at 6pm" offers to fill the date and time; one tap applies it
+  const today = isoDate();
+  const when = value.id ? null : readWhen(value.title, today);
+  const start = when?.start ?? value.start_time;
+  const length =
+    when?.minutes ??
+    (value.start_time && value.end_time
+      ? Math.max(15, toMinutes(value.end_time) - toMinutes(value.start_time))
+      : 60);
+  const picked = when && {
+    ...value,
+    title: when.title,
+    date: when.date ?? value.date,
+    // an any-time task stays any time unless a time was typed
+    start_time: start,
+    end_time: start ? fromMinutes(Math.min(toMinutes(start) + length, 23 * 60 + 59)) : "",
+  };
+
   return (
     <Sheet open={!!draft} onClose={onClose} title={value.id ? "Edit" : "Add to your day"}>
       <form
@@ -148,10 +168,25 @@ export function TaskDialog({
             required
             value={value.title}
             onChange={(e) => set("title", e.target.value)}
-            placeholder="Revise graph algorithms"
+            placeholder="Revise graph algorithms tomorrow at 5pm"
             className={inputClass}
           />
         </label>
+        {picked && (
+          <button
+            type="button"
+            onClick={() => setValue(picked)}
+            className="-mt-3 inline-flex min-h-9 items-center rounded-full border border-olive/40 bg-olive/8 px-3.5 text-meta font-semibold text-ink hover:bg-olive/15"
+          >
+            Set to{" "}
+            {picked.date === today
+              ? "today"
+              : picked.date === addDays(today, 1)
+                ? "tomorrow"
+                : longDate(picked.date)}
+            {picked.start_time && `, ${picked.start_time} to ${picked.end_time}`}
+          </button>
+        )}
 
         <fieldset className="space-y-2">
           <legend className={labelClass}>When</legend>
