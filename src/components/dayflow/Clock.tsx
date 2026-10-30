@@ -18,6 +18,7 @@ import { notificationPermission, notify } from "@/lib/notify";
 import { STOPPED, fmtStopwatch, totalMs, useStopwatch, writeStopwatch } from "@/lib/stopwatch";
 import { fmtClock } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
+import { EmptyState } from "./States";
 
 /* ---------------- sound ---------------- */
 
@@ -407,7 +408,9 @@ export function AlarmsPanel() {
       </ul>
 
       {!alarms.length && editing !== "new" && (
-        <p className="text-body text-inksoft">No alarms yet.</p>
+        <EmptyState icon={AlarmClock} title="No alarms yet">
+          Set one for a wake-up, a class or a reminder.
+        </EmptyState>
       )}
       {editing !== "new" && (
         <DFButton onClick={() => setEditing("new")}>

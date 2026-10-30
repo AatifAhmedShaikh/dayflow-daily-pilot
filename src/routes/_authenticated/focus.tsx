@@ -1,9 +1,11 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { Timer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { EmptyState } from "@/components/dayflow/States";
 import { AlarmsPanel, StopwatchPanel } from "@/components/dayflow/Clock";
 import { useFocusSessions, useSaveFocusSession, useTasks } from "@/lib/api";
 import { Stepper } from "@/components/dayflow/Stepper";
@@ -96,6 +98,7 @@ function FocusPage() {
     );
   }
 
+  const progress = timer ? 1 - left / (timer.minutes * 60) : 0;
   const mm = String(Math.floor(left / 60)).padStart(2, "0");
   const ss = String(left % 60).padStart(2, "0");
 
@@ -104,11 +107,7 @@ function FocusPage() {
       <div className="space-y-6 sm:space-y-8">
         <PageHeader eyebrow="Clock" title={TABS.find((t) => t.key === tab)!.label} />
 
-        <div
-          role="tablist"
-          aria-label="Clock"
-          className="flex gap-1 rounded-full border border-line bg-cream p-1"
-        >
+        <div role="tablist" aria-label="Clock" className="flex gap-1 rounded-full bg-ink/6 p-1">
           {TABS.map((t) => (
             <Link
               key={t.key}
@@ -117,7 +116,7 @@ function FocusPage() {
               role="tab"
               aria-selected={tab === t.key}
               className={`flex-1 rounded-full px-3 py-2 text-center text-body-sm font-semibold transition-colors ${
-                tab === t.key ? "bg-ink text-cream" : "text-inksoft hover:bg-ink/5"
+                tab === t.key ? "bg-cream text-ink shadow-sm" : "text-inksoft hover:text-ink"
               }`}
             >
               {t.label}
@@ -137,13 +136,39 @@ function FocusPage() {
                     : timer.label
                   : "Ready when you are"}
               </p>
-              <p
-                className="mt-3 text-[68px] font-extrabold leading-none tnum sm:text-[92px]"
-                role="timer"
-                aria-live="off"
-              >
-                {mm}:{ss}
-              </p>
+              <div className="relative mx-auto mt-4 grid size-[248px] place-items-center sm:size-[320px]">
+                <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden>
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="46"
+                    fill="none"
+                    strokeWidth="3"
+                    className="stroke-line"
+                  />
+                  {timer && (
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="46"
+                      fill="none"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      pathLength={1}
+                      strokeDasharray={1}
+                      strokeDashoffset={1 - progress}
+                      className={`transition-[stroke-dashoffset] duration-1000 ease-linear ${timer.endsAt === null ? "stroke-amber" : "stroke-olive"}`}
+                    />
+                  )}
+                </svg>
+                <p
+                  className="font-display text-[60px] font-extrabold leading-none tracking-tight tnum sm:text-[80px]"
+                  role="timer"
+                  aria-live="off"
+                >
+                  {mm}:{ss}
+                </p>
+              </div>
 
               {!timer && (
                 <>
@@ -231,7 +256,9 @@ function FocusPage() {
             <section>
               <h2 className="mb-2 caps text-inksoft">Recent sessions</h2>
               {!(sessions.data ?? []).length && (
-                <p className="text-body text-inksoft">No sessions logged yet.</p>
+                <EmptyState icon={Timer} title="No sessions logged yet">
+                  Finish a focus session and it shows up here, and on your week's balance.
+                </EmptyState>
               )}
               <ul className="divide-y divide-line">
                 {(sessions.data ?? []).map((s) => (

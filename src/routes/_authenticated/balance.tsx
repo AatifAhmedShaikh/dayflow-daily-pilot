@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Scale } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { EmptyState } from "@/components/dayflow/States";
 import {
   useBlocks,
   useFocusRange,
@@ -147,10 +149,9 @@ function BalancePage() {
         <section>
           <h2 className="mb-3 caps text-inksoft">Weekly goals</h2>
           {!rows.length && (
-            <p className="text-body text-inksoft">
-              No weekly goals set yet. Add one below and DayFlow will track it and nudge you when it
-              slips.
-            </p>
+            <EmptyState icon={Scale} title="No weekly goals yet">
+              Add one below and DayFlow will track it and nudge you when it slips.
+            </EmptyState>
           )}
           <ul className="divide-y divide-line">
             {rows.map((r) => (

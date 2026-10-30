@@ -186,6 +186,13 @@ function TodayPage() {
     [dayBlocks, tasks.data, pendingSuggestions, wake, sleep],
   );
   const { current, next } = useMemo(() => currentAndNext(entries, now ?? 0), [entries, now]);
+  const currentPct =
+    current && now !== null
+      ? Math.min(
+          100,
+          Math.round(((now - current.start) / Math.max(1, current.end - current.start)) * 100),
+        )
+      : 0;
   const mood = useMemo(
     () =>
       analyzeMood({
@@ -589,10 +596,13 @@ function TodayPage() {
             {isToday && now !== null && !runningTask.data && (
               <section
                 aria-label="Right now"
-                className="rounded-2xl border border-olive/30 bg-olive/8 p-5"
+                className="rounded-3xl border border-olive/25 bg-cream bg-[radial-gradient(120%_120%_at_0%_0%,color-mix(in_oklch,var(--olive)_16%,transparent),transparent_60%)] p-5 shadow-soft sm:p-6"
               >
-                <p className="caps text-olive">Right now</p>
-                <p className="mt-1.5 text-heading font-bold leading-snug">
+                <p className="caps flex items-center gap-2 text-olive">
+                  <span className="size-2 rounded-full bg-olive animate-pulse-ring" aria-hidden />
+                  Right now
+                </p>
+                <p className="mt-1.5 font-display text-display font-extrabold tracking-tight">
                   {current ? current.title : next ? "Free time" : "The rest of today is yours"}
                 </p>
                 <p className="mt-0.5 text-body-sm text-inksoft tnum">
@@ -602,6 +612,19 @@ function TodayPage() {
                       ? `${fmtDuration(next.start - now)} until ${next.title}${next.kind === "fixed" ? ` at ${fromMinutes(next.start)}` : ""}`
                       : "Nothing else is scheduled."}
                 </p>
+                {current && (
+                  <div
+                    role="progressbar"
+                    aria-label={`${current.title} progress`}
+                    aria-valuenow={currentPct}
+                    className="mt-3 h-1.5 overflow-hidden rounded-full bg-olive/15"
+                  >
+                    <div
+                      className="h-full rounded-full bg-olive transition-[width] duration-700 animate-fill"
+                      style={{ width: `${currentPct}%` }}
+                    />
+                  </div>
+                )}
               </section>
             )}
 

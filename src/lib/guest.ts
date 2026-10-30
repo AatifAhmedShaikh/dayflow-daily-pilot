@@ -58,3 +58,12 @@ export async function continueAsGuest(): Promise<"restored" | "new"> {
   rememberGuest(data.session);
   return "new";
 }
+
+/** The message to show when starting a guest session fails. */
+export function guestError(err: unknown): string {
+  return isAuthApiError(err) && err.code === "anonymous_provider_disabled"
+    ? "Guest mode isn't switched on yet. Create an account for now."
+    : err instanceof Error
+      ? err.message
+      : "Couldn't start a guest session.";
+}

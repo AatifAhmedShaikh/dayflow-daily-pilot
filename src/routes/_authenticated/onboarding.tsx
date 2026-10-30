@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { DFButton } from "@/components/dayflow/Button";
+import { DayPreview } from "@/components/dayflow/DayPreview";
 import {
   AddBlockForm,
   TimetableEditor,
@@ -157,181 +158,215 @@ function Onboarding() {
   }
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-2xl px-5 py-10 sm:py-16">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-meta font-semibold text-olive">Step {step + 1} of 3</p>
-        {redoing && (
-          <button
-            onClick={() => navigate({ to: "/settings" })}
-            className="text-meta font-semibold text-inksoft underline"
-          >
-            Keep my current setup
-          </button>
-        )}
-      </div>
-      <div className="mt-3 flex gap-1.5" aria-hidden>
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-ink" : "bg-line"}`}
-          />
-        ))}
-      </div>
-
-      {step === 0 && (
-        <section className="mt-8">
-          <h1 className="text-display font-extrabold leading-[1.02] tracking-tight sm:text-display-lg">
-            First, the basics.
-          </h1>
-          <p className="mt-3 text-lead text-inksoft">
-            DayFlow plans around your real day, so it needs to know when your day starts and ends.
-          </p>
-
-          <div className="mt-7 space-y-4">
-            <label className="block">
-              <span className={labelClass}>Your name</span>
-              <input
-                value={displayName}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Aisha"
-                className={inputClass}
-              />
-            </label>
-
-            <fieldset>
-              <legend className={labelClass}>You're currently</legend>
-              <div className="flex gap-2">
-                {(["student", "professional"] as const).map((r) => (
-                  <button
-                    key={r}
-                    onClick={() => setRole(r)}
-                    aria-pressed={role === r}
-                    className={`flex-1 rounded-xl border px-4 py-3 text-body font-semibold ${
-                      role === r ? "border-ink bg-ink text-cream" : "border-line bg-cream"
-                    }`}
-                  >
-                    {r === "student" ? "A student" : "Working"}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className={labelClass}>You usually wake at</span>
-                <input
-                  type="time"
-                  value={wake}
-                  onChange={(e) => setWake(e.target.value)}
-                  className={inputClass}
+    <main className="min-h-screen bg-paper bg-glow">
+      <div className="mx-auto grid w-full max-w-[1120px] gap-12 px-5 py-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-16">
+        <div className="mx-auto w-full max-w-2xl">
+          <div className="mb-8 flex items-center gap-2.5">
+            <img src="/logo.png" alt="" width={32} height={32} className="size-8" />
+            <span className="text-lead font-extrabold tracking-tight">DayFlow</span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-meta font-semibold text-olive">Step {step + 1} of 3</p>
+            {redoing && (
+              <button
+                onClick={() => navigate({ to: "/settings" })}
+                className="text-meta font-semibold text-inksoft underline"
+              >
+                Keep my current setup
+              </button>
+            )}
+          </div>
+          <div className="mt-3 flex gap-1.5" aria-hidden>
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
+                <span
+                  className={`block h-full rounded-full bg-olive transition-[width] duration-500 ${i <= step ? "w-full" : "w-0"}`}
                 />
-              </label>
-              <label className="block">
-                <span className={labelClass}>You usually sleep at</span>
-                <input
-                  type="time"
-                  value={sleep}
-                  onChange={(e) => setSleep(e.target.value)}
-                  className={inputClass}
-                />
-              </label>
+              </span>
+            ))}
+          </div>
+
+          <div key={step} className="animate-rise">
+            {step === 0 && (
+              <section className="mt-8">
+                <h1 className="text-display font-extrabold leading-[1.02] tracking-tight sm:text-display-lg">
+                  First, the basics.
+                </h1>
+                <p className="mt-3 text-lead text-inksoft">
+                  DayFlow plans around your real day, so it needs to know when your day starts and
+                  ends.
+                </p>
+
+                <div className="mt-7 space-y-4">
+                  <label className="block">
+                    <span className={labelClass}>Your name</span>
+                    <input
+                      value={displayName}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Aisha"
+                      className={inputClass}
+                    />
+                  </label>
+
+                  <fieldset>
+                    <legend className={labelClass}>You're currently</legend>
+                    <div className="flex gap-2">
+                      {(["student", "professional"] as const).map((r) => (
+                        <button
+                          key={r}
+                          onClick={() => setRole(r)}
+                          aria-pressed={role === r}
+                          className={`flex-1 rounded-xl border px-4 py-3 text-body font-semibold ${
+                            role === r ? "border-ink bg-ink text-cream" : "border-line bg-cream"
+                          }`}
+                        >
+                          {r === "student" ? "A student" : "Working"}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className={labelClass}>You usually wake at</span>
+                      <input
+                        type="time"
+                        value={wake}
+                        onChange={(e) => setWake(e.target.value)}
+                        className={inputClass}
+                      />
+                    </label>
+                    <label className="block">
+                      <span className={labelClass}>You usually sleep at</span>
+                      <input
+                        type="time"
+                        value={sleep}
+                        onChange={(e) => setSleep(e.target.value)}
+                        className={inputClass}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <DFButton className="mt-7 w-full" onClick={() => setStep(1)}>
+                  Next
+                </DFButton>
+              </section>
+            )}
+
+            {step === 1 && (
+              <section className="mt-8">
+                {firstName && (
+                  <p className="mb-2 text-body font-semibold text-olive">
+                    Nice to meet you, {firstName}.
+                  </p>
+                )}
+                <h1 className="text-display font-extrabold leading-[1.02] tracking-tight sm:text-display-lg">
+                  Now the parts you can't move.
+                </h1>
+                <p className="mt-3 text-lead text-inksoft">
+                  Classes, lectures, shifts, standing meetings. Upload a photo, screenshot or PDF of
+                  your timetable, or type it in. You only do this once.
+                </p>
+
+                <div className="mt-6">
+                  <TimetableUpload onBlocks={(found) => setBlocks((prev) => [...prev, ...found])} />
+                </div>
+
+                <div className="mt-6 card px-4 py-1">
+                  <TimetableEditor
+                    blocks={blocks}
+                    onChange={(i, patch) =>
+                      setBlocks((prev) =>
+                        prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)),
+                      )
+                    }
+                    onRemove={(i) => setBlocks((prev) => prev.filter((_, idx) => idx !== i))}
+                  />
+                  <div className="pb-4">
+                    <AddBlockForm onAdd={(added) => setBlocks((prev) => [...prev, ...added])} />
+                  </div>
+                </div>
+
+                <div className="mt-7 flex gap-2">
+                  <DFButton variant="quiet" onClick={() => setStep(0)}>
+                    Back
+                  </DFButton>
+                  <DFButton className="flex-1" onClick={() => setStep(2)}>
+                    {blocks.length ? "Next" : "I'll add this later"}
+                  </DFButton>
+                </div>
+              </section>
+            )}
+
+            {step === 2 && (
+              <section className="mt-8">
+                <h1 className="text-display font-extrabold leading-[1.02] tracking-tight sm:text-display-lg">
+                  What matters to you right now?
+                </h1>
+                <p className="mt-3 text-lead text-inksoft">
+                  Pick a few. DayFlow uses these to decide what to suggest in your free time, and to
+                  tell you when one is being squeezed out.
+                </p>
+
+                <div className="mt-6 flex flex-wrap gap-2">
+                  {PRIORITY_OPTIONS.map((p) => {
+                    const on = priorities.includes(p.key);
+                    return (
+                      <button
+                        key={p.key}
+                        onClick={() =>
+                          setPriorities((prev) =>
+                            on ? prev.filter((x) => x !== p.key) : [...prev, p.key],
+                          )
+                        }
+                        aria-pressed={on}
+                        className={`rounded-xl border px-3.5 py-2.5 text-body font-semibold ${
+                          on ? "border-ink bg-ink text-cream" : "border-line bg-cream"
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-8 flex gap-2">
+                  <DFButton variant="quiet" onClick={() => setStep(1)}>
+                    Back
+                  </DFButton>
+                  <DFButton className="flex-1" onClick={finish} disabled={saving}>
+                    {saving ? "Setting things up…" : "Start planning my days"}
+                  </DFButton>
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
+
+        <aside aria-hidden className="hidden lg:block">
+          <div className="sticky top-12">
+            <DayPreview />
+            <div className="card mt-12 bg-cream/80 p-5">
+              <p className="text-body font-extrabold">{TIPS[step]![0]}</p>
+              <p className="mt-1 text-body-sm leading-relaxed text-inksoft">{TIPS[step]![1]}</p>
             </div>
           </div>
-
-          <DFButton className="mt-7 w-full" onClick={() => setStep(1)}>
-            Next
-          </DFButton>
-        </section>
-      )}
-
-      {step === 1 && (
-        <section className="mt-8">
-          {firstName && (
-            <p className="mb-2 text-body font-semibold text-olive">
-              Nice to meet you, {firstName}.
-            </p>
-          )}
-          <h1 className="text-display font-extrabold leading-[1.02] tracking-tight sm:text-display-lg">
-            Now the parts you can't move.
-          </h1>
-          <p className="mt-3 text-lead text-inksoft">
-            Classes, lectures, shifts, standing meetings. Upload a photo, screenshot or PDF of your
-            timetable, or type it in. You only do this once.
-          </p>
-
-          <div className="mt-6">
-            <TimetableUpload onBlocks={(found) => setBlocks((prev) => [...prev, ...found])} />
-          </div>
-
-          <div className="mt-6 card px-4 py-1">
-            <TimetableEditor
-              blocks={blocks}
-              onChange={(i, patch) =>
-                setBlocks((prev) => prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)))
-              }
-              onRemove={(i) => setBlocks((prev) => prev.filter((_, idx) => idx !== i))}
-            />
-            <div className="pb-4">
-              <AddBlockForm onAdd={(added) => setBlocks((prev) => [...prev, ...added])} />
-            </div>
-          </div>
-
-          <div className="mt-7 flex gap-2">
-            <DFButton variant="quiet" onClick={() => setStep(0)}>
-              Back
-            </DFButton>
-            <DFButton className="flex-1" onClick={() => setStep(2)}>
-              {blocks.length ? "Next" : "I'll add this later"}
-            </DFButton>
-          </div>
-        </section>
-      )}
-
-      {step === 2 && (
-        <section className="mt-8">
-          <h1 className="text-display font-extrabold leading-[1.02] tracking-tight sm:text-display-lg">
-            What matters to you right now?
-          </h1>
-          <p className="mt-3 text-lead text-inksoft">
-            Pick a few. DayFlow uses these to decide what to suggest in your free time, and to tell
-            you when one is being squeezed out.
-          </p>
-
-          <div className="mt-6 flex flex-wrap gap-2">
-            {PRIORITY_OPTIONS.map((p) => {
-              const on = priorities.includes(p.key);
-              return (
-                <button
-                  key={p.key}
-                  onClick={() =>
-                    setPriorities((prev) =>
-                      on ? prev.filter((x) => x !== p.key) : [...prev, p.key],
-                    )
-                  }
-                  aria-pressed={on}
-                  className={`rounded-xl border px-3.5 py-2.5 text-body font-semibold ${
-                    on ? "border-ink bg-ink text-cream" : "border-line bg-cream"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-8 flex gap-2">
-            <DFButton variant="quiet" onClick={() => setStep(1)}>
-              Back
-            </DFButton>
-            <DFButton className="flex-1" onClick={finish} disabled={saving}>
-              {saving ? "Setting things up…" : "Start planning my days"}
-            </DFButton>
-          </div>
-        </section>
-      )}
+        </aside>
+      </div>
     </main>
   );
 }
+
+/** One line per step on why DayFlow asks. */
+const TIPS = [
+  ["Your day has edges", "Wake and sleep times set the frame. DayFlow never plans outside them."],
+  ["Fixed stays fixed", "Everything else is planned around these blocks, never on top of them."],
+  [
+    "Priorities steer suggestions",
+    "When one keeps getting squeezed out, DayFlow notices and makes room.",
+  ],
+];
 
 const labelClass = "field-label";
 const inputClass = "field h-12 w-full text-lead [--field-bg:var(--color-cream)]";

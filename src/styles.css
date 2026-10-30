@@ -40,7 +40,9 @@
 
   --tracking-caps: 0.14em;
 
-  --shadow-card: 0 1px 2px oklch(0.25 0.02 60 / 0.05), 0 6px 16px -8px oklch(0.25 0.02 60 / 0.1);
+  --shadow-card:
+    0 1px 2px color-mix(in oklch, var(--shade) 5%, transparent),
+    0 8px 24px -14px color-mix(in oklch, var(--shade) 16%, transparent);
   --shadow-raised:
     0 2px 6px oklch(0.25 0.02 60 / 0.08), 0 18px 40px -12px oklch(0.25 0.02 60 / 0.22);
 }
@@ -112,6 +114,7 @@
   --sky: oklch(0.6452 0.0942 246.74);
   --line: oklch(0.9031 0.0241 73.59);
   --on-amber: oklch(0.2275 0.0217 60.06);
+  --shade: oklch(0.2275 0.0217 60.06);
 
   --background: var(--paper);
   --foreground: var(--ink);
@@ -138,6 +141,7 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shade: oklch(0 0 0);
   --ink: oklch(0.96 0.008 84);
   --inksoft: oklch(0.72 0.018 70);
   --paper: oklch(0.19 0.014 60);
@@ -180,6 +184,7 @@
 [data-theme="contrast"] {
   color-scheme: dark;
   --shadow-card: none;
+  --shade: oklch(0 0 0);
   --ink: oklch(1 0 0);
   --inksoft: oklch(0.86 0 0);
   --paper: oklch(0.13 0 0);
@@ -233,6 +238,84 @@
 
 @utility tnum {
   font-variant-numeric: tabular-nums;
+}
+
+/* a deeper lift for floating things: the phone tab bar and hero cards */
+@utility shadow-soft {
+  box-shadow:
+    0 1px 2px color-mix(in oklch, var(--shade) 6%, transparent),
+    0 12px 32px -12px color-mix(in oklch, var(--shade) 22%, transparent);
+}
+
+/* warm glow behind hero areas; reads as paper catching light, not a gradient banner */
+@utility bg-glow {
+  background-image:
+    radial-gradient(
+      60% 50% at 85% 0%,
+      color-mix(in oklch, var(--amber) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(50% 45% at 0% 20%, color-mix(in oklch, var(--olive) 16%, transparent), transparent 70%);
+}
+
+/* fine dot grid, like planner paper */
+@utility bg-dots {
+  background-image: radial-gradient(
+    color-mix(in oklch, var(--ink) 12%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--olive) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+@keyframes fill {
+  from {
+    width: 0;
+  }
+}
+
+/* staggered entrance: set --d on the element for its delay */
+@utility animate-rise {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+/* opacity only, so fixed-position dialogs inside never lose the viewport */
+@utility animate-fade {
+  animation: fade 0.35s ease-out backwards;
+}
+@utility animate-float {
+  animation: float 5s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+@utility animate-pulse-ring {
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+@utility animate-fill {
+  animation: fill 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: var(--d, 0ms);
 }
 
 /* the one surface: cards, panels and sheets' inner blocks */
@@ -348,6 +431,7 @@
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
 }
