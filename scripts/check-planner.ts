@@ -50,7 +50,7 @@ import { buildBriefing } from "@/lib/briefing";
 import { readUi, resolveTheme, shows } from "@/lib/modes";
 import { callName, cheer, countPhrase, daySummary, greetingLine, streakDays } from "@/lib/personal";
 import { b64url, encryptPayload, generateVapidKeys, vapidHeader } from "@/lib/webpush.server";
-import { addDays, parseClock, toMinutes, weekdayOf } from "@/lib/time";
+import { addDays, parseClock, readWhen, toMinutes, weekdayOf } from "@/lib/time";
 import { deadlineUrgency } from "@/lib/academics";
 import { typeLabel } from "@/lib/planner-rules";
 import { nextRing, oneOffDate, readAlarms, repeatLabel, ringTimes, type Alarm } from "@/lib/alarms";
@@ -1497,5 +1497,27 @@ assert.deepEqual(normalizeDeadlines("nothing", "2026-10-21"), []);
   );
   assert.deepEqual(readYearCalendars(undefined), []);
 }
+
+// typed titles: the when comes out, the rest stays the title
+assert.deepEqual(readWhen("Gym tomorrow at 6pm for 45 min", MON), {
+  title: "Gym",
+  date: "2026-10-20",
+  start: "18:00",
+  minutes: 45,
+});
+assert.deepEqual(readWhen("Call mom on Friday at 6", MON), {
+  title: "Call mom",
+  date: "2026-10-23",
+  start: "18:00",
+});
+assert.deepEqual(readWhen("Revise 9:30am for 2h", MON), {
+  title: "Revise",
+  start: "09:30",
+  minutes: 120,
+});
+assert.equal(readWhen("Monday standup", MON)?.date, MON, "a weekday name today means today");
+assert.equal(readWhen("Read 3 chapters", MON), null, "a bare number is not a time");
+assert.equal(readWhen("Monster hunt", MON), null);
+assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
 
 console.log("planner checks passed");

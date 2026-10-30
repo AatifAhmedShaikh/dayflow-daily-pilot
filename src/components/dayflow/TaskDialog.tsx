@@ -6,7 +6,16 @@ import { CategoryPicker } from "./Categories";
 import { categoryPayload } from "@/lib/categories";
 import { usePrefs, useTaskMutations, type Category, type Task } from "@/lib/api";
 import { readReminderSettings } from "@/lib/notifications";
-import { fmtTime, fromMinutes, isoDate, longDate, nowMinutes } from "@/lib/time";
+import {
+  addDays,
+  fmtTime,
+  fromMinutes,
+  isoDate,
+  longDate,
+  nowMinutes,
+  readWhen,
+  toMinutes,
+} from "@/lib/time";
 
 export type TaskDraft = {
   id?: string;
@@ -109,6 +118,21 @@ export function TaskDialog({
   const set = <K extends keyof TaskDraft>(key: K, v: TaskDraft[K]) =>
     setValue({ ...value, [key]: v });
 
+  // "Gym tomorrow at 6pm" offers to fill the date and time; one tap applies it
+  const today = isoDate();
+  const when = value.id ? null : readWhen(value.title, today);
+  const picked = when && {
+    ...value,
+    title: when.title,
+    date: when.date ?? value.date,
+    start_time: when.start ?? value.start_time,
+    end_time: fromMinutes(
+      toMinutes(when.start ?? value.start_time) +
+        (when.minutes ??
+          Math.max(15, toMinutes(value.end_time) - toMinutes(value.start_time) || 60)),
+    ),
+  };
+
   return (
     <div
       className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 p-0 sm:items-center sm:p-6"
@@ -148,10 +172,25 @@ export function TaskDialog({
               required
               value={value.title}
               onChange={(e) => set("title", e.target.value)}
-              placeholder="Revise graph algorithms"
+              placeholder="Revise graph algorithms tomorrow at 5pm"
               className={inputClass}
             />
           </label>
+          {picked && (
+            <button
+              type="button"
+              onClick={() => setValue(picked)}
+              className="-mt-3 inline-flex min-h-9 items-center rounded-full border border-olive/40 bg-olive/8 px-3.5 text-[13px] font-semibold text-ink hover:bg-olive/15"
+            >
+              Set to{" "}
+              {picked.date === today
+                ? "today"
+                : picked.date === addDays(today, 1)
+                  ? "tomorrow"
+                  : longDate(picked.date)}
+              , {picked.start_time} to {picked.end_time}
+            </button>
+          )}
 
           <div>
             <span className={labelClass}>Kind</span>
