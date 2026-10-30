@@ -515,13 +515,19 @@ assert.deepEqual(
   always.map((r) => [r.type, r.title, new Date(r.scheduled_for).getHours()]),
   [
     ["morning", "Good morning, Aatif", 6],
+    ["fun_fact", "Fun fact for today", 6],
     ["wind_down", "Time to wind down, Aatif", 22],
   ],
+);
+assert.equal(
+  (Date.parse(always[1]!.scheduled_for) - Date.parse(always[0]!.scheduled_for)) / 60_000,
+  10,
+  "the fun fact comes ten minutes after good morning",
 );
 assert.equal(always[0]!.message, "Hope we have a great day ahead.");
 assert.equal(
   new Date(
-    dailyGreetings({ date: MON, wakeTime: "07:00", sleepTime: "00:30" })[1]!.scheduled_for,
+    dailyGreetings({ date: MON, wakeTime: "07:00", sleepTime: "00:30" })[2]!.scheduled_for,
   ).getHours(),
   23,
   "a past-midnight bedtime winds down the evening before",
@@ -1950,6 +1956,21 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
     earned,
   );
   assert.ok(later.list.filter((a) => a.earned).length === earned.size);
+}
+
+// 90 fun facts, a new one each day, all of them before any comes round again
+{
+  const { FUN_FACTS, funFactFor } = await import("@/lib/fun-facts");
+  assert.equal(FUN_FACTS.length, 90);
+  assert.equal(new Set(FUN_FACTS).size, 90, "no repeats in the list");
+  assert.ok(
+    FUN_FACTS.every((f) => f.length <= 120 && !/[\u2013\u2014!]/.test(f)),
+    "short, calm, no long dashes",
+  );
+  const days = Array.from({ length: 90 }, (_, i) => funFactFor(addDays("2026-10-30", i)));
+  assert.equal(new Set(days).size, 90, "90 days in a row never repeat");
+  assert.equal(funFactFor("2026-10-30"), funFactFor(addDays("2026-10-30", 90)));
+  assert.ok(FUN_FACTS.includes(funFactFor("2020-02-29")), "dates before the start still work");
 }
 
 console.log("planner checks passed");

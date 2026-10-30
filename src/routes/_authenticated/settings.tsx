@@ -9,6 +9,7 @@ import { Sheet } from "@/components/dayflow/Sheet";
 import { LoadingRows } from "@/components/dayflow/States";
 import { ModeSwitcher } from "@/components/dayflow/ModePanel";
 import { RewardSettings } from "@/components/dayflow/Achievements";
+import { funFactFor } from "@/lib/fun-facts";
 import {
   AddBlockForm,
   TimetableEditor,
@@ -418,8 +419,8 @@ function SettingsPage() {
               <NotificationSetup />
               <SampleNotifications />
               <p className="mt-3 text-body-sm text-inksoft">
-                Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
-                minutes before bed. Those two are always on.
+                Every day you'll get a good-morning hello when you wake up, a fun fact ten minutes
+                later, and a wind-down nudge 45 minutes before bed. Those are always on.
               </p>
               <div className="mt-3 space-y-2">
                 {(
@@ -756,6 +757,12 @@ function SampleNotifications() {
       label: "Good morning",
       title: `Good morning${who}`,
       body: `Hope we have a great day ahead.${cls ? ` First up ${cls.title} at ${fmtClock(fmtTime(cls.start_time))}.` : ""}`,
+    },
+    {
+      key: "fact",
+      label: "Fun fact",
+      title: "Fun fact for today",
+      body: funFactFor(isoDate()),
     },
     {
       key: "class",
