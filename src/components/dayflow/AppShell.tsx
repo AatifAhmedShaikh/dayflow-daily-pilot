@@ -168,7 +168,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[232px_1fr]">
-      <aside className="sticky top-0 z-30 border-b border-line bg-cream/95 px-4 py-2.5 backdrop-blur min-[900px]:flex min-[900px]:h-screen min-[900px]:flex-col min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r min-[900px]:bg-cream min-[900px]:px-4 min-[900px]:py-6">
+      <aside className="sticky top-0 z-30 border-b border-line bg-cream px-4 py-2.5 min-[900px]:flex min-[900px]:h-screen min-[900px]:flex-col min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r min-[900px]:bg-cream min-[900px]:px-4 min-[900px]:py-6">
         <div className="flex items-center justify-between gap-2 min-[900px]:block">
           <Link to="/today" className="flex items-center gap-2.5 min-[900px]:px-2">
             <img src="/logo.png" alt="" width={36} height={36} className="size-8 shrink-0" />
