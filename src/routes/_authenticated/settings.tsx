@@ -301,7 +301,7 @@ function SettingsPage() {
         {tab === "you" && (
           <section className="card p-5">
             <h2 className="text-title font-bold">You and your day</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="block">
                 <span className={label}>Name</span>
                 <input
@@ -447,7 +447,7 @@ function SettingsPage() {
                 ))}
               </div>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="block">
                   <span className={label}>Remind me this early</span>
                   <select
@@ -1251,7 +1251,7 @@ function HolidaySettings() {
         Government holidays and festivals for where you are, on Today, This week and the month
         calendar.
       </p>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block">
           <span className={label}>Country</span>
           <select
@@ -1330,7 +1330,7 @@ function LookAndModes() {
       </p>
       <p className={`${label} mt-4`}>Mode</p>
       <ModeSwitcher />
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="block">
           <span className={label}>Theme</span>
           <select
@@ -1373,7 +1373,7 @@ function LookAndModes() {
           </span>
         </summary>
         <p className={`${label} mt-4`}>Theme for each mode</p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {MODES.map((m) => (
             <label key={m.key} className="flex items-center gap-3 text-body-sm">
               <span className="w-24 shrink-0">{m.label}</span>

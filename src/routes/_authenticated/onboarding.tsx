@@ -159,7 +159,7 @@ function Onboarding() {
 
   return (
     <main className="min-h-screen bg-paper bg-glow">
-      <div className="mx-auto grid w-full max-w-[1120px] gap-12 px-5 py-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-16">
+      <div className="mx-auto grid grid-cols-1 w-full max-w-[1120px] gap-12 px-5 py-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-16">
         <div className="mx-auto w-full max-w-2xl">
           <div className="mb-8 flex items-center gap-2.5">
             <img src="/logo.png" alt="" width={32} height={32} className="size-8" />

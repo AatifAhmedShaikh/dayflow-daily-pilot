@@ -159,7 +159,7 @@ function Landing({ known }: { known: string }) {
         {/* hero */}
         <section className="relative bg-glow">
           <div className="pointer-events-none absolute inset-0 bg-dots [mask-image:linear-gradient(to_bottom,black,transparent_85%)] opacity-60" />
-          <div className="relative mx-auto grid max-w-[1160px] items-center gap-14 px-4 pb-20 pt-12 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pb-28">
+          <div className="relative mx-auto grid grid-cols-1 max-w-[1160px] items-center gap-14 px-4 pb-20 pt-12 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pb-28">
             <div>
               <p
                 className="inline-flex items-center gap-2 rounded-full border border-line bg-cream/80 px-3 py-1 text-[12px] font-semibold text-inksoft animate-rise"
@@ -241,7 +241,7 @@ function Landing({ known }: { known: string }) {
               eyebrow="How it works"
               title="Set it up once. Feel the difference by lunch."
             />
-            <ol className="mt-12 grid gap-4 md:grid-cols-3">
+            <ol className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3">
               {STEPS.map((s, i) => (
                 <li key={s.title} className="relative rounded-3xl border border-line bg-paper p-6">
                   <span className="absolute right-6 top-5 font-display text-[44px] font-extrabold leading-none text-ink/8">
@@ -265,7 +265,7 @@ function Landing({ known }: { known: string }) {
               eyebrow="Everything in one place"
               title="Not another to-do list. A plan for the whole day."
             />
-            <div className="mt-12 grid gap-4 md:grid-cols-6">
+            <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-6">
               <Tile
                 className="md:col-span-4"
                 icon={GraduationCap}

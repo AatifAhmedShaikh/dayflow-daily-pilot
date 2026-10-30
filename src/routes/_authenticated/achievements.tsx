@@ -157,7 +157,7 @@ function Body({ result }: { result: Result }) {
         return (
           <section key={g} aria-label={g}>
             <h2 className="caps mb-3 text-inksoft">{g}</h2>
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {items.map((a) => {
                 const hidden = a.secret && !a.earned;
                 return (

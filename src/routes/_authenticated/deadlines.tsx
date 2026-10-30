@@ -154,7 +154,7 @@ function DeadlinesPage() {
             Add an exam, a bill or a milestone below, or read them from a photo of your schedule.
           </EmptyState>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {shown.map(({ d, ms }) => {
               const t = tone(d, ms);
               const warnSpan = Math.max(1, d.warn_days) * 86_400_000;
@@ -163,7 +163,9 @@ function DeadlinesPage() {
                 <li key={d.id} className="card p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate text-lead font-bold">{d.title}</p>
+                      <p className="line-clamp-2 break-words text-lead font-bold" title={d.title}>
+                        {d.title}
+                      </p>
                       <p className="text-caption text-inksoft">
                         {typeLabel(d.type)} · {longDate(d.date)}
                         {d.due_time ? ` · ${fmtTime(d.due_time)}` : ""}
@@ -347,7 +349,7 @@ function DeadlinesPage() {
           </form>
         </section>
 
-        <div className="grid items-start gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
           <DeadlineUpload existing={deadlines.data ?? []} source="any" />
           <DeadlineUpload existing={deadlines.data ?? []} source="classroom" />
         </div>
