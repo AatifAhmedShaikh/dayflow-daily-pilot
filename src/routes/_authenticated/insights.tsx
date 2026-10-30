@@ -162,7 +162,7 @@ function InsightsPage() {
               )}
             </section>
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <section className="card p-5">
                 <h2 className={heading}>When you do your best work</h2>
                 <p className="mt-1.5 text-title font-bold">
@@ -245,7 +245,7 @@ function InsightsPage() {
               </section>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <section className="card p-5">
                 <h2 className={heading}>Repeatedly postponed</h2>
                 {(postponed.data ?? []).length ? (

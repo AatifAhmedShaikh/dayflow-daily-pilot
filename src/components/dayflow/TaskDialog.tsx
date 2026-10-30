@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { Sheet } from "./Sheet";
 import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
@@ -20,6 +20,7 @@ import {
   weekdayOf,
 } from "@/lib/time";
 import { DAY_SHORT, repeatLabel, stopSeries } from "@/lib/repeat";
+import { readSteps, type Step } from "@/lib/steps";
 import { useQueryClient } from "@tanstack/react-query";
 
 export type TaskDraft = {
@@ -39,6 +40,7 @@ export type TaskDraft = {
   repeat: number[];
   /** set when this is one copy of a repeating task */
   series_id?: string | null;
+  steps: Step[];
 };
 
 /** Columns to write for a draft, shared by every screen that adds or edits tasks. */
@@ -55,6 +57,7 @@ export function draftPayload(d: TaskDraft) {
     category_key: d.category_key ?? d.category,
     priority: d.priority,
     remind_before: d.remind_before,
+    steps: d.steps.filter((s) => s.title.trim()),
     ...(d.repeat.length && !d.id ? { repeat: d.repeat } : {}),
   };
 }
@@ -82,6 +85,7 @@ export function emptyDraft(date: string, start = "", end = ""): TaskDraft {
     priority: 2,
     remind_before: null,
     repeat: [],
+    steps: [],
   };
 }
 
@@ -99,6 +103,7 @@ export function draftFromTask(t: Task): TaskDraft {
     remind_before: t.remind_before,
     repeat: [],
     series_id: t.series_id,
+    steps: readSteps(t.steps),
   };
 }
 
@@ -248,6 +253,8 @@ export function TaskDialog({
             </div>
           )}
         </fieldset>
+
+        <StepsEditor steps={value.steps} onChange={(steps) => set("steps", steps)} />
 
         {moreOpen ? (
           <>
@@ -407,6 +414,78 @@ export function TaskDialog({
         </div>
       </form>
     </Sheet>
+  );
+}
+
+/** Break a task into smaller steps. Enter adds the next one. */
+function StepsEditor({ steps, onChange }: { steps: Step[]; onChange: (s: Step[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [next, setNext] = useState("");
+  if (!steps.length && !open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="text-body-sm font-semibold text-inksoft underline"
+      >
+        + Break it into steps
+      </button>
+    );
+  const add = () => {
+    const title = next.trim();
+    if (!title) return;
+    onChange([...steps, { id: crypto.randomUUID(), title, done: false }]);
+    setNext("");
+  };
+  const put = (id: string, patch: Partial<Step>) =>
+    onChange(steps.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  return (
+    <fieldset>
+      <legend className={labelClass}>
+        Steps{steps.length > 0 && ` · ${steps.filter((s) => s.done).length} of ${steps.length}`}
+      </legend>
+      <ul className="space-y-1.5">
+        {steps.map((s) => (
+          <li key={s.id} className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={s.done}
+              onChange={(e) => put(s.id, { done: e.target.checked })}
+              aria-label={`Done: ${s.title}`}
+              className="size-5 shrink-0 accent-olive"
+            />
+            <input
+              value={s.title}
+              onChange={(e) => put(s.id, { title: e.target.value })}
+              aria-label="Step"
+              className={`field-sm min-w-0 flex-1 ${s.done ? "text-inksoft line-through" : ""}`}
+            />
+            <button
+              type="button"
+              onClick={() => onChange(steps.filter((x) => x.id !== s.id))}
+              aria-label={`Remove ${s.title}`}
+              className="grid size-8 shrink-0 place-items-center rounded-full text-inksoft hover:bg-ink/5"
+            >
+              <X size={15} aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <input
+        autoFocus={open && !steps.length}
+        value={next}
+        onChange={(e) => setNext(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          add();
+        }}
+        onBlur={add}
+        placeholder={steps.length ? "Add another step" : "First step"}
+        aria-label="New step"
+        className="field-sm mt-1.5 w-full"
+      />
+    </fieldset>
   );
 }
 

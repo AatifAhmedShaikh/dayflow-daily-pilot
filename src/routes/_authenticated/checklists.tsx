@@ -7,12 +7,18 @@ import { DFButton } from "@/components/dayflow/Button";
 import {
   checklistItems,
   useChecklistMutations,
-  useChecklistRuns,
   useChecklists,
+  useUi,
+  useUpdateUi,
   type Checklist,
 } from "@/lib/api";
+import {
+  RoutineHistory,
+  RoutineSchedule,
+  RoutineTicks,
+  useRun,
+} from "@/components/dayflow/Routines";
 import { isoDate, shortDate } from "@/lib/time";
-import { haptic } from "@/lib/haptics";
 import { useQueryClient } from "@tanstack/react-query";
 import { removeWithUndo } from "@/lib/undo";
 import { EmptyState, LoadingRows } from "@/components/dayflow/States";
@@ -38,7 +44,59 @@ export const Route = createFileRoute("/_authenticated/checklists")({
   component: ChecklistsPage,
 });
 
+// "(5 min)" at the end of a step gives it a time limit when the routine runs
 const TEMPLATES: { title: string; items: string[] }[] = [
+  {
+    title: "Morning routine",
+    items: [
+      "Drink a glass of water (2 min)",
+      "Stretch (5 min)",
+      "Shower and get ready (20 min)",
+      "Breakfast (15 min)",
+      "Look over today's plan (5 min)",
+    ],
+  },
+  {
+    title: "Study session",
+    items: [
+      "Clear the desk and silence your phone (2 min)",
+      "Review last session's notes (10 min)",
+      "Focused study block (25 min)",
+      "Short break (5 min)",
+      "Second study block (25 min)",
+      "Test yourself on what you covered (10 min)",
+      "Note what to do next time (3 min)",
+    ],
+  },
+  {
+    title: "Work day start",
+    items: [
+      "Check calendar and messages (10 min)",
+      "Pick today's top three (5 min)",
+      "First deep work block (50 min)",
+      "Stand up and stretch (5 min)",
+    ],
+  },
+  {
+    title: "Home workout",
+    items: [
+      "Warm-up (5 min)",
+      "Strength circuit (20 min)",
+      "Cardio (10 min)",
+      "Cool down and stretch (5 min)",
+      "Drink water and log the workout (2 min)",
+    ],
+  },
+  {
+    title: "Evening wind-down",
+    items: [
+      "Tidy the desk (5 min)",
+      "Set out tomorrow's things (5 min)",
+      "Close the day in DayFlow (3 min)",
+      "Screens off and read (20 min)",
+      "Lights out",
+    ],
+  },
   {
     title: "Gym session",
     items: [
@@ -154,6 +212,7 @@ function ChecklistsPage() {
           subtitle="Tick through them each day. Change one and save it as a new version, so you can always go back."
         />
 
+        {groups.length > 0 && <Vacation />}
         {!groups.length && templates}
 
         {creating && (
@@ -183,7 +242,7 @@ function ChecklistsPage() {
             itself.
           </EmptyState>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {groups.map((g) => (
               <ChecklistCard
                 key={g.active.title}
@@ -220,30 +279,12 @@ function ChecklistCard({
 }) {
   const m = useChecklistMutations();
   const qc = useQueryClient();
-  const runs = useChecklistRuns(date);
+  const updateUi = useUpdateUi();
   const [editing, setEditing] = useState(false);
-  const items = checklistItems(active);
-  const run = (runs.data ?? []).find((r) => r.checklist_id === active.id);
-  const done = new Set(Array.isArray(run?.done) ? (run.done as number[]) : []);
+  const { items, done, reset } = useRun(active, date);
   const ordered = [...versions].sort((a, b) => a.created_at.localeCompare(b.created_at));
   const previous = ordered[ordered.indexOf(active) - 1];
   const changes = previous ? diff(checklistItems(previous), items) : null;
-
-  const tick = (i: number) => {
-    const next = new Set(done);
-    if (next.has(i)) next.delete(i);
-    else next.add(i);
-    m.tick.mutate(
-      { checklist_id: active.id, date, done: [...next].sort((a, b) => a - b) },
-      {
-        onSuccess: () => {
-          if (next.size === items.length && items.length)
-            toast.success(`${active.title}: all done.`);
-        },
-      },
-    );
-  };
-
   if (editing)
     return (
       <Editor
@@ -254,8 +295,12 @@ function ChecklistCard({
         onSave={async (title, list, asNew) => {
           try {
             // a rename applies to every version so they stay together
-            if (title !== active.title)
+            if (title !== active.title) {
               await Promise.all(versions.map((v) => m.update.mutateAsync({ id: v.id, title })));
+              updateUi.save((cur) => ({
+                routines: cur.routines.map((r) => (r.title === active.title ? { ...r, title } : r)),
+              }));
+            }
             if (asNew) {
               const n = Math.max(
                 0,
@@ -303,31 +348,9 @@ function ChecklistCard({
         )}
       </div>
 
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
-        <div
-          className="h-full rounded-full bg-olive transition-[width]"
-          style={{ width: `${items.length ? (done.size / items.length) * 100 : 0}%` }}
-        />
-      </div>
-
-      <ul className="mt-3 space-y-1">
-        {items.map((item, i) => (
-          <li key={`${i}-${item}`}>
-            <label className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 text-body hover:bg-ink/5">
-              <input
-                type="checkbox"
-                checked={done.has(i)}
-                onChange={() => {
-                  haptic(done.has(i) ? 8 : [12, 40, 16]);
-                  tick(i);
-                }}
-                className="size-4 accent-[var(--olive)]"
-              />
-              <span className={done.has(i) ? "text-inksoft line-through" : ""}>{item}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
+      <RoutineTicks list={active} date={date} />
+      <RoutineSchedule title={active.title} />
+      <RoutineHistory list={active} />
 
       {changes && (changes.added.length > 0 || changes.removed.length > 0) && (
         <p className="mt-3 text-caption text-inksoft">
@@ -346,10 +369,7 @@ function ChecklistCard({
           Edit
         </button>
         {done.size > 0 && (
-          <button
-            className="underline"
-            onClick={() => m.tick.mutate({ checklist_id: active.id, date, done: [] })}
-          >
+          <button className="underline" onClick={reset}>
             Reset today
           </button>
         )}
@@ -410,6 +430,9 @@ function Editor({
       </label>
       <label className="mt-3 block text-meta font-semibold">
         Items, one per line
+        <span className="block font-normal text-inksoft">
+          End a line with (5 min) to give that step a time limit.
+        </span>
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -435,6 +458,75 @@ function Editor({
           Cancel
         </DFButton>
       </div>
+    </section>
+  );
+}
+
+/** Days off: routines take a break unless they're set to run on vacation. */
+function Vacation() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const today = isoDate();
+  const [from, setFrom] = useState(ui.vacation?.from ?? today);
+  const [to, setTo] = useState(ui.vacation?.to ?? today);
+  const on = ui.vacation && ui.vacation.to >= today;
+  return (
+    <section className="card p-5" aria-label="Vacation and exam weeks">
+      <h2 className="text-lead font-bold">Vacation and exam weeks</h2>
+      <p className="mt-1 text-body-sm text-inksoft">
+        Exam weeks are worked out from your exams: the seven days before each one. On vacation,
+        routines rest unless you've set them to run on vacation too.
+      </p>
+      {on ? (
+        <p className="mt-3 flex flex-wrap items-center gap-3 text-body-sm">
+          <span className="font-semibold">
+            On vacation {shortDate(ui.vacation!.from)} to {shortDate(ui.vacation!.to)}
+          </span>
+          <button
+            type="button"
+            className="font-semibold underline"
+            onClick={() => updateUi.save({ vacation: null })}
+          >
+            End it
+          </button>
+        </p>
+      ) : (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (to < from) {
+              toast.error("The vacation needs to end after it starts.");
+              return;
+            }
+            updateUi.save({ vacation: { from, to } });
+            toast.success(`Vacation set, ${shortDate(from)} to ${shortDate(to)}.`);
+          }}
+        >
+          <label className="text-meta font-semibold">
+            From
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              className="field-sm mt-1 block"
+            />
+          </label>
+          <label className="text-meta font-semibold">
+            To
+            <input
+              type="date"
+              value={to}
+              min={from}
+              onChange={(e) => setTo(e.target.value)}
+              className="field-sm mt-1 block"
+            />
+          </label>
+          <DFButton size="sm" type="submit">
+            Set vacation
+          </DFButton>
+        </form>
+      )}
     </section>
   );
 }

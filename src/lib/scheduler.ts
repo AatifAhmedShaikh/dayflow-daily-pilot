@@ -67,6 +67,44 @@ function busyIntervals(blocks: Block[], tasks: Task[], extra: Gap[] = []): Gap[]
   return items.sort((a, b) => a.start - b.start);
 }
 
+// a flat guess for tasks with no time, until their real lengths are tracked
+const ANYTIME_GUESS = 30;
+
+/**
+ * Whether the rest of a day holds more than fits: minutes still planned against minutes
+ * not taken by fixed commitments. `movable` is the flexible work (no set time, not tied to
+ * a deadline), least important first, just enough to bring the day back within its hours.
+ */
+export function dayLoad(
+  blocks: Block[],
+  tasks: Task[],
+  wake: string,
+  sleep: string,
+  after: number | null = null,
+) {
+  const from = Math.max(toMinutes(wake), after ?? 0);
+  const to = Math.max(toMinutes(wake) + 60, toMinutes(sleep));
+  const free = freeGaps(blocks, [], wake, sleep, 1, { after }).reduce(
+    (sum, g) => sum + g.end - g.start,
+    0,
+  );
+  const open = tasks.filter((t) => t.status === "planned" && !t.started_at);
+  let need = 0;
+  for (const t of open) {
+    const span = taskSpan(t);
+    need += span ? Math.max(0, Math.min(span.end, to) - Math.max(span.start, from)) : ANYTIME_GUESS;
+  }
+  const over = need - free;
+  const movable: Task[] = [];
+  for (const t of open
+    .filter((t) => !t.start_time && !t.deadline_id)
+    .sort((a, b) => b.priority - a.priority)) {
+    if (movable.length * ANYTIME_GUESS >= over) break;
+    movable.push(t);
+  }
+  return { need, free, over, movable };
+}
+
 /** `blocks` must already be the blocks for that one day (see blocksForDate). */
 export function freeGaps(
   blocks: Block[],

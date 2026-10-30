@@ -20,6 +20,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AlarmWatcher } from "./Clock";
 import { FocusBar } from "./FocusBar";
 import { Sheet } from "./Sheet";
+import { AskDayFlow } from "./Ask";
+import { AchievementWatcher } from "./Achievements";
 import { SearchButton } from "./Search";
 import { signOut } from "@/hooks/useAuth";
 import { useFocusState } from "@/lib/focus-timer";
@@ -79,6 +81,7 @@ const SECTIONS: Section[] = [
       { to: "/insights", label: "Insights" },
       { to: "/balance", label: "Goals" },
       { to: "/reflection", label: "Reflection" },
+      { to: "/achievements", label: "Achievements" },
     ],
   },
   {
@@ -186,7 +189,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[232px_1fr]">
+    <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[232px_minmax(0,1fr)]">
       <aside className="sticky top-0 z-30 border-b border-line bg-cream px-4 py-2.5 min-[900px]:flex min-[900px]:h-screen min-[900px]:flex-col min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r min-[900px]:bg-cream min-[900px]:px-4 min-[900px]:py-6">
         <div className="flex items-center justify-between gap-2 min-[900px]:block">
           <Link to="/today" className="flex items-center gap-2.5 min-[900px]:px-2">
@@ -256,6 +259,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <RunningTaskCard />
           <FocusBar />
           <AlarmWatcher />
+          <AskDayFlow />
+          <AchievementWatcher />
           <div className="animate-fade">{children}</div>
         </div>
       </main>
@@ -377,13 +382,13 @@ function SectionTabs({ section }: { section: Section }) {
   return (
     <nav
       aria-label={section.label}
-      className="mb-6 flex w-full gap-1 rounded-full bg-ink/6 p-1 sm:w-fit"
+      className="mb-6 flex w-full gap-1 overflow-x-auto rounded-full bg-ink/6 p-1 [scrollbar-width:none] sm:w-fit"
     >
       {section.pages.map((p) => (
         <Link
           key={p.to}
           to={p.to}
-          className="flex h-9 flex-1 items-center justify-center rounded-full px-4 text-meta font-semibold text-inksoft transition-colors hover:text-ink sm:flex-none"
+          className="flex h-9 flex-1 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2 text-meta font-semibold text-inksoft transition-colors hover:text-ink sm:flex-none sm:px-4"
           activeProps={{ className: "bg-cream !text-ink shadow-sm" }}
         >
           {p.label}

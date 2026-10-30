@@ -62,7 +62,31 @@ export type UiPrefs = {
   intention: { date: string; text: string } | null;
   /** things to do one day, with no date yet */
   someday: { id: string; title: string }[];
+  /** checklists that show up on Today at a part of the day, by checklist title */
+  routines: Routine[];
+  /** achievements and XP: shown at all, and whether unlocking one pops up a note */
+  rewards: { on: boolean; notify: boolean };
+  /** days off: routines rest unless they're set to run on vacation */
+  vacation: { from: string; to: string } | null;
 };
+
+export type Routine = {
+  title: string;
+  when: "morning" | "afternoon" | "evening";
+  days: number[];
+  /** which kinds of day it runs on; unset = normal days and exam weeks */
+  during?: ("normal" | "exams" | "vacation")[];
+  /** set aside until resumed */
+  paused?: boolean;
+  /** a date it's skipped on */
+  skip?: string;
+  /** a nudge when a step's time is up; on unless switched off */
+  remind?: boolean;
+  /** the day it was first put on Today, so history starts there */
+  since?: string;
+};
+const WHEN = ["morning", "afternoon", "evening"];
+const KINDS = ["normal", "exams", "vacation"];
 
 export function readUi(raw: Json | undefined | null): UiPrefs {
   const r = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Partial<UiPrefs>;
@@ -84,6 +108,29 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     someday: Array.isArray(r.someday)
       ? r.someday.filter((x) => typeof x?.id === "string" && typeof x?.title === "string")
       : [],
+    rewards: { on: r.rewards?.on !== false, notify: r.rewards?.notify !== false },
+    vacation:
+      typeof r.vacation?.from === "string" && typeof r.vacation?.to === "string"
+        ? r.vacation
+        : null,
+    routines: Array.isArray(r.routines)
+      ? r.routines
+          .filter(
+            (x) => typeof x?.title === "string" && WHEN.includes(x?.when) && Array.isArray(x?.days),
+          )
+          .map((x) => ({
+            title: x.title,
+            when: x.when,
+            days: x.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6),
+            ...(Array.isArray(x.during)
+              ? { during: x.during.filter((k) => KINDS.includes(k)) }
+              : {}),
+            ...(x.paused === true ? { paused: true } : {}),
+            ...(typeof x.skip === "string" ? { skip: x.skip } : {}),
+            ...(x.remind === false ? { remind: false } : {}),
+            ...(typeof x.since === "string" ? { since: x.since } : {}),
+          }))
+      : [],
   };
 }
 
@@ -103,4 +150,12 @@ export function resolveTheme(
   const dark =
     from < until ? at.minute >= from && at.minute < until : at.minute >= from || at.minute < until;
   return dark ? "dark" : "light";
+}
+
+/** Which part of the day a minute falls in, given when someone wakes and sleeps. */
+export function partOfDay(at: number, wake: string, sleep: string): Routine["when"] | null {
+  // a bedtime after midnight means the evening runs to the end of the day
+  const end = minute(sleep) > minute(wake) ? minute(sleep) : 24 * 60;
+  if (at < minute(wake) || at >= end) return null;
+  return at < 12 * 60 ? "morning" : at < 17 * 60 ? "afternoon" : "evening";
 }

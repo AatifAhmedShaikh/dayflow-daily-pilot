@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedAcademicsRouteImport } from './routes/_authenticated/academics'
+import { Route as AuthenticatedAchievementsRouteImport } from './routes/_authenticated/achievements'
 import { Route as AuthenticatedBalanceRouteImport } from './routes/_authenticated/balance'
 import { Route as AuthenticatedChecklistsRouteImport } from './routes/_authenticated/checklists'
 import { Route as AuthenticatedConnectRouteImport } from './routes/_authenticated/connect'
@@ -54,6 +55,12 @@ const AuthenticatedAcademicsRoute = AuthenticatedAcademicsRouteImport.update({
   path: '/academics',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAchievementsRoute =
+  AuthenticatedAchievementsRouteImport.update({
+    id: '/achievements',
+    path: '/achievements',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedBalanceRoute = AuthenticatedBalanceRouteImport.update({
   id: '/balance',
   path: '/balance',
@@ -135,6 +142,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/academics': typeof AuthenticatedAcademicsRoute
+  '/achievements': typeof AuthenticatedAchievementsRoute
   '/balance': typeof AuthenticatedBalanceRoute
   '/checklists': typeof AuthenticatedChecklistsRoute
   '/connect': typeof AuthenticatedConnectRoute
@@ -156,6 +164,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/academics': typeof AuthenticatedAcademicsRoute
+  '/achievements': typeof AuthenticatedAchievementsRoute
   '/balance': typeof AuthenticatedBalanceRoute
   '/checklists': typeof AuthenticatedChecklistsRoute
   '/connect': typeof AuthenticatedConnectRoute
@@ -179,6 +188,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/academics': typeof AuthenticatedAcademicsRoute
+  '/_authenticated/achievements': typeof AuthenticatedAchievementsRoute
   '/_authenticated/balance': typeof AuthenticatedBalanceRoute
   '/_authenticated/checklists': typeof AuthenticatedChecklistsRoute
   '/_authenticated/connect': typeof AuthenticatedConnectRoute
@@ -202,6 +212,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/academics'
+    | '/achievements'
     | '/balance'
     | '/checklists'
     | '/connect'
@@ -223,6 +234,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/academics'
+    | '/achievements'
     | '/balance'
     | '/checklists'
     | '/connect'
@@ -245,6 +257,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/_authenticated/academics'
+    | '/_authenticated/achievements'
     | '/_authenticated/balance'
     | '/_authenticated/checklists'
     | '/_authenticated/connect'
@@ -306,6 +319,13 @@ declare module '@tanstack/react-router' {
       path: '/academics'
       fullPath: '/academics'
       preLoaderRoute: typeof AuthenticatedAcademicsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/achievements': {
+      id: '/_authenticated/achievements'
+      path: '/achievements'
+      fullPath: '/achievements'
+      preLoaderRoute: typeof AuthenticatedAchievementsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/balance': {
@@ -418,6 +438,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAcademicsRoute: typeof AuthenticatedAcademicsRoute
+  AuthenticatedAchievementsRoute: typeof AuthenticatedAchievementsRoute
   AuthenticatedBalanceRoute: typeof AuthenticatedBalanceRoute
   AuthenticatedChecklistsRoute: typeof AuthenticatedChecklistsRoute
   AuthenticatedConnectRoute: typeof AuthenticatedConnectRoute
@@ -435,6 +456,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAcademicsRoute: AuthenticatedAcademicsRoute,
+  AuthenticatedAchievementsRoute: AuthenticatedAchievementsRoute,
   AuthenticatedBalanceRoute: AuthenticatedBalanceRoute,
   AuthenticatedChecklistsRoute: AuthenticatedChecklistsRoute,
   AuthenticatedConnectRoute: AuthenticatedConnectRoute,

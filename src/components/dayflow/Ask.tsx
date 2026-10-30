@@ -1,0 +1,267 @@
+import { useMutation } from "@tanstack/react-query";
+import { ArrowUp, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import { DFButton } from "./Button";
+import { Sheet } from "./Sheet";
+import { useCalendarEvents, useTaskMutations } from "@/lib/api";
+import { askPlanner, type AskResult } from "@/lib/ask.functions";
+import { eventsOn } from "@/lib/calendar";
+import { categoryPayload } from "@/lib/categories";
+import { addDays, isoDate, longDate, nowMinutes } from "@/lib/time";
+
+const STARTERS = [
+  "What should I focus on today?",
+  "When am I free tomorrow?",
+  "Move my flexible tasks to tomorrow",
+  "What does tomorrow look like?",
+  "Plan my evening: 2 hours of study and a workout",
+];
+
+const EVENT = "dayflow:ask";
+
+/** Opens Ask DayFlow from anywhere, optionally asking a question straight away. */
+export const openAsk = (question = "") =>
+  window.dispatchEvent(new CustomEvent<string>(EVENT, { detail: question }));
+
+/** `undo` is set once the changes are applied, and puts them back */
+type Turn = { q: string; r: AskResult; undo?: () => Promise<unknown> };
+
+/** Mounted once in the app shell; anything can open it with openAsk(). */
+export function AskDayFlow() {
+  const [open, setOpen] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const today = isoDate();
+  const calendar = useCalendarEvents(today, addDays(today, 7));
+  const taskM = useTaskMutations();
+  const end = useRef<HTMLDivElement>(null);
+
+  const ask = useMutation({
+    mutationFn: (q: string) =>
+      askPlanner({
+        data: {
+          question: q,
+          today,
+          now: nowMinutes(),
+          history: turns.slice(-4).map((t) => ({ q: t.q, a: t.r.answer })),
+          busy: Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap((date) =>
+            eventsOn(calendar.events, date).flatMap((e) =>
+              e.start === null || e.end === null
+                ? []
+                : [{ date, title: e.title, start: e.start, end: e.end }],
+            ),
+          ),
+        },
+      }),
+    onMutate: () => setError(null),
+    onSuccess: (r, q) => {
+      setTurns((all) => [...all, { q, r }]);
+      setQuestion("");
+    },
+    onError: (e) => setError(e.message),
+  });
+  const send = (q: string) => {
+    const text = q.trim();
+    if (text && !ask.isPending) ask.mutate(text);
+  };
+
+  useEffect(() => {
+    const on = (e: Event) => {
+      const q = (e as CustomEvent<string>).detail;
+      setOpen(true);
+      if (q) send(q);
+    };
+    window.addEventListener(EVENT, on);
+    return () => window.removeEventListener(EVENT, on);
+  });
+  useEffect(() => end.current?.scrollIntoView({ block: "nearest" }), [turns.length, ask.isPending]);
+
+  async function apply(i: number) {
+    const { add, move } = turns[i]!.r;
+    try {
+      const made = await Promise.all(
+        add.map((a) =>
+          taskM.create.mutateAsync({
+            title: a.title,
+            date: a.date,
+            start_time: a.start,
+            end_time: a.end,
+            ...categoryPayload(a.category_key),
+            source: "suggestion",
+            status: "planned",
+          }),
+        ),
+      );
+      await Promise.all(
+        move.map((m) =>
+          taskM.update.mutateAsync({
+            id: m.id,
+            date: m.date,
+            start_time: m.start,
+            end_time: m.end,
+          }),
+        ),
+      );
+      // the undo lives here, not in a toast, because the open sheet blocks taps behind it
+      const undo = () =>
+        Promise.all([
+          ...made.flatMap((t) => (t ? [taskM.remove.mutateAsync(t.id)] : [])),
+          ...move.map((m) =>
+            taskM.update.mutateAsync({
+              id: m.id,
+              date: m.was.date,
+              start_time: m.was.start,
+              end_time: m.was.end,
+            }),
+          ),
+        ]);
+      setTurns((all) => all.map((t, j) => (j === i ? { ...t, undo } : t)));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "That didn't save. Try again.");
+    }
+  }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={() => setOpen(false)}
+      title="Ask DayFlow"
+      description="Ask about your plan in your own words. Nothing changes until you tap Apply."
+      size="lg"
+    >
+      <div className="space-y-4">
+        {!turns.length && !ask.isPending && (
+          <div className="flex flex-wrap gap-2">
+            {STARTERS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => send(s)}
+                className="rounded-full border border-line px-3.5 py-2 text-left text-body-sm hover:bg-ink/5"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {turns.map((t, i) => (
+          <div key={i} className="space-y-2">
+            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-body-sm text-cream">
+              {t.q}
+            </p>
+            <div className="max-w-[92%] whitespace-pre-line rounded-2xl rounded-bl-md bg-ink/5 px-3.5 py-2.5 text-body-sm">
+              {t.r.answer || "I couldn't work that out. Try asking another way."}
+            </div>
+            {(t.r.add.length > 0 || t.r.move.length > 0) && (
+              <Changes
+                turn={t}
+                onApply={() => apply(i)}
+                onUndo={() =>
+                  t.undo?.().then(
+                    () => setTurns((all) => all.map((x, j) => (j === i ? { q: x.q, r: x.r } : x))),
+                    (e: Error) => toast.error(e.message),
+                  )
+                }
+              />
+            )}
+          </div>
+        ))}
+
+        {ask.isPending && (
+          <p className="flex items-center gap-2 text-body-sm text-inksoft" role="status">
+            <Sparkles size={15} className="animate-pulse text-olive" aria-hidden />
+            Looking at your week…
+          </p>
+        )}
+        {error && (
+          <p className="text-body-sm text-rose" role="alert">
+            {error}
+          </p>
+        )}
+        <div ref={end} />
+
+        <form
+          className="sticky bottom-0 flex items-center gap-2 bg-cream pt-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(question);
+          }}
+        >
+          <input
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            maxLength={500}
+            placeholder={turns.length ? "Ask a follow-up" : "Ask about your plan"}
+            aria-label="Your question"
+            className="field min-w-0 flex-1"
+          />
+          <DFButton
+            type="submit"
+            size="icon"
+            aria-label="Send"
+            disabled={!question.trim() || ask.isPending}
+          >
+            <ArrowUp size={18} aria-hidden />
+          </DFButton>
+        </form>
+      </div>
+    </Sheet>
+  );
+}
+
+function Changes({
+  turn,
+  onApply,
+  onUndo,
+}: {
+  turn: Turn;
+  onApply: () => void;
+  onUndo: () => void;
+}) {
+  const today = isoDate();
+  const day = (d: string) =>
+    d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : longDate(d);
+  const when = (d: string, s: string | null, e: string | null) =>
+    `${day(d)}${s ? `, ${s} to ${e}` : ", any time"}`;
+  const { add, move, dropped } = turn.r;
+  return (
+    <section aria-label="Suggested changes" className="card max-w-[92%] p-4">
+      <ul className="space-y-1.5 text-body-sm">
+        {add.map((a, i) => (
+          <li key={`a${i}`}>
+            <span className="font-semibold">Add</span> {a.title}, {when(a.date, a.start, a.end)}
+          </li>
+        ))}
+        {move.map((m) => (
+          <li key={m.id}>
+            <span className="font-semibold">Move</span> {m.title} to {when(m.date, m.start, m.end)}
+          </li>
+        ))}
+      </ul>
+      {dropped > 0 && (
+        <p className="mt-2 text-meta text-inksoft">
+          {dropped === 1 ? "One idea" : `${dropped} ideas`} didn't fit your free time, so{" "}
+          {dropped === 1 ? "it's" : "they're"} left out.
+        </p>
+      )}
+      <div className="mt-3">
+        {turn.undo ? (
+          <p className="flex items-center gap-3 text-meta">
+            <span className="font-semibold text-olive">Applied to your plan.</span>
+            <button type="button" onClick={onUndo} className="font-semibold underline">
+              Undo
+            </button>
+          </p>
+        ) : (
+          <DFButton size="sm" onClick={onApply}>
+            Apply {add.length + move.length === 1 ? "this change" : "these changes"}
+          </DFButton>
+        )}
+      </div>
+    </section>
+  );
+}

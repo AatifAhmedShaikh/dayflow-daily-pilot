@@ -85,6 +85,20 @@
       "when": 1792914065386,
       "tag": "0011_calendar_feed",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792914065387,
+      "tag": "0012_task_steps",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792914065388,
+      "tag": "0013_achievements",
+      "breakpoints": true
     }
   ]
 }

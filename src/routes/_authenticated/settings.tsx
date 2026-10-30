@@ -8,6 +8,8 @@ import { DFButton } from "@/components/dayflow/Button";
 import { Sheet } from "@/components/dayflow/Sheet";
 import { LoadingRows } from "@/components/dayflow/States";
 import { ModeSwitcher } from "@/components/dayflow/ModePanel";
+import { RewardSettings } from "@/components/dayflow/Achievements";
+import { funFactFor } from "@/lib/fun-facts";
 import {
   AddBlockForm,
   TimetableEditor,
@@ -299,7 +301,7 @@ function SettingsPage() {
         {tab === "you" && (
           <section className="card p-5">
             <h2 className="text-title font-bold">You and your day</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="block">
                 <span className={label}>Name</span>
                 <input
@@ -349,6 +351,7 @@ function SettingsPage() {
         )}
 
         {tab === "you" && <LookAndModes />}
+        {tab === "you" && <RewardSettings />}
 
         {tab === "timetable" && (
           <section className="card px-5 pb-5 pt-5">
@@ -416,8 +419,8 @@ function SettingsPage() {
               <NotificationSetup />
               <SampleNotifications />
               <p className="mt-3 text-body-sm text-inksoft">
-                Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
-                minutes before bed. Those two are always on.
+                Every day you'll get a good-morning hello when you wake up, a fun fact ten minutes
+                later, and a wind-down nudge 45 minutes before bed. Those are always on.
               </p>
               <div className="mt-3 space-y-2">
                 {(
@@ -444,7 +447,7 @@ function SettingsPage() {
                 ))}
               </div>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="block">
                   <span className={label}>Remind me this early</span>
                   <select
@@ -754,6 +757,12 @@ function SampleNotifications() {
       label: "Good morning",
       title: `Good morning${who}`,
       body: `Hope we have a great day ahead.${cls ? ` First up ${cls.title} at ${fmtClock(fmtTime(cls.start_time))}.` : ""}`,
+    },
+    {
+      key: "fact",
+      label: "Fun fact",
+      title: "Fun fact for today",
+      body: funFactFor(isoDate()),
     },
     {
       key: "class",
@@ -1242,7 +1251,7 @@ function HolidaySettings() {
         Government holidays and festivals for where you are, on Today, This week and the month
         calendar.
       </p>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block">
           <span className={label}>Country</span>
           <select
@@ -1321,7 +1330,7 @@ function LookAndModes() {
       </p>
       <p className={`${label} mt-4`}>Mode</p>
       <ModeSwitcher />
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="block">
           <span className={label}>Theme</span>
           <select
@@ -1364,7 +1373,7 @@ function LookAndModes() {
           </span>
         </summary>
         <p className={`${label} mt-4`}>Theme for each mode</p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {MODES.map((m) => (
             <label key={m.key} className="flex items-center gap-3 text-body-sm">
               <span className="w-24 shrink-0">{m.label}</span>

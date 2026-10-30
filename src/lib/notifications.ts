@@ -1,4 +1,5 @@
 import type { Block, Deadline, Prefs, Task } from "@/lib/api";
+import { funFactFor } from "@/lib/fun-facts";
 import { typeLabel } from "@/lib/planner-rules";
 import { countPhrase } from "@/lib/personal";
 import {
@@ -182,7 +183,10 @@ export function planReminders(args: {
   return out.sort((a, b) => a.scheduled_for.localeCompare(b.scheduled_for));
 }
 
-/** The two notifications everyone gets every day: good morning at wake time, wind down before sleep. */
+/**
+ * What everyone gets every day: good morning at wake time, a fun fact ten minutes later,
+ * and a wind-down nudge before sleep.
+ */
 export function dailyGreetings(args: {
   date: string;
   wakeTime: string;
@@ -199,6 +203,12 @@ export function dailyGreetings(args: {
       title: `Good morning${who}`,
       message: `Hope we have a great day ahead.${args.firstUp ? ` ${args.firstUp}` : ""}`,
       scheduled_for: localStamp(args.date, toMinutes(args.wakeTime)),
+    },
+    {
+      type: "fun_fact",
+      title: "Fun fact for today",
+      message: funFactFor(args.date),
+      scheduled_for: localStamp(args.date, Math.min(toMinutes(args.wakeTime) + 10, 24 * 60 - 1)),
     },
     {
       type: "wind_down",

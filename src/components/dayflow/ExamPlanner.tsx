@@ -184,7 +184,7 @@ export function ExamPlanner({
       description="Sessions go into your free time only. Classes and anything already planned stay exactly where they are."
     >
       {!deadline && (
-        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="block sm:col-span-3">
             <span className={labelClass}>What's it for?</span>
             <input
@@ -343,7 +343,7 @@ export function ExamPlanner({
         )}
       </section>
 
-      <section className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
+      <section className="mt-5 grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-2">
         <Stepper
           label="Most per day"
           value={dailyCap}

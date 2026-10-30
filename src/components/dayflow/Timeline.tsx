@@ -6,6 +6,7 @@ import { useCategories } from "@/lib/categories";
 import { DFButton } from "@/components/dayflow/Button";
 import type { Suggestion, Task } from "@/lib/api";
 import { isCalendarBlock } from "@/lib/calendar";
+import { readSteps } from "@/lib/steps";
 import type { TimelineEntry } from "@/lib/scheduler";
 import { fmtDuration, fmtTime, fromMinutes } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
@@ -181,6 +182,7 @@ export function Timeline({
                         {e.kind === "task" && (
                           <CategoryLabel categoryKey={e.task?.category_key ?? e.category} />
                         )}
+                        {e.task && <StepCount task={e.task} />}
                         {isNow && (
                           <span className="font-semibold text-olive">
                             {fmtDuration(e.end - (now ?? e.end))} left
@@ -362,5 +364,16 @@ function TaskMenu({
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+function StepCount({ task }: { task: Task }) {
+  const steps = readSteps(task.steps);
+  if (!steps.length) return null;
+  const done = steps.filter((s) => s.done).length;
+  return (
+    <span className="tnum">
+      {done}/{steps.length} steps
+    </span>
   );
 }
