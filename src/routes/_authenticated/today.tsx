@@ -477,6 +477,43 @@ function TodayPage() {
   const examSessions = (planTasks.data ?? []).filter((t) => exam && t.deadline_id === exam.id);
   const examToday = examSessions.filter((t) => t.date === date && t.status !== "done");
 
+  /** A new task in the next free hour of the day on screen. */
+  function addInNextGap() {
+    const slot = nextFreeSlot(
+      dayBlocks,
+      tasks.data ?? [],
+      wake,
+      sleep,
+      60,
+      isToday ? now : null,
+      busyFromSuggestions(),
+    );
+    setDraft(emptyDraft(date, slot?.start, slot?.end));
+  }
+
+  // on a keyboard: ← → move a day, T comes back to today, N adds something
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e) => {
+    if (draft || shutdownOpen || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable], [role]"))
+      return;
+    const k = e.key.toLowerCase();
+    if (k === "arrowleft") setDate(addDays(date, -1));
+    else if (k === "arrowright") setDate(addDays(date, 1));
+    else if (k === "t") setDate(today);
+    else if (k === "n") addInNextGap();
+    else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => onKey.current(e);
+    document.addEventListener("keydown", on);
+    return () => document.removeEventListener("keydown", on);
+  }, []);
+
+  // on a phone: swipe the timeline sideways to move a day
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+
   const wrapUp =
     isToday &&
     now !== null &&
@@ -523,6 +560,8 @@ function TodayPage() {
                 variant="quiet"
                 size="icon"
                 aria-label="Previous day"
+                aria-keyshortcuts="ArrowLeft"
+                title="Previous day (←)"
                 onClick={() => setDate(addDays(date, -1))}
               >
                 <ChevronLeft size={18} aria-hidden />
@@ -536,6 +575,8 @@ function TodayPage() {
                 variant="quiet"
                 size="icon"
                 aria-label="Next day"
+                aria-keyshortcuts="ArrowRight"
+                title="Next day (→)"
                 onClick={() => setDate(addDays(date, 1))}
               >
                 <ChevronRight size={18} aria-hidden />
@@ -680,7 +721,23 @@ function TodayPage() {
               onToggleDone={toggleDone}
             />
 
-            <section>
+            <section
+              onTouchStart={(e) => {
+                const t = e.touches[0];
+                // the far left edge belongs to the phone's own back gesture
+                swipe.current = t && t.clientX > 24 ? { x: t.clientX, y: t.clientY } : null;
+              }}
+              onTouchEnd={(e) => {
+                const from = swipe.current;
+                const t = e.changedTouches[0];
+                swipe.current = null;
+                if (!from || !t) return;
+                const dx = t.clientX - from.x;
+                if (Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(t.clientY - from.y)) return;
+                haptic(8);
+                setDate(addDays(date, dx < 0 ? 1 : -1));
+              }}
+            >
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
                   Your day
@@ -898,7 +955,7 @@ function TodayPage() {
         onClose={() => setDraft(null)}
         onSave={saveDraft}
         onDelete={(id) => {
-          taskM.remove.mutate(id, { onSuccess: () => toast.success("Removed.") });
+          taskM.remove.mutate(id, { onError: (e) => toast.error(e.message) });
           setDraft(null);
         }}
       />

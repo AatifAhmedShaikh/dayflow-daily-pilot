@@ -130,3 +130,57 @@ export function parseClock(value: unknown): { time: string; meridiem: boolean } 
   if (h > 23 || min > 59) return null;
   return { time: `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`, meridiem: !!ap };
 }
+
+const WEEKDAY_WORDS =
+  /\s(?:on\s+)?(today|tonight|tomorrow|tmrw|tmr|sunday|monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday)(?=[\s,.!?])/i;
+const DURATION = /\sfor\s+(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)(?=[\s,.!?])/i;
+// "6pm", "6:30 pm", "at 18:30", or a bare "at 6"
+const CLOCK =
+  /\s(?:at\s+)?(\d{1,2}(?:[:.]\d{2})?\s*[ap]\.?m\.?)(?=[\s,.!?])|\s(?:at\s+)?(\d{1,2}[:.]\d{2})(?=[\s,.!?])|\sat\s+(\d{1,2})(?=[\s,.!?])/i;
+
+/**
+ * Picks the when out of a typed title, so "Gym tomorrow at 6pm for 45 min" can fill the form:
+ * { title: "Gym", date, start: "18:00", minutes: 45 }. null when there's nothing to pick out.
+ */
+export function readWhen(
+  text: string,
+  today: string,
+): { title: string; date?: string; start?: string; minutes?: number } | null {
+  let rest = ` ${text} `;
+  const take = (re: RegExp) => {
+    const m = rest.match(re);
+    if (m) rest = rest.replace(m[0], " ");
+    return m;
+  };
+  const out: { title: string; date?: string; start?: string; minutes?: number } = { title: "" };
+
+  const day = take(WEEKDAY_WORDS)?.[1]?.toLowerCase();
+  if (day === "tomorrow" || day === "tmrw" || day === "tmr") out.date = addDays(today, 1);
+  else if (day === "today" || day === "tonight") out.date = today;
+  else if (day) {
+    const wd = WEEKDAY_FULL.findIndex((w) => w.toLowerCase().startsWith(day.slice(0, 3)));
+    out.date = addDays(today, (wd - weekdayOf(today) + 7) % 7);
+  }
+
+  const dur = take(DURATION);
+  if (dur) {
+    const n = Number(dur[1]);
+    out.minutes = Math.round(dur[2]!.toLowerCase().startsWith("h") ? n * 60 : n);
+    if (out.minutes < 5 || out.minutes > 16 * 60) delete out.minutes;
+  }
+
+  const clock = take(CLOCK);
+  if (clock) {
+    const bare = clock[3];
+    // a bare "at 1".."at 7" is read as the afternoon; people rarely plan 3am
+    const hour = bare ? Number(bare) : NaN;
+    const parsed = parseClock(
+      bare ? (hour >= 1 && hour <= 7 ? `${hour}pm` : bare) : (clock[1] ?? clock[2]),
+    );
+    if (parsed) out.start = parsed.time;
+  }
+
+  if (!out.date && !out.start && !out.minutes) return null;
+  out.title = rest.replace(/\s+/g, " ").trim();
+  return out.title ? out : null;
+}

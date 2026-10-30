@@ -262,11 +262,22 @@ export function useTaskMutations() {
       onSuccess: done,
     }),
     remove: useMutation({
-      mutationFn: async (id: string) => {
-        const { error } = await supabase.from("tasks").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+      mutationFn: async (id: string) =>
+        unwrap(await supabase.from("tasks").delete().eq("id", id).select().single()),
+      // a mis-tap shouldn't cost a task: one tap puts it back as it was
+      onSuccess: (row) => {
+        done();
+        toast("Removed.", {
+          action: {
+            label: "Undo",
+            onClick: async () => {
+              const { error } = await supabase.from("tasks").insert(row);
+              if (error) toast.error(friendlyError(error));
+              else done();
+            },
+          },
+        });
       },
-      onSuccess: done,
     }),
   };
 }
