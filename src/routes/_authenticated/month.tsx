@@ -267,7 +267,7 @@ function MonthPage() {
           </p>
         </section>
 
-        <section className="rounded-2xl border border-line bg-cream p-5">
+        <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
           <h2 className="text-[16px] font-extrabold">Add an exam or deadline</h2>
           <form
             className="mt-3 flex flex-wrap items-end gap-2"

@@ -118,7 +118,7 @@ function WeekPage() {
         </div>
 
         {busiest && busiest.freeMinutes < 120 && (
-          <p className="rounded-2xl border border-line bg-cream p-4 text-[15px]">
+          <p className="rounded-2xl border border-line bg-cream shadow-card p-4 text-[15px]">
             <span className="font-semibold">
               {WEEKDAY_LABELS[parseISODate(busiest.date).getDay()]}
             </span>{" "}

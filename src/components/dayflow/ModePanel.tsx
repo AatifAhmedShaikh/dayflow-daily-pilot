@@ -388,7 +388,7 @@ export function ModePanel({
   return (
     <section
       aria-label={`${info.label} mode`}
-      className="space-y-5 rounded-2xl border border-line bg-cream p-5"
+      className="space-y-5 rounded-2xl border border-line bg-cream shadow-card p-5"
     >
       <div>
         <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">

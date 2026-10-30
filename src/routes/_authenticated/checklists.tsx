@@ -13,6 +13,8 @@ import {
 } from "@/lib/api";
 import { isoDate, shortDate } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
+import { ListChecks } from "lucide-react";
+import { EmptyState } from "@/components/dayflow/EmptyState";
 
 export const Route = createFileRoute("/_authenticated/checklists")({
   head: () => ({
@@ -125,7 +127,7 @@ function ChecklistsPage() {
         />
 
         {(unused.length > 0 || !creating) && (
-          <section className="rounded-2xl border border-line bg-cream p-5">
+          <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
             <h2 className="text-[16px] font-extrabold">Start from a template</h2>
             <div className="mt-3 flex flex-wrap gap-2">
               {unused.map((t) => (
@@ -170,7 +172,9 @@ function ChecklistsPage() {
         {lists.isLoading ? (
           <p className="text-[14px] text-inksoft">Loading…</p>
         ) : !groups.length ? (
-          <p className="text-[15px] text-inksoft">No checklists yet. Pick a template above.</p>
+          <EmptyState icon={ListChecks} title="No checklists yet">
+            Pick a template above, or start your own. Each one resets every day.
+          </EmptyState>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {groups.map((g) => (
@@ -261,7 +265,7 @@ function ChecklistCard({
     );
 
   return (
-    <section className="rounded-2xl border border-line shadow-sm bg-cream p-5">
+    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-[18px] font-extrabold">{active.title}</h2>
@@ -380,7 +384,7 @@ function Editor({
     .filter(Boolean);
   const ok = title.trim().length > 0 && items.length > 0;
   return (
-    <section className="rounded-2xl border border-line shadow-sm bg-cream p-5">
+    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
       <label className="block text-[13px] font-semibold">
         Name
         <input

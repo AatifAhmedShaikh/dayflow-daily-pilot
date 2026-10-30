@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { GraduationCap, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -21,6 +21,7 @@ import {
   type Assessment,
 } from "@/lib/academics";
 import { isoDate, parseISODate, shortDate, weekStart } from "@/lib/time";
+import { EmptyState } from "@/components/dayflow/EmptyState";
 
 export const Route = createFileRoute("/_authenticated/academics")({
   head: () => ({
@@ -101,7 +102,7 @@ function AcademicsPage() {
           subtitle="Keep attendance above the line, see what each grade outcome would mean, and spot the heavy weeks early."
         />
 
-        <section className="rounded-2xl border border-line bg-cream p-5">
+        <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
           <h2 className="text-[16px] font-extrabold">Add a course</h2>
           <form
             className="mt-3 flex gap-2"
@@ -170,9 +171,9 @@ function AcademicsPage() {
         {courses.isLoading ? (
           <p className="text-[14px] text-inksoft">Loading your courses…</p>
         ) : !(courses.data ?? []).length ? (
-          <p className="text-[15px] text-inksoft">
-            No courses yet. Add one above to track attendance and grades.
-          </p>
+          <EmptyState icon={GraduationCap} title="No courses yet">
+            Add one above to track attendance and grades.
+          </EmptyState>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {(courses.data ?? []).map((c) => (
@@ -188,7 +189,7 @@ function AcademicsPage() {
           <p className="mt-1 text-[14px] text-inksoft">
             The next 16 weeks at a glance. Exams weigh most, then submissions and presentations.
           </p>
-          <div className="mt-3 rounded-2xl border border-line bg-cream p-4">
+          <div className="mt-3 rounded-2xl border border-line bg-cream shadow-card p-4">
             <ol
               className="flex h-20 items-end gap-1"
               aria-label="Load for each of the next 16 weeks"
@@ -346,7 +347,7 @@ function CourseCard({ course }: { course: Course }) {
   };
 
   return (
-    <section className="rounded-2xl border border-line shadow-sm bg-cream p-5">
+    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-[18px] font-extrabold">{course.name}</h2>
         <button

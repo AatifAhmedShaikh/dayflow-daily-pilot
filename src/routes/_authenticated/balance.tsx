@@ -21,6 +21,8 @@ import { analyzeMood } from "@/lib/mood";
 import { blocksForDate, taskSpan } from "@/lib/scheduler";
 import { addDays, longDate, toMinutes, weekStart } from "@/lib/time";
 import { useClock, useFollowing } from "@/hooks/useClock";
+import { Scale } from "lucide-react";
+import { EmptyState } from "@/components/dayflow/EmptyState";
 
 export const Route = createFileRoute("/_authenticated/balance")({
   head: () => ({
@@ -149,10 +151,9 @@ function BalancePage() {
             Your intentions
           </h2>
           {!rows.length && (
-            <p className="text-[15px] text-inksoft">
-              No weekly intentions set yet. Add one below and DayFlow will track it and nudge you
-              when it slips.
-            </p>
+            <EmptyState icon={Scale} title="No weekly intentions yet">
+              Add one below and DayFlow will track it and nudge you when it slips.
+            </EmptyState>
           )}
           <ul className="divide-y divide-line">
             {rows.map((r) => (
@@ -230,7 +231,7 @@ function BalancePage() {
         </section>
 
         {unused.length > 0 && (
-          <section className="rounded-2xl border border-line bg-cream p-5">
+          <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
             <h2 className="text-[16px] font-extrabold">Track something else</h2>
             <form
               className="mt-3 flex flex-wrap items-end gap-2"

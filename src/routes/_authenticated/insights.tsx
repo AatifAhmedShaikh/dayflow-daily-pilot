@@ -160,7 +160,7 @@ function InsightsPage() {
             </section>
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <section className="rounded-2xl border border-line bg-cream p-5">
+              <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
                 <h2 className={heading}>When you do your best work</h2>
                 <p className="mt-1.5 text-[18px] font-extrabold">
                   {best ? `${best.start}-${best.end}` : "Still learning your rhythm"}
@@ -205,7 +205,7 @@ function InsightsPage() {
                 </div>
               </section>
 
-              <section className="rounded-2xl border border-line bg-cream p-5">
+              <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
                 <h2 className={heading}>Planned versus actual</h2>
                 <p className="mt-1.5 text-[18px] font-extrabold tnum">
                   {rate.pct}% of planned tasks finished
@@ -243,7 +243,7 @@ function InsightsPage() {
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <section className="rounded-2xl border border-line bg-cream p-5">
+              <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
                 <h2 className={heading}>Repeatedly postponed</h2>
                 {(postponed.data ?? []).length ? (
                   <ul className="mt-2 divide-y divide-line">
@@ -270,7 +270,7 @@ function InsightsPage() {
                 )}
               </section>
 
-              <section className="rounded-2xl border border-line bg-cream p-5">
+              <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
                 <h2 className={heading}>Weekly progress on your goals</h2>
                 {goalKeys.length ? (
                   <div className="mt-2 overflow-x-auto">
@@ -386,7 +386,7 @@ function Heatmap({
   const total = cells.reduce((s, c) => s + c.value, 0);
   const active = cells.filter((c) => c.value > 0).length;
   return (
-    <div className="rounded-2xl border border-line bg-cream p-4">
+    <div className="rounded-2xl border border-line bg-cream shadow-card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-[15px] font-extrabold">
           {title}{" "}

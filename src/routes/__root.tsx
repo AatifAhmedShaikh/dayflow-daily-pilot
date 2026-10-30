@@ -16,7 +16,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-paper px-6">
+    <div className="flex min-h-screen items-center justify-center bg-paper bg-glow px-6">
       <div className="max-w-sm">
         <p className="text-[13px] font-semibold uppercase tracking-[0.18em] text-inksoft">
           Nothing here

@@ -180,6 +180,13 @@ function TodayPage() {
     [dayBlocks, tasks.data, pendingSuggestions, wake, sleep],
   );
   const { current, next } = useMemo(() => currentAndNext(entries, now ?? 0), [entries, now]);
+  const currentPct =
+    current && now !== null
+      ? Math.min(
+          100,
+          Math.round(((now - current.start) / Math.max(1, current.end - current.start)) * 100),
+        )
+      : 0;
   const comingUp = entries
     .filter((e) => (e.kind === "fixed" || e.kind === "task") && e.status !== "done")
     .filter((e) => now !== null && !e.anytime && e.start > now)
@@ -549,14 +556,18 @@ function TodayPage() {
             {isToday && now !== null && (!runningTask.data || comingUp.length > 0) && (
               <section
                 aria-label="Your schedule"
-                className="rounded-2xl border border-olive/30 bg-olive/8 p-5"
+                className="rounded-3xl border border-olive/25 bg-cream bg-[radial-gradient(120%_120%_at_0%_0%,color-mix(in_oklch,var(--olive)_16%,transparent),transparent_60%)] p-5 shadow-soft sm:p-6"
               >
                 {!runningTask.data && (
                   <>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
+                    <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-olive">
+                      <span
+                        className="size-2 rounded-full bg-olive animate-pulse-ring"
+                        aria-hidden
+                      />
                       Right now
                     </p>
-                    <p className="mt-1.5 text-[20px] font-extrabold leading-snug">
+                    <p className="mt-1.5 font-display text-[24px] font-extrabold leading-tight tracking-tight sm:text-[28px]">
                       {current
                         ? current.title
                         : comingUp.length
@@ -570,6 +581,19 @@ function TodayPage() {
                           ? `${fmtDuration(next.start - now)} until ${next.title}`
                           : "Nothing else is scheduled."}
                     </p>
+                    {current && (
+                      <div
+                        role="progressbar"
+                        aria-label={`${current.title} progress`}
+                        aria-valuenow={currentPct}
+                        className="mt-3 h-1.5 overflow-hidden rounded-full bg-olive/15"
+                      >
+                        <div
+                          className="h-full rounded-full bg-olive transition-[width] duration-700 animate-fill"
+                          style={{ width: `${currentPct}%` }}
+                        />
+                      </div>
+                    )}
                   </>
                 )}
                 {comingUp.length > 0 && (
@@ -721,7 +745,7 @@ function TodayPage() {
           <aside className="min-w-0 space-y-6" aria-label="Check in">
             {exam && shows(mode, "exam") && (
               <section
-                className="rounded-2xl border border-line shadow-sm bg-cream p-5"
+                className="rounded-2xl border border-line bg-cream shadow-card p-5"
                 aria-label="Exam mode"
               >
                 <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-rose">
@@ -776,7 +800,7 @@ function TodayPage() {
             )}
 
             {shows(mode, "log") && (
-              <div className="rounded-2xl border border-line bg-cream p-5">
+              <div className="rounded-2xl border border-line bg-cream shadow-card p-5">
                 <div className="flex items-baseline justify-between gap-2">
                   <h2 className="text-[16px] font-extrabold">Quick log</h2>
                   <Link

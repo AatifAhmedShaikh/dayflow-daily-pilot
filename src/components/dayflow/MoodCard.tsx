@@ -38,7 +38,7 @@ export function MoodCard({
     );
 
   return (
-    <div className="rounded-2xl border border-line bg-cream p-5">
+    <div className="rounded-2xl border border-line bg-cream shadow-card p-5">
       <h2 className="text-[16px] font-extrabold">
         {name ? `How are you feeling, ${name}?` : "How are you feeling?"}
       </h2>

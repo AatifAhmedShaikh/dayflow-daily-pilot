@@ -74,6 +74,7 @@
   --rose: oklch(0.6381 0.175 26.51);
   --sky: oklch(0.6452 0.0942 246.74);
   --line: oklch(0.9031 0.0241 73.59);
+  --shade: oklch(0.2275 0.0217 60.06);
 
   --background: var(--paper);
   --foreground: var(--ink);
@@ -104,6 +105,7 @@
   --paper: oklch(0.19 0.014 60);
   --cream: oklch(0.24 0.016 60);
   --line: oklch(0.32 0.016 65);
+  --shade: oklch(0 0 0);
   --olive: oklch(0.66 0.1 154);
   --amber: oklch(0.8 0.14 70);
   --rose: oklch(0.7 0.16 26);
@@ -145,6 +147,7 @@
   --paper: oklch(0.13 0 0);
   --cream: oklch(0.18 0 0);
   --line: oklch(0.46 0 0);
+  --shade: oklch(0 0 0);
   --olive: oklch(0.83 0.19 150);
   --amber: oklch(0.88 0.17 90);
   --rose: oklch(0.74 0.2 25);
@@ -195,11 +198,95 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* a soft, layered lift for cards that should feel touchable */
+@utility shadow-soft {
+  box-shadow:
+    0 1px 2px color-mix(in oklch, var(--shade) 6%, transparent),
+    0 12px 32px -12px color-mix(in oklch, var(--shade) 22%, transparent);
+}
+
+/* the resting lift every card gets */
+@utility shadow-card {
+  box-shadow:
+    0 1px 2px color-mix(in oklch, var(--shade) 4%, transparent),
+    0 8px 24px -14px color-mix(in oklch, var(--shade) 16%, transparent);
+}
+
+/* warm glow behind hero areas; reads as paper catching light, not a gradient banner */
+@utility bg-glow {
+  background-image:
+    radial-gradient(60% 50% at 85% 0%, color-mix(in oklch, var(--amber) 22%, transparent), transparent 70%),
+    radial-gradient(50% 45% at 0% 20%, color-mix(in oklch, var(--olive) 16%, transparent), transparent 70%);
+}
+
+/* fine dot grid, like planner paper */
+@utility bg-dots {
+  background-image: radial-gradient(color-mix(in oklch, var(--ink) 12%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--olive) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes fill {
+  from {
+    width: 0;
+  }
+}
+
+/* staggered entrance: set --d on the element for its delay */
+@utility animate-rise {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+/* opacity only, so fixed-position dialogs inside never lose the viewport */
+@utility animate-fade {
+  animation: fade 0.35s ease-out backwards;
+}
+@utility animate-float {
+  animation: float 5s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+@utility animate-pulse-ring {
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+@utility animate-fill {
+  animation: fill 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
 }

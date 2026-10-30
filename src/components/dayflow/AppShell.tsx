@@ -188,13 +188,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={s.key}
                 to={s.pages[0]!.to}
                 aria-current={on ? "page" : undefined}
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] transition-colors ${
+                className={`relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] transition-colors ${
                   on
-                    ? "bg-ink font-semibold text-cream"
+                    ? "bg-olive/12 font-semibold text-ink before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-olive"
                     : "text-inksoft hover:bg-ink/5 hover:text-ink"
                 }`}
               >
-                <s.icon size={18} aria-hidden />
+                <s.icon size={18} className={on ? "text-olive" : ""} aria-hidden />
                 <span className="flex-1">{s.label}</span>
                 {s.key === "today" && pending > 0 && (
                   <span
@@ -226,18 +226,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <main className="px-4 pb-28 pt-5 sm:px-7 sm:pt-7 min-[900px]:px-10 min-[900px]:pb-14 min-[900px]:pt-9">
-        <div className="mx-auto w-full max-w-[1080px]">
+      <main className="relative px-4 pb-32 pt-5 sm:px-7 sm:pt-7 min-[900px]:px-10 min-[900px]:pb-14 min-[900px]:pt-9">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-[380px] bg-glow opacity-80 [mask-image:linear-gradient(to_bottom,black,transparent)]"
+        />
+        <div className="relative mx-auto w-full max-w-[1080px]">
           {active && active.pages.length > 1 && <SectionTabs section={active} />}
           <RunningTaskCard />
           <AlarmWatcher />
-          {children}
+          <div className="animate-fade">{children}</div>
         </div>
       </main>
 
       <nav
         aria-label="Sections"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur min-[900px]:hidden"
+        className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+10px)] z-20 rounded-[22px] border border-line bg-cream/90 px-1 shadow-soft backdrop-blur-md min-[900px]:hidden"
       >
         <div className="flex items-stretch">
           {tabs.map((s) => {
@@ -248,7 +252,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={s.pages[0]!.to}
                 aria-current={on ? "page" : undefined}
                 onClick={() => haptic(8)}
-                className={`relative flex flex-1 flex-col items-center gap-0.5 pb-2 pt-1.5 text-[11px] ${
+                className={`relative flex flex-1 flex-col items-center gap-0.5 pb-1.5 pt-1.5 text-[11px] ${
                   on ? "font-bold text-ink" : "font-medium text-inksoft"
                 }`}
               >
@@ -269,7 +273,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Dialog.Trigger
               aria-current={inMore ? "page" : undefined}
               onClick={() => haptic(8)}
-              className={`flex flex-1 flex-col items-center gap-0.5 pb-2 pt-1.5 text-[11px] ${
+              className={`flex flex-1 flex-col items-center gap-0.5 pb-1.5 pt-1.5 text-[11px] ${
                 inMore ? "font-bold text-ink" : "font-medium text-inksoft"
               }`}
             >
@@ -388,12 +392,17 @@ export function PageHeader({
   return (
     <header className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <p className="text-[13px] font-semibold text-olive">{eyebrow}</p>
-        <h1 className="mt-1 text-[28px] font-extrabold leading-[1.05] tracking-tight sm:text-[34px]">
+        <p className="inline-flex items-center gap-2 text-[13px] font-semibold text-olive">
+          <span className="size-1.5 rounded-full bg-olive" aria-hidden />
+          {eyebrow}
+        </p>
+        <h1 className="mt-1.5 text-[30px] font-extrabold leading-[1.02] tracking-[-0.03em] sm:text-[40px]">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-2 max-w-xl text-[15px] leading-snug text-inksoft">{subtitle}</p>
+          <p className="mt-2.5 max-w-2xl text-[15px] leading-relaxed text-inksoft sm:text-[16px]">
+            {subtitle}
+          </p>
         )}
       </div>
       {action}

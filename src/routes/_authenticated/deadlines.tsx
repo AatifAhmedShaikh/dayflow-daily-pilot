@@ -14,8 +14,9 @@ import {
 import { deadlineUrgency } from "@/lib/academics";
 import { readDocument } from "@/lib/file-reader";
 import { readDeadlines, type ParsedDeadline } from "@/lib/ocr.functions";
-import { Upload } from "lucide-react";
+import { Hourglass, Upload } from "lucide-react";
 import { daysUntil, fmtTime, isoDate, longDate, parseISODate } from "@/lib/time";
+import { EmptyState } from "@/components/dayflow/EmptyState";
 
 export const Route = createFileRoute("/_authenticated/deadlines")({
   head: () => ({
@@ -106,7 +107,7 @@ function DeadlinesPage() {
           subtitle="Exams, submissions, interviews, bills and milestones. Each one turns amber inside its warning window and red when it's close."
         />
 
-        <section className="rounded-2xl border border-line bg-cream p-5">
+        <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
           <h2 className="text-[16px] font-extrabold">Add one</h2>
           <form
             className="mt-3 flex flex-wrap items-end gap-2"
@@ -204,9 +205,9 @@ function DeadlinesPage() {
         {deadlines.isLoading ? (
           <p className="text-[14px] text-inksoft">Loading your deadlines…</p>
         ) : !shown.length ? (
-          <p className="text-[15px] text-inksoft">
-            Nothing counting down. Add an exam, a bill or a milestone above.
-          </p>
+          <EmptyState icon={Hourglass} title="Nothing counting down">
+            Add an exam, a bill or a milestone above.
+          </EmptyState>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {shown.map(({ d, ms }) => {
@@ -214,7 +215,7 @@ function DeadlinesPage() {
               const warnSpan = Math.max(1, d.warn_days) * 86_400_000;
               const fill = Math.min(100, Math.max(4, (1 - ms / warnSpan) * 100));
               return (
-                <li key={d.id} className="rounded-2xl border border-line shadow-sm bg-cream p-4">
+                <li key={d.id} className="rounded-2xl border border-line bg-cream shadow-card p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-[16px] font-extrabold">{d.title}</p>
@@ -399,7 +400,7 @@ function DeadlineUpload({
   return (
     <section
       id={classroom ? "classroom" : undefined}
-      className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5"
+      className="scroll-mt-24 rounded-2xl border border-line bg-cream shadow-card p-5"
     >
       <h2 className="text-[16px] font-extrabold">
         {classroom ? "Add from Google Classroom" : "Add from a photo or PDF"}

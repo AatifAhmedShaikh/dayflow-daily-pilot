@@ -197,7 +197,7 @@ function YearPage() {
           }}
         />
 
-        <section className="rounded-2xl border border-line bg-cream p-5">
+        <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
           <h2 className="text-[16px] font-extrabold">Add one yourself</h2>
           <form
             className="mt-3 space-y-2"
@@ -262,7 +262,7 @@ function YearPage() {
         )}
 
         {calendars.length > 0 && (
-          <section className="rounded-2xl border border-line bg-cream p-5">
+          <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
             <h2 className="text-[16px] font-extrabold">Your calendars</h2>
             <ul className="mt-1 divide-y divide-line">
               {calendars.map((c) => (
@@ -317,14 +317,14 @@ function YearPage() {
             <h2 className="mb-1 text-[13px] font-bold uppercase tracking-[0.16em] text-inksoft">
               {monthLabel(key)}
             </h2>
-            <ul className="divide-y divide-line rounded-2xl border border-line bg-cream px-4">
+            <ul className="divide-y divide-line rounded-2xl border border-line bg-cream shadow-card px-4">
               {list.map((r) => line(r))}
             </ul>
           </section>
         ))}
 
         {earlier.length > 0 && (
-          <details className="rounded-2xl border border-line bg-cream px-4">
+          <details className="rounded-2xl border border-line bg-cream shadow-card px-4">
             <summary className="cursor-pointer py-3 text-[14px] font-semibold">
               Earlier dates ({earlier.length})
             </summary>
@@ -399,7 +399,7 @@ function YearUpload({
   const upcomingExams = kept.filter((i) => i.kind === "exam" && i.start >= isoDate()).length;
 
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
+    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
       <h2 className="text-[16px] font-extrabold">Add a calendar</h2>
       {!found && (
         <>

@@ -21,7 +21,7 @@ function Tile({
   action?: ReactNode;
 }) {
   return (
-    <li className="flex w-[168px] shrink-0 snap-start items-start gap-2.5 rounded-2xl border border-line bg-cream p-3 sm:w-auto sm:min-w-0">
+    <li className="flex w-[168px] shrink-0 snap-start items-start gap-2.5 rounded-2xl border border-line bg-cream shadow-card p-3 sm:w-auto sm:min-w-0">
       <span className="mt-0.5 shrink-0">{icon}</span>
       <span className="min-w-0">
         <span className="block text-[14px] font-bold leading-snug">{title}</span>

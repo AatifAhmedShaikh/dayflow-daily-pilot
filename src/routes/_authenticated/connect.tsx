@@ -204,7 +204,7 @@ function ConnectPage() {
           role="tabpanel"
           id="connect-panel"
           aria-labelledby={`tab-${service}`}
-          className="rounded-2xl border border-line bg-cream p-5"
+          className="rounded-2xl border border-line bg-cream shadow-card p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[20px] font-extrabold">{guide.title}</h2>

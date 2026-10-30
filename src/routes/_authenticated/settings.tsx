@@ -274,7 +274,7 @@ function SettingsPage() {
         {tab === "you" && <AccountAccess />}
 
         {tab === "you" && (
-          <section className="rounded-2xl border border-line bg-cream p-5">
+          <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
             <h2 className="text-[18px] font-extrabold">You and your day</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <label className="block">
@@ -319,7 +319,7 @@ function SettingsPage() {
         {tab === "you" && <LookAndModes />}
 
         {tab === "timetable" && (
-          <section className="rounded-2xl border border-line bg-cream px-5 pb-5 pt-5">
+          <section className="rounded-2xl border border-line bg-cream shadow-card px-5 pb-5 pt-5">
             <h2 className="text-[18px] font-extrabold">Your fixed week</h2>
             <p className="mt-1 text-[14px] text-inksoft">
               Everything here is treated as unmovable. DayFlow plans around it.
@@ -393,7 +393,7 @@ function SettingsPage() {
 
         {tab === "reminders" && (
           <>
-            <section className="rounded-2xl border border-line bg-cream p-5">
+            <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
               <h2 className="text-[18px] font-extrabold">Reminders</h2>
               <NotificationSetup />
               <SampleNotifications />
@@ -470,7 +470,7 @@ function SettingsPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-line bg-cream p-5">
+            <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
               <h2 className="text-[18px] font-extrabold">Suggestions</h2>
               <p className="mt-1 text-[14px] text-inksoft">
                 Turn off anything you'd rather DayFlow didn't bring up.
@@ -529,7 +529,7 @@ function SettingsPage() {
         )}
 
         {tab === "you" && (
-          <section className="rounded-2xl border border-line bg-cream p-5">
+          <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
             <h2 className="text-[18px] font-extrabold">Account</h2>
             <p className="mt-1 text-[14px] text-inksoft">
               Redo setup walks you through your basics, fixed week and priorities again, starting
@@ -583,7 +583,10 @@ function WellnessTargets() {
   );
 
   return (
-    <section id="wellness" className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5">
+    <section
+      id="wellness"
+      className="scroll-mt-24 rounded-2xl border border-line bg-cream shadow-card p-5"
+    >
       <h2 className="text-[18px] font-extrabold">Wellness targets</h2>
       <p className="mt-1 text-[14px] text-inksoft">
         Leave these as they are to keep the defaults, or set your own. Anything you add shows up in
@@ -907,7 +910,7 @@ function AccountAccess() {
 
   if (!justSaved) return null;
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
+    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
       <h2 className="text-[18px] font-extrabold">Your progress is saved</h2>
       <p className="mt-1 text-[14px] text-inksoft">
         Everything is in your account now, {user.email}. Choose a password so you can sign in with
@@ -1101,7 +1104,7 @@ function CalendarSettings({ provider }: { provider: CalendarProvider }) {
   return (
     <section
       id={`${provider}-calendar`}
-      className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5"
+      className="scroll-mt-24 rounded-2xl border border-line bg-cream shadow-card p-5"
     >
       <h2 className="text-[18px] font-extrabold">{meta.name}</h2>
       {cal ? (
@@ -1178,7 +1181,7 @@ function ClassroomSettings() {
   return (
     <section
       id="google-classroom"
-      className="scroll-mt-24 rounded-2xl border border-line bg-cream p-5"
+      className="scroll-mt-24 rounded-2xl border border-line bg-cream shadow-card p-5"
     >
       <h2 className="text-[18px] font-extrabold">Google Classroom</h2>
       <p className="mt-1 text-[14px] text-inksoft">
@@ -1231,7 +1234,7 @@ function HolidaySettings() {
     }));
 
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
+    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
       <h2 className="text-[18px] font-extrabold">Holidays and festivals</h2>
       <p className="mt-1 text-[14px] text-inksoft">
         Government holidays and festivals for where you are, on Today, This week and the month
@@ -1308,7 +1311,7 @@ function LookAndModes() {
     </option>
   ));
   return (
-    <section className="rounded-2xl border border-line bg-cream p-5">
+    <section className="rounded-2xl border border-line bg-cream shadow-card p-5">
       <h2 className="text-[18px] font-extrabold">Look and modes</h2>
       <p className="mt-1 text-[14px] text-inksoft">
         A mode shows only what matters for it. Themes can follow the time of day, the mode you're

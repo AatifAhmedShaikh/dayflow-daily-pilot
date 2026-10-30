@@ -66,7 +66,7 @@ function ReflectionPage() {
           </DFButton>
         </div>
 
-        <section className="rounded-3xl border border-line shadow-sm bg-cream p-6">
+        <section className="rounded-3xl border border-line bg-cream shadow-card p-6">
           <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-olive">
             Your week, plainly
           </p>

@@ -18,6 +18,7 @@ import { notificationPermission, notify } from "@/lib/notify";
 import { STOPPED, fmtStopwatch, totalMs, useStopwatch, writeStopwatch } from "@/lib/stopwatch";
 import { fmtClock } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
+import { EmptyState } from "./EmptyState";
 
 /* ---------------- sound ---------------- */
 
@@ -88,7 +89,7 @@ export function StopwatchPanel() {
 
   return (
     <section className="space-y-6">
-      <div className="rounded-3xl border border-line shadow-sm bg-cream p-7 text-center">
+      <div className="rounded-3xl border border-line bg-cream shadow-card p-7 text-center">
         <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-inksoft">
           {running ? "Running" : total ? "Paused" : "Stopwatch"}
         </p>
@@ -200,7 +201,7 @@ function AlarmEditor({
   const [days, setDays] = useState(initial.days);
   return (
     <form
-      className="space-y-4 rounded-2xl border border-line shadow-sm bg-cream p-5"
+      className="space-y-4 rounded-2xl border border-line bg-cream shadow-card p-5"
       onSubmit={(e) => {
         e.preventDefault();
         if (time) onSave({ time, label: label.trim(), days });
@@ -373,7 +374,7 @@ export function AlarmsPanel() {
           ) : (
             <li
               key={a.id}
-              className="flex items-center gap-4 rounded-2xl border border-line bg-cream px-5 py-4"
+              className="flex items-center gap-4 rounded-2xl border border-line bg-cream shadow-card px-5 py-4"
             >
               <button
                 onClick={() => setEditing(a.id)}
@@ -421,7 +422,9 @@ export function AlarmsPanel() {
       </ul>
 
       {!alarms.length && editing !== "new" && (
-        <p className="text-[15px] text-inksoft">No alarms yet.</p>
+        <EmptyState icon={AlarmClock} title="No alarms yet">
+          Set one for a wake-up, a class or a reminder.
+        </EmptyState>
       )}
       {editing !== "new" && (
         <DFButton onClick={() => setEditing("new")}>

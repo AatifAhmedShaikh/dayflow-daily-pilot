@@ -1,12 +1,13 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { DFButton } from "@/components/dayflow/Button";
+import { DayPreview } from "@/components/dayflow/DayPreview";
 import { useAuth } from "@/hooks/useAuth";
 import { REMEMBERED_NAME } from "@/lib/personal";
-import { continueAsGuest, hasSavedGuest } from "@/lib/guest";
+import { continueAsGuest, guestError, hasSavedGuest } from "@/lib/guest";
 import { isAuthApiError } from "@supabase/supabase-js";
 
 // Google refuses to sign in inside these apps' built-in browsers
@@ -14,6 +15,9 @@ const IN_APP_BROWSER = /Instagram|FBAN|FBAV|FB_IAB|Snapchat|TikTok|musical_ly|Li
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>): { mode?: "signup" | undefined } => ({
+    mode: search["mode"] === "signup" ? "signup" : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Sign in | DayFlow" },
@@ -28,7 +32,8 @@ export const Route = createFileRoute("/auth")({
 type Mode = "signin" | "signup" | "forgot";
 
 function AuthPage() {
-  const [mode, setMode] = useState<Mode>("signin");
+  const search = Route.useSearch();
+  const [mode, setMode] = useState<Mode>(search.mode ?? "signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -109,13 +114,7 @@ function AuthPage() {
         toast.success("Welcome back. Your guest progress is right where you left it.");
       navigate({ to: "/today", replace: true });
     } catch (err) {
-      toast.error(
-        isAuthApiError(err) && err.code === "anonymous_provider_disabled"
-          ? "Guest mode isn't switched on yet. Create an account for now."
-          : err instanceof Error
-            ? err.message
-            : "Couldn't start a guest session.",
-      );
+      toast.error(guestError(err));
       setBusy(false);
     }
   }
@@ -310,7 +309,7 @@ function AuthPage() {
 }
 
 const inputClass =
-  "h-11 w-full rounded-xl border border-line bg-cream px-3.5 text-[15px] text-ink outline-none focus:border-ink";
+  "h-12 w-full rounded-xl border border-line bg-cream px-3.5 text-[15px] text-ink outline-none transition-shadow focus:border-olive focus:ring-4 focus:ring-olive/15";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -325,17 +324,29 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <main className="min-h-screen bg-paper px-5 py-12 sm:grid sm:place-items-center">
-      <div className="mx-auto w-full max-w-[26rem]">
-        <div className="mb-10 flex items-center gap-2.5">
-          <img src="/logo.png" alt="" width={40} height={40} className="size-10 shrink-0" />
-          <div className="leading-tight">
-            <p className="text-[20px] font-extrabold tracking-tight">DayFlow</p>
-            <p className="text-[11px] text-inksoft">your day, planned</p>
-          </div>
+    <main className="min-h-screen bg-paper lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="px-5 py-10 sm:grid sm:place-items-center sm:py-12">
+        <div className="mx-auto w-full max-w-[26rem] animate-rise">
+          <Link to="/" className="mb-10 flex w-fit items-center gap-2.5">
+            <img src="/logo.png" alt="" width={40} height={40} className="size-10 shrink-0" />
+            <div className="leading-tight">
+              <p className="text-[20px] font-extrabold tracking-tight">DayFlow</p>
+              <p className="text-[11px] text-inksoft">your day, planned</p>
+            </div>
+          </Link>
+          {children}
         </div>
-        {children}
       </div>
+      <aside
+        aria-hidden
+        className="relative hidden overflow-hidden border-l border-line bg-cream bg-glow lg:flex lg:flex-col lg:items-center lg:justify-center lg:px-12"
+      >
+        <div className="pointer-events-none absolute inset-0 bg-dots opacity-50 [mask-image:radial-gradient(70%_60%_at_50%_45%,black,transparent)]" />
+        <DayPreview className="relative" />
+        <p className="relative mt-14 max-w-sm text-center font-display text-[22px] font-extrabold leading-snug tracking-tight">
+          Your timetable once. <span className="text-olive">A plan for every free hour after.</span>
+        </p>
+      </aside>
     </main>
   );
 }

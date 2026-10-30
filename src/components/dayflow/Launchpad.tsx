@@ -101,7 +101,7 @@ export function Launchpad({
   return (
     <section
       aria-label="Morning launchpad"
-      className="rounded-2xl border border-line shadow-sm bg-cream"
+      className="rounded-2xl border border-line bg-cream shadow-card"
     >
       <button
         onClick={toggle}

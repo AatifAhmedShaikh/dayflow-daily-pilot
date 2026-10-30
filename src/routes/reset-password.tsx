@@ -36,7 +36,7 @@ function ResetPassword() {
   }
 
   return (
-    <main className="min-h-screen bg-paper px-5 py-12 sm:grid sm:place-items-center">
+    <main className="min-h-screen bg-paper bg-glow px-5 py-12 sm:grid sm:place-items-center">
       <div className="mx-auto w-full max-w-[26rem]">
         <h1 className="text-[30px] font-extrabold leading-tight">Choose a new password</h1>
         <p className="mt-2 text-[15px] text-inksoft">
