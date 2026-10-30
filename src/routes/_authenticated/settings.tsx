@@ -8,6 +8,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import { Sheet } from "@/components/dayflow/Sheet";
 import { LoadingRows } from "@/components/dayflow/States";
 import { ModeSwitcher } from "@/components/dayflow/ModePanel";
+import { RewardSettings } from "@/components/dayflow/Achievements";
 import {
   AddBlockForm,
   TimetableEditor,
@@ -349,6 +350,7 @@ function SettingsPage() {
         )}
 
         {tab === "you" && <LookAndModes />}
+        {tab === "you" && <RewardSettings />}
 
         {tab === "timetable" && (
           <section className="card px-5 pb-5 pt-5">

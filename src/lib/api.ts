@@ -909,6 +909,70 @@ function useMergePrefs<T extends object>(
 export const useUpdateUi = () => useMergePrefs("ui_preferences", readUi);
 export const useUpdateWellness = () => useMergePrefs("wellness_preferences", wellnessPrefs);
 
+/* ---------------- achievements ---------------- */
+
+// reads the latest 1,000 rows of each table; a counting query would lift that limit
+export function useAchievementData(enabled: boolean) {
+  return useQuery({
+    queryKey: ["achievement-data"],
+    enabled,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const [tasks, focus, habits, moods, runs, checklists, deadlines, goals, unlocked] =
+        await Promise.all([
+          supabase.from("tasks").select("*").order("date", { ascending: false }).limit(1000),
+          supabase
+            .from("focus_sessions")
+            .select("*")
+            .order("started_at", { ascending: false })
+            .limit(1000),
+          supabase.from("habit_logs").select("*").order("date", { ascending: false }).limit(1000),
+          supabase.from("mood_entries").select("*").order("date", { ascending: false }).limit(1000),
+          supabase
+            .from("checklist_runs")
+            .select("checklist_id,date,done")
+            .order("date", { ascending: false })
+            .limit(1000),
+          supabase.from("checklists").select("id,title,items"),
+          supabase.from("exams_deadlines").select("*"),
+          supabase.from("goals").select("*"),
+          supabase.from("achievements").select("*"),
+        ]);
+      return {
+        tasks: unwrap(tasks),
+        focus: unwrap(focus),
+        habits: unwrap(habits),
+        moods: unwrap(moods),
+        runs: unwrap(runs),
+        checklists: unwrap(checklists),
+        deadlines: unwrap(deadlines),
+        goals: unwrap(goals),
+        unlocked: unwrap(unlocked),
+      };
+    },
+  });
+}
+
+/** Remembers achievements as earned; ones already stored stay as they were. */
+export function useUnlockAchievements() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (rows: { key: string; xp: number }[]) => {
+      const uid = await currentUserId();
+      return unwrap(
+        await supabase
+          .from("achievements")
+          .upsert(
+            rows.map((r) => ({ ...r, user_id: uid })),
+            { onConflict: "user_id,key", ignoreDuplicates: true },
+          )
+          .select(),
+      );
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["achievement-data"] }),
+  });
+}
+
 /* ---------------- checklists and routines ---------------- */
 
 export type Checklist = Row<"checklists">;
@@ -1162,6 +1226,7 @@ const MY_TABLES = [
   "task_series",
   "tasks",
   "calendar_feeds",
+  "achievements",
   "exams_deadlines",
   "goals",
   "timetable_blocks",

@@ -64,6 +64,8 @@ export type UiPrefs = {
   someday: { id: string; title: string }[];
   /** checklists that show up on Today at a part of the day, by checklist title */
   routines: Routine[];
+  /** achievements and XP: shown at all, and whether unlocking one pops up a note */
+  rewards: { on: boolean; notify: boolean };
 };
 
 export type Routine = { title: string; when: "morning" | "afternoon" | "evening"; days: number[] };
@@ -89,6 +91,7 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     someday: Array.isArray(r.someday)
       ? r.someday.filter((x) => typeof x?.id === "string" && typeof x?.title === "string")
       : [],
+    rewards: { on: r.rewards?.on !== false, notify: r.rewards?.notify !== false },
     routines: Array.isArray(r.routines)
       ? r.routines.filter(
           (x) => typeof x?.title === "string" && WHEN.includes(x?.when) && Array.isArray(x?.days),

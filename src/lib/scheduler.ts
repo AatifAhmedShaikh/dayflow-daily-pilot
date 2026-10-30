@@ -67,7 +67,7 @@ function busyIntervals(blocks: Block[], tasks: Task[], extra: Gap[] = []): Gap[]
   return items.sort((a, b) => a.start - b.start);
 }
 
-// ponytail: a flat guess for tasks with no time; use their real lengths once we track them
+// a flat guess for tasks with no time, until their real lengths are tracked
 const ANYTIME_GUESS = 30;
 
 /**

@@ -752,7 +752,7 @@ function TodayPage() {
                 aria-label="Too much planned"
                 className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-5"
               >
-                <span className="min-w-0 flex-1">
+                <span className="min-w-[14rem] flex-1">
                   <span className="block text-lead font-bold">
                     {isToday ? "The rest of today is overfull" : "This day is overfull"}
                   </span>

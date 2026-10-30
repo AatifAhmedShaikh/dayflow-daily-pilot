@@ -21,6 +21,7 @@ import { AlarmWatcher } from "./Clock";
 import { FocusBar } from "./FocusBar";
 import { Sheet } from "./Sheet";
 import { AskDayFlow } from "./Ask";
+import { AchievementWatcher } from "./Achievements";
 import { SearchButton } from "./Search";
 import { signOut } from "@/hooks/useAuth";
 import { useFocusState } from "@/lib/focus-timer";
@@ -80,6 +81,7 @@ const SECTIONS: Section[] = [
       { to: "/insights", label: "Insights" },
       { to: "/balance", label: "Goals" },
       { to: "/reflection", label: "Reflection" },
+      { to: "/achievements", label: "Achievements" },
     ],
   },
   {
@@ -258,6 +260,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <FocusBar />
           <AlarmWatcher />
           <AskDayFlow />
+          <AchievementWatcher />
           <div className="animate-fade">{children}</div>
         </div>
       </main>
@@ -379,13 +382,13 @@ function SectionTabs({ section }: { section: Section }) {
   return (
     <nav
       aria-label={section.label}
-      className="mb-6 flex w-full gap-1 rounded-full bg-ink/6 p-1 sm:w-fit"
+      className="mb-6 flex w-full gap-1 overflow-x-auto rounded-full bg-ink/6 p-1 [scrollbar-width:none] sm:w-fit"
     >
       {section.pages.map((p) => (
         <Link
           key={p.to}
           to={p.to}
-          className="flex h-9 flex-1 items-center justify-center rounded-full px-4 text-meta font-semibold text-inksoft transition-colors hover:text-ink sm:flex-none"
+          className="flex h-9 flex-1 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2 text-meta font-semibold text-inksoft transition-colors hover:text-ink sm:flex-none sm:px-4"
           activeProps={{ className: "bg-cream !text-ink shadow-sm" }}
         >
           {p.label}

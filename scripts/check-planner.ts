@@ -1521,21 +1521,74 @@ assert.equal(readWhen("Read 3 chapters", MON), null, "a bare number is not a tim
 assert.equal(readWhen("Monster hunt", MON), null);
 assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
 
-
 // quick add reads one line into a task
 {
   const { parseQuickAdd } = await import("@/lib/quick-add");
   const FRI = "2026-10-30";
   const q = (t: string) => parseQuickAdd(t, FRI);
-  assert.deepEqual(q("Gym 6pm"), { title: "Gym", date: FRI, start: "18:00", end: "19:00", repeat: [] });
-  assert.deepEqual(q("call mum tomorrow at 7"), { title: "Call mum", date: "2026-10-31", start: "19:00", end: "20:00", repeat: [] });
-  assert.deepEqual(q("Revise 4-6pm mon"), { title: "Revise", date: "2026-11-02", start: "16:00", end: "18:00", repeat: [] });
-  assert.deepEqual(q("Read chapter 3-4"), { title: "Read chapter 3-4", date: FRI, start: null, end: null, repeat: [] });
-  assert.deepEqual(q("Learn Docker someday"), { title: "Learn Docker", date: null, start: null, end: null, repeat: [] });
-  assert.deepEqual(q("standup 9:30 for 15m"), { title: "Standup", date: FRI, start: "09:30", end: "09:45", repeat: [] });
-  assert.deepEqual(q("Lab report friday"), { title: "Lab report", date: FRI, start: null, end: null, repeat: [] });
-  assert.deepEqual(q("Monitor setup at 10am"), { title: "Monitor setup", date: FRI, start: "10:00", end: "11:00", repeat: [] });
-  assert.deepEqual(q("Wedding prep 18:00"), { title: "Wedding prep", date: FRI, start: "18:00", end: "19:00", repeat: [] });
+  assert.deepEqual(q("Gym 6pm"), {
+    title: "Gym",
+    date: FRI,
+    start: "18:00",
+    end: "19:00",
+    repeat: [],
+  });
+  assert.deepEqual(q("call mum tomorrow at 7"), {
+    title: "Call mum",
+    date: "2026-10-31",
+    start: "19:00",
+    end: "20:00",
+    repeat: [],
+  });
+  assert.deepEqual(q("Revise 4-6pm mon"), {
+    title: "Revise",
+    date: "2026-11-02",
+    start: "16:00",
+    end: "18:00",
+    repeat: [],
+  });
+  assert.deepEqual(q("Read chapter 3-4"), {
+    title: "Read chapter 3-4",
+    date: FRI,
+    start: null,
+    end: null,
+    repeat: [],
+  });
+  assert.deepEqual(q("Learn Docker someday"), {
+    title: "Learn Docker",
+    date: null,
+    start: null,
+    end: null,
+    repeat: [],
+  });
+  assert.deepEqual(q("standup 9:30 for 15m"), {
+    title: "Standup",
+    date: FRI,
+    start: "09:30",
+    end: "09:45",
+    repeat: [],
+  });
+  assert.deepEqual(q("Lab report friday"), {
+    title: "Lab report",
+    date: FRI,
+    start: null,
+    end: null,
+    repeat: [],
+  });
+  assert.deepEqual(q("Monitor setup at 10am"), {
+    title: "Monitor setup",
+    date: FRI,
+    start: "10:00",
+    end: "11:00",
+    repeat: [],
+  });
+  assert.deepEqual(q("Wedding prep 18:00"), {
+    title: "Wedding prep",
+    date: FRI,
+    start: "18:00",
+    end: "19:00",
+    repeat: [],
+  });
   assert.equal(q("late night 11pm for 2h").end, "23:59");
   assert.deepEqual(q("Gym 6pm every mon wed fri").repeat, [1, 3, 5]);
   assert.equal(q("Gym 6pm every mon wed fri").title, "Gym");
@@ -1548,9 +1601,20 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   // repeating tasks: which days still need a copy
   const { seriesDates, repeatLabel } = await import("@/lib/repeat");
   const series = { weekdays: [1, 3], starts_on: FRI, materialized_until: null };
-  assert.deepEqual(seriesDates(series, FRI, 13), ["2026-11-02", "2026-11-04", "2026-11-09", "2026-11-11"]);
-  assert.deepEqual(seriesDates({ ...series, materialized_until: "2026-11-04" }, FRI, 13), ["2026-11-09", "2026-11-11"]);
-  assert.deepEqual(seriesDates({ ...series, starts_on: "2026-10-01", materialized_until: "2026-10-10" }, FRI, 6), ["2026-11-02", "2026-11-04"]);
+  assert.deepEqual(seriesDates(series, FRI, 13), [
+    "2026-11-02",
+    "2026-11-04",
+    "2026-11-09",
+    "2026-11-11",
+  ]);
+  assert.deepEqual(seriesDates({ ...series, materialized_until: "2026-11-04" }, FRI, 13), [
+    "2026-11-09",
+    "2026-11-11",
+  ]);
+  assert.deepEqual(
+    seriesDates({ ...series, starts_on: "2026-10-01", materialized_until: "2026-10-10" }, FRI, 6),
+    ["2026-11-02", "2026-11-04"],
+  );
   assert.equal(repeatLabel([5, 1, 3]), "Every Mon, Wed, Fri");
   assert.equal(repeatLabel([1, 2, 3, 4, 5]), "Every weekday");
 }
@@ -1562,22 +1626,57 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   const ics = buildFeed(
     {
       tasks: [
-        { id: "a", title: "Gym, legs; then stretch", date: "2026-11-02", start: "18:00:00", end: "19:00:00", done: false, note: "Bring\nwater" },
-        { id: "b", title: "Read paper", date: "2026-11-03", start: null, end: null, done: true, note: null },
-        { id: "c", title: "x".repeat(120), date: "2026-11-04", start: null, end: null, done: false, note: null },
+        {
+          id: "a",
+          title: "Gym, legs; then stretch",
+          date: "2026-11-02",
+          start: "18:00:00",
+          end: "19:00:00",
+          done: false,
+          note: "Bring\nwater",
+        },
+        {
+          id: "b",
+          title: "Read paper",
+          date: "2026-11-03",
+          start: null,
+          end: null,
+          done: true,
+          note: null,
+        },
+        {
+          id: "c",
+          title: "x".repeat(120),
+          date: "2026-11-04",
+          start: null,
+          end: null,
+          done: false,
+          note: null,
+        },
       ],
-      deadlines: [{ id: "d", title: "Databases final", date: "2026-11-05", time: null, type: "exam" }],
+      deadlines: [
+        { id: "d", title: "Databases final", date: "2026-11-05", time: null, type: "exam" },
+      ],
     },
     new Date("2026-10-30T10:00:00Z"),
   );
   assert.ok(ics.split("\r\n").every((l) => new TextEncoder().encode(l).length <= 75));
   assert.ok(ics.includes("SUMMARY:Gym\\, legs\\; then stretch"));
   assert.ok(ics.includes("DTSTART:20261102T180000"));
-  const { name, events } = expandEvents(ics, Date.parse("2026-11-01T00:00:00Z"), Date.parse("2026-11-08T00:00:00Z"));
+  const { name, events } = expandEvents(
+    ics,
+    Date.parse("2026-11-01T00:00:00Z"),
+    Date.parse("2026-11-08T00:00:00Z"),
+  );
   assert.equal(name, "DayFlow");
   assert.deepEqual(
     events.map((e) => [e.title, e.allDay]).sort(),
-    [["Due: Databases final (Exam)", true], ["Gym, legs; then stretch", false], ["x".repeat(120), true], ["✓ Read paper", true]].sort(),
+    [
+      ["Due: Databases final (Exam)", true],
+      ["Gym, legs; then stretch", false],
+      ["x".repeat(120), true],
+      ["✓ Read paper", true],
+    ].sort(),
   );
 }
 
@@ -1592,16 +1691,34 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
 {
   const blocks = [block(1, "09:00", "17:00")];
   const loose = [3, 1, 2, 3].map((priority, i) => task(MON, null, null, { id: `l${i}`, priority }));
-  const fits = dayLoad(blocks, [task(MON, "18:00", "19:00"), ...loose.slice(0, 2)], "08:00", "22:00");
+  const fits = dayLoad(
+    blocks,
+    [task(MON, "18:00", "19:00"), ...loose.slice(0, 2)],
+    "08:00",
+    "22:00",
+  );
   assert.equal(fits.free, 60 + 300, "free = 08-09 and 17-22");
   assert.ok(fits.over < 0, "two loose tasks and an hour fit");
   const full = dayLoad(blocks, [task(MON, "17:00", "21:00"), ...loose], "08:00", "22:00", 10 * 60);
   assert.equal(full.free, 300, "nothing before 10:00 counts once it's past");
   assert.equal(full.need, 240 + 4 * 30);
-  assert.deepEqual(full.movable.map((t) => t.id), ["l0", "l3"], "lowest priority first, just enough");
-  const tied = dayLoad(blocks, [task(MON, "17:00", "22:00"), task(MON, null, null, { deadline_id: "d" })], "08:00", "22:00", 17 * 60);
+  assert.deepEqual(
+    full.movable.map((t) => t.id),
+    ["l0", "l3"],
+    "lowest priority first, just enough",
+  );
+  const tied = dayLoad(
+    blocks,
+    [task(MON, "17:00", "22:00"), task(MON, null, null, { deadline_id: "d" })],
+    "08:00",
+    "22:00",
+    17 * 60,
+  );
   assert.equal(tied.movable.length, 0, "work for a deadline never moves on its own");
-  assert.equal(dayLoad(blocks, [task(MON, null, null, { status: "done" })], "08:00", "22:00").need, 0);
+  assert.equal(
+    dayLoad(blocks, [task(MON, null, null, { status: "done" })], "08:00", "22:00").need,
+    0,
+  );
 }
 
 // routines show in their part of the day; steps read safely from stored JSON
@@ -1614,8 +1731,19 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.equal(partOfDay(22 * 60 + 59, "07:00", "23:00"), "evening");
   assert.equal(partOfDay(23 * 60, "07:00", "23:00"), null, "after bedtime");
   assert.equal(partOfDay(23 * 60 + 30, "08:00", "01:00"), "evening", "a bedtime after midnight");
-  assert.deepEqual(readUi({ routines: [{ title: "Gym", when: "noon", days: [] }, { title: "Day", when: "evening", days: [1] }] }).routines, [{ title: "Day", when: "evening", days: [1] }]);
-  assert.deepEqual(readSteps([{ id: "a", title: "Outline", done: true }, { title: 3 }, "x", null]), [{ id: "a", title: "Outline", done: true }]);
+  assert.deepEqual(
+    readUi({
+      routines: [
+        { title: "Gym", when: "noon", days: [] },
+        { title: "Day", when: "evening", days: [1] },
+      ],
+    }).routines,
+    [{ title: "Day", when: "evening", days: [1] }],
+  );
+  assert.deepEqual(
+    readSteps([{ id: "a", title: "Outline", done: true }, { title: 3 }, "x", null]),
+    [{ id: "a", title: "Outline", done: true }],
+  );
   assert.deepEqual(readSteps(null), []);
 }
 
@@ -1659,21 +1787,169 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.equal(r.answer, "Here you go, a plan.");
   assert.deepEqual(r.add, [
     { title: "Study DSA", date: T, start: "16:00", end: "18:00", category_key: "study" },
-    { title: "Anytime tomorrow", date: "2026-10-31", start: null, end: null, category_key: "personal" },
+    {
+      title: "Anytime tomorrow",
+      date: "2026-10-31",
+      start: null,
+      end: null,
+      category_key: "personal",
+    },
   ]);
   assert.deepEqual(
     r.move.map((m) => [m.id, m.date, m.start, m.end]),
-    [["gym", "2026-10-31", "18:00", "19:00"], ["read", "2026-10-31", "07:00", "08:00"]],
+    [
+      ["gym", "2026-10-31", "18:00", "19:00"],
+      ["read", "2026-10-31", "07:00", "08:00"],
+    ],
     "a timed task keeps its time on the new day",
   );
-  assert.equal(r.dropped, 6, "clashes, too early, out of range, finished and unknown tasks are left out");
+  assert.equal(
+    r.dropped,
+    6,
+    "clashes, too early, out of range, finished and unknown tasks are left out",
+  );
   // moves come first, so gym's old spot is free for something new
   const later = acceptPlanChanges(
-    { move: [{ task_id: "gym", date: "2026-10-31" }], add: [{ title: "Walk", date: T, start: "18:00", minutes: 30 }] },
+    {
+      move: [{ task_id: "gym", date: "2026-10-31" }],
+      add: [{ title: "Walk", date: T, start: "18:00", minutes: 30 }],
+    },
     ctx,
   );
-  assert.deepEqual(later.add.map((x) => x.start), ["18:00"], "something new can take a moved task's old spot");
-  assert.deepEqual(acceptPlanChanges("nonsense", ctx), { answer: "", add: [], move: [], dropped: 0 });
+  assert.deepEqual(
+    later.add.map((x) => x.start),
+    ["18:00"],
+    "something new can take a moved task's old spot",
+  );
+  assert.deepEqual(acceptPlanChanges("nonsense", ctx), {
+    answer: "",
+    add: [],
+    move: [],
+    dropped: 0,
+  });
+}
+
+// achievements: earned from real history, kept once earned, XP and levels add up
+{
+  const { ACHIEVEMENTS, computeStats, levelFor, standing } = await import("@/lib/achievements");
+  assert.equal(
+    new Set(ACHIEVEMENTS.map((a) => a.key)).size,
+    ACHIEVEMENTS.length,
+    "keys are unique",
+  );
+  assert.ok(
+    ACHIEVEMENTS.every((a) => /^[a-z0-9-]{1,40}$/.test(a.key) && a.xp <= 1000),
+    "keys and XP fit the table",
+  );
+  assert.deepEqual(
+    [0, 99, 100, 299, 300, 4500].map((x) => levelFor(x).level),
+    [1, 1, 2, 2, 3, 10],
+  );
+  assert.deepEqual(levelFor(150), { level: 2, into: 50, span: 200 });
+
+  const T = "2026-10-30";
+  const day = (date: string, n: number, extra: Partial<Task> = {}) =>
+    Array.from({ length: n }, (_, i) =>
+      task(date, null, null, {
+        id: `${date}-${i}`,
+        status: "done",
+        created_at: `${date}T08:00:00Z`,
+        ...extra,
+      }),
+    );
+  const tasks = [
+    ...day("2026-10-01", 2),
+    // three quiet days, then seven done: a fresh start and a lucky seven
+    ...day("2026-10-05", 7, { priority: 1 }),
+    task("2026-10-05", null, null, { status: "skipped" }),
+    ...day("2026-10-28", 1, {
+      postpone_count: 3,
+      steps: [
+        { id: "a", title: "x", done: true },
+        { id: "b", title: "y", done: true },
+      ],
+    }),
+    task(T, "09:00:00", "10:00:00", { created_at: "2026-10-29T10:00:00", status: "planned" }),
+  ];
+  const stats = computeStats(
+    {
+      tasks,
+      focus: [],
+      habits: [],
+      moods: [],
+      runs: [],
+      checklists: [],
+      deadlines: [],
+      goals: [],
+      waterTarget: 2000,
+    },
+    T,
+  );
+  assert.equal(stats.done, 10);
+  assert.equal(stats.bestDay, 7);
+  assert.equal(stats.luckySevens, 1);
+  assert.equal(stats.alignedDays, 1, "3 or more top priorities done on the 5th");
+  assert.equal(
+    stats.cleanSweeps,
+    1,
+    "the 5th: seven done, the skipped one doesn't count against it",
+  );
+  assert.equal(stats.freshStarts, 2, "after the 1st and after the 5th");
+  assert.equal(stats.comebacks14, 1, "23 quiet days before the 28th");
+  assert.equal(stats.comebacks30, 0);
+  assert.equal(stats.stubbornDone, 1);
+  assert.equal(stats.stepTasksDone, 1);
+  assert.equal(stats.earlyPlans, 1, "planned the day before, before 8 PM");
+
+  const now = standing(stats, new Set());
+  const earned = new Set(now.list.filter((a) => a.earned).map((a) => a.key));
+  for (const k of [
+    "first-step",
+    "getting-going",
+    "quick-wins",
+    "lucky-seven",
+    "no-more-delays",
+    "fresh-start",
+    "comeback-season",
+    "one-step-forward",
+  ])
+    assert.ok(earned.has(k), `${k} should be earned`);
+  assert.ok(!earned.has("steady-hands") && !earned.has("the-comeback"));
+  const base = 10 * 5;
+  const fromAchievements = now.list.filter((a) => a.earned).reduce((sum, a) => sum + a.xp, 0);
+  assert.equal(now.xp, base + fromAchievements);
+  const before =
+    base +
+    now.list.filter((a) => a.earned && a.group !== "Milestones").reduce((sum, a) => sum + a.xp, 0);
+  assert.ok(before >= 100, "fixture earns enough for the first milestone");
+  assert.ok(
+    earned.has("first-hundred") && !earned.has("rising-star"),
+    "milestones count XP earned before them",
+  );
+  assert.equal(
+    now.list.find((a) => a.key === "steady-hands")!.progress,
+    10,
+    "progress reads 10 of 50",
+  );
+  // once unlocked it stays, even if the history behind it is gone
+  const later = standing(
+    computeStats(
+      {
+        tasks: [],
+        focus: [],
+        habits: [],
+        moods: [],
+        runs: [],
+        checklists: [],
+        deadlines: [],
+        goals: [],
+        waterTarget: 2000,
+      },
+      T,
+    ),
+    earned,
+  );
+  assert.ok(later.list.filter((a) => a.earned).length === earned.size);
 }
 
 console.log("planner checks passed");
