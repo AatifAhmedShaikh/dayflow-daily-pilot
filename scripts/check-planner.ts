@@ -1967,10 +1967,20 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
     FUN_FACTS.every((f) => f.length <= 120 && !/[\u2013\u2014!]/.test(f)),
     "short, calm, no long dashes",
   );
-  const days = Array.from({ length: 90 }, (_, i) => funFactFor(addDays("2026-10-30", i)));
-  assert.equal(new Set(days).size, 90, "90 days in a row never repeat");
-  assert.equal(funFactFor("2026-10-30"), funFactFor(addDays("2026-10-30", 90)));
-  assert.ok(FUN_FACTS.includes(funFactFor("2020-02-29")), "dates before the start still work");
+  const round = (start: string) =>
+    Array.from({ length: 90 }, (_, i) => funFactFor(addDays(start, i)));
+  const first = round("2026-01-01");
+  const second = round(addDays("2026-01-01", 90));
+  assert.equal(new Set(first).size, 90, "every fact once in a round");
+  assert.equal(new Set(second).size, 90, "and again in the next round");
+  assert.notDeepEqual(first, FUN_FACTS, "shuffled, not in list order");
+  assert.notDeepEqual(first, second, "each round has its own order");
+  const year = Array.from({ length: 800 }, (_, i) => funFactFor(addDays("2025-06-01", i)));
+  assert.ok(
+    year.every((f, i) => i === 0 || f !== year[i - 1]),
+    "never the same fact two days running, even across rounds",
+  );
+  assert.equal(funFactFor("2026-10-30"), funFactFor("2026-10-30"), "the same all day");
 }
 
 // routines: step time limits, exam weeks, vacation, the next step and their history

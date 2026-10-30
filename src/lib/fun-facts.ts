@@ -94,8 +94,36 @@ export const FUN_FACTS = [
   "There are more possible games of chess than atoms in the observable universe. Every day can go a new way.",
 ];
 
-/** The fact for a day: a different one each day, cycling through the whole list. */
-export const funFactFor = (date: string) =>
-  FUN_FACTS[
-    ((daysUntil(date, "2026-01-01") % FUN_FACTS.length) + FUN_FACTS.length) % FUN_FACTS.length
-  ]!;
+const START = "2026-01-01";
+
+/** A shuffled order of the facts for one 90-day round, the same on every device. */
+function shuffled(round: number): number[] {
+  // mulberry32, seeded by the round, so each round gets its own order
+  let seed = (round * 2654435761) >>> 0;
+  const rand = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const order = FUN_FACTS.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [order[i], order[j]] = [order[j]!, order[i]!];
+  }
+  return order;
+}
+
+/** A round's order, starting on a different fact from the one the last round ended on. */
+function roundOrder(round: number): number[] {
+  const order = shuffled(round);
+  if (order[0] === shuffled(round - 1).at(-1)) [order[0], order[1]] = [order[1]!, order[0]!];
+  return order;
+}
+
+/** The fact for a day: one a day in a random order, all 90 before any comes round again. */
+export function funFactFor(date: string): string {
+  const day = daysUntil(date, START);
+  const round = Math.floor(day / FUN_FACTS.length);
+  return FUN_FACTS[roundOrder(round)[day - round * FUN_FACTS.length]!]!;
+}
