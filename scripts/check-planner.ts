@@ -2052,4 +2052,38 @@ assert.deepEqual(
   [{ title: "Gym", when: "evening", days: [1], during: ["exams"], since: "2026-10-01" }],
 );
 
+// Ask DayFlow opens with a greeting for the time of day
+{
+  const { askGreeting } = await import("@/lib/personal");
+  assert.equal(askGreeting(9 * 60, "Aatif"), "Good morning, Aatif. How may I assist you today?");
+  assert.equal(askGreeting(13 * 60, "Aatif"), "Good afternoon, Aatif. How may I assist you today?");
+  assert.equal(askGreeting(19 * 60, "Aatif"), "Good evening, Aatif. How may I assist you today?");
+  assert.equal(askGreeting(1 * 60, ""), "Good evening. How may I assist you today?", "late night");
+}
+
+// the fun fact is on by default and can be switched off
+{
+  const base = { date: MON, wakeTime: "07:00", sleepTime: "23:00", name: "Aatif" };
+  assert.ok(
+    dailyGreetings(base).some((r) => r.type === "fun_fact"),
+    "on when nothing is set",
+  );
+  assert.ok(!dailyGreetings({ ...base, funFact: false }).some((r) => r.type === "fun_fact"));
+  const off = planReminders({
+    date: MON,
+    blocks: [],
+    tasks: [],
+    deadlines: [],
+    prefs: { ...prefs, reminder_settings: { fun_facts: false } },
+    sleepTime: "23:00",
+    wakeTime: "07:00",
+    name: "Aatif",
+  });
+  assert.ok(!off.some((r) => r.type === "fun_fact"), "switching it off in Settings stops it");
+  assert.ok(
+    off.some((r) => r.type === "morning"),
+    "good morning still comes",
+  );
+}
+
 console.log("planner checks passed");

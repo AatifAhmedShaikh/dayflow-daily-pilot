@@ -20,7 +20,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AlarmWatcher } from "./Clock";
 import { FocusBar } from "./FocusBar";
 import { Sheet } from "./Sheet";
-import { AskDayFlow } from "./Ask";
+import { AskDayFlow, AskSideButton } from "./Ask";
 import { AchievementWatcher } from "./Achievements";
 import { SearchButton } from "./Search";
 import { signOut } from "@/hooks/useAuth";
@@ -200,6 +200,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <SearchButton />
             <StartNowButton compact />
             <QuickAddButton compact />
+            <AskSideButton />
           </div>
         </div>
 

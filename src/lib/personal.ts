@@ -26,6 +26,17 @@ export function greetingLine(minute: number, name: string): string {
   return name ? `Winding down, ${name}?` : "Winding down?";
 }
 
+/** How Ask DayFlow opens: "Good evening, Aatif. How may I assist you today?" */
+export function askGreeting(minute: number, name: string): string {
+  const part =
+    minute >= 4 * 60 && minute < 12 * 60
+      ? "morning"
+      : minute >= 12 * 60 && minute < 17 * 60
+        ? "afternoon"
+        : "evening";
+  return `Good ${part}${name ? `, ${name}` : ""}. How may I assist you today?`;
+}
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** "2 classes, 1 event and 1 task" */

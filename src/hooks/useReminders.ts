@@ -130,6 +130,7 @@ export function useReminders() {
                 wakeTime: fmtTime(profile.data?.wake_time) || "07:00",
                 sleepTime: fmtTime(profile.data?.sleep_time) || "23:00",
                 name: callName(profile.data),
+                funFact: readReminderSettings(prefs.data).fun_facts,
               }),
             ),
           ]
