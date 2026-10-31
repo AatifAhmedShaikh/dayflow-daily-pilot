@@ -103,6 +103,7 @@ type Reminders = {
   focus: boolean;
   wind_down: boolean;
   morning: boolean;
+  fun_facts: boolean;
   lead_minutes: number;
 };
 
@@ -163,6 +164,7 @@ function SettingsPage() {
     focus: true,
     wind_down: true,
     morning: true,
+    fun_facts: true,
     lead_minutes: 10,
     ...((prefs.data?.reminder_settings ?? {}) as Partial<Reminders>),
   };
@@ -419,8 +421,8 @@ function SettingsPage() {
               <NotificationSetup />
               <SampleNotifications />
               <p className="mt-3 text-body-sm text-inksoft">
-                Every day you'll get a good-morning hello when you wake up, a fun fact ten minutes
-                later, and a wind-down nudge 45 minutes before bed. Those are always on.
+                Every day you'll get a good-morning hello when you wake up and a wind-down nudge 45
+                minutes before bed. Those two are always on.
               </p>
               <div className="mt-3 space-y-2">
                 {(
@@ -429,6 +431,7 @@ function SettingsPage() {
                     ["tasks", "Before things you planned"],
                     ["deadlines", "The evening before and the morning of a deadline"],
                     ["focus", "When a focus session or timed task ends"],
+                    ["fun_facts", "A fun fact ten minutes after good morning"],
                   ] as const
                 ).map(([key, text]) => (
                   <label key={key} className="flex items-center gap-3 text-body">

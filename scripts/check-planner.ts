@@ -2061,4 +2061,29 @@ assert.deepEqual(
   assert.equal(askGreeting(1 * 60, ""), "Good evening. How may I assist you today?", "late night");
 }
 
+// the fun fact is on by default and can be switched off
+{
+  const base = { date: MON, wakeTime: "07:00", sleepTime: "23:00", name: "Aatif" };
+  assert.ok(
+    dailyGreetings(base).some((r) => r.type === "fun_fact"),
+    "on when nothing is set",
+  );
+  assert.ok(!dailyGreetings({ ...base, funFact: false }).some((r) => r.type === "fun_fact"));
+  const off = planReminders({
+    date: MON,
+    blocks: [],
+    tasks: [],
+    deadlines: [],
+    prefs: { ...prefs, reminder_settings: { fun_facts: false } },
+    sleepTime: "23:00",
+    wakeTime: "07:00",
+    name: "Aatif",
+  });
+  assert.ok(!off.some((r) => r.type === "fun_fact"), "switching it off in Settings stops it");
+  assert.ok(
+    off.some((r) => r.type === "morning"),
+    "good morning still comes",
+  );
+}
+
 console.log("planner checks passed");

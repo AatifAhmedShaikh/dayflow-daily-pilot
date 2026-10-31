@@ -21,6 +21,8 @@ type ReminderSettings = {
   focus?: boolean;
   wind_down?: boolean;
   morning?: boolean;
+  /** the fun fact after good morning; on unless switched off */
+  fun_facts?: boolean;
   lead_minutes?: number;
 };
 
@@ -33,6 +35,7 @@ export function readReminderSettings(prefs?: Prefs | null): Required<ReminderSet
     focus: r.focus ?? true,
     wind_down: r.wind_down ?? true,
     morning: r.morning ?? true,
+    fun_facts: r.fun_facts ?? true,
     lead_minutes: r.lead_minutes ?? 10,
   };
 }
@@ -174,6 +177,7 @@ export function planReminders(args: {
       wakeTime: args.wakeTime || "07:00",
       sleepTime: args.sleepTime,
       name: args.name,
+      funFact: s.fun_facts,
       firstUp: first
         ? `${countPhrase(args.blocks.length, planned.length)} today, first up ${first.title} at ${fromMinutes(first.at)}.`
         : null,
@@ -184,8 +188,8 @@ export function planReminders(args: {
 }
 
 /**
- * What everyone gets every day: good morning at wake time, a fun fact ten minutes later,
- * and a wind-down nudge before sleep.
+ * What everyone gets every day: good morning at wake time, a fun fact ten minutes later
+ * (on by default, can be switched off), and a wind-down nudge before sleep.
  */
 export function dailyGreetings(args: {
   date: string;
@@ -194,6 +198,8 @@ export function dailyGreetings(args: {
   name?: string | undefined;
   /** a line about the day, when we know it */
   firstUp?: string | null;
+  /** send the fun fact; on unless switched off */
+  funFact?: boolean;
 }): PlannedReminder[] {
   const who = args.name ? `, ${args.name}` : "";
   const windDown = (toMinutes(args.sleepTime) - 45 + 24 * 60) % (24 * 60);
@@ -204,12 +210,19 @@ export function dailyGreetings(args: {
       message: `Hope we have a great day ahead.${args.firstUp ? ` ${args.firstUp}` : ""}`,
       scheduled_for: localStamp(args.date, toMinutes(args.wakeTime)),
     },
-    {
-      type: "fun_fact",
-      title: "Fun fact for today",
-      message: funFactFor(args.date),
-      scheduled_for: localStamp(args.date, Math.min(toMinutes(args.wakeTime) + 10, 24 * 60 - 1)),
-    },
+    ...(args.funFact === false
+      ? []
+      : [
+          {
+            type: "fun_fact",
+            title: "Fun fact for today",
+            message: funFactFor(args.date),
+            scheduled_for: localStamp(
+              args.date,
+              Math.min(toMinutes(args.wakeTime) + 10, 24 * 60 - 1),
+            ),
+          },
+        ]),
     {
       type: "wind_down",
       title: `Time to wind down${who}`,
