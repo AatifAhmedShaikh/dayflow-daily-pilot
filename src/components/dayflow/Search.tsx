@@ -13,6 +13,7 @@ const PAGES = [
   ["/week", "Week"],
   ["/month", "Month"],
   ["/year", "Year calendar"],
+  ["/dates", "Birthdays and special dates"],
   ["/deadlines", "Deadlines"],
   ["/focus", "Clock: focus timer, stopwatch and alarms"],
   ["/insights", "Insights"],

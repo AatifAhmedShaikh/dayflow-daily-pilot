@@ -49,6 +49,7 @@ import {
   useUpdateUi,
   type Suggestion,
   type Task,
+  useOwn,
 } from "@/lib/api";
 import { computeBalance } from "@/lib/balance";
 import { buildBriefing, type Mission } from "@/lib/briefing";
@@ -87,6 +88,7 @@ import { removeWithUndo, toastUndo } from "@/lib/undo";
 import { TodayRoutines } from "@/components/dayflow/Routines";
 import { AskBar } from "@/components/dayflow/Ask";
 import { WeatherLine } from "@/components/dayflow/Weather";
+import { dateLabel, nextOccurrence } from "@/lib/life";
 import { LoadingRows } from "@/components/dayflow/States";
 
 export const Route = createFileRoute("/_authenticated/today")({
@@ -124,6 +126,7 @@ function TodayPage() {
   const [closed, setClosed] = useState(false);
 
   const qc = useQueryClient();
+  const specialDates = useOwn("special_dates");
   const profile = useProfile();
   const prefs = usePrefs();
   const blocks = useBlocks();
@@ -679,7 +682,18 @@ function TodayPage() {
           {date >= today && <WeatherLine date={date} tasks={tasks.data ?? []} />}
           <DayChips
             holidays={holidaysToday}
-            allDay={calendarToday.filter((e) => e.start === null)}
+            allDay={[
+              ...(specialDates.data ?? [])
+                .filter((d) => nextOccurrence(d.month, d.day, date) === date)
+                .map((d) => ({
+                  id: `date:${d.id}`,
+                  title: dateLabel(d, date),
+                  location: null,
+                  start: null,
+                  end: null,
+                })),
+              ...calendarToday.filter((e) => e.start === null),
+            ]}
           />
         </div>
 

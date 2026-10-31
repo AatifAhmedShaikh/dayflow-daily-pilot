@@ -1,5 +1,6 @@
 import type { Block, Deadline, Prefs, Task } from "@/lib/api";
 import { funFactFor } from "@/lib/fun-facts";
+import { billsDue, dateLabel, nextOccurrence } from "@/lib/life";
 import { typeLabel } from "@/lib/planner-rules";
 import { countPhrase } from "@/lib/personal";
 import {
@@ -11,6 +12,7 @@ import {
   parseISODate,
   shortDate,
   toMinutes,
+  weekdayOf,
 } from "@/lib/time";
 import type { YearCalendar } from "@/lib/year-calendar";
 
@@ -310,4 +312,85 @@ export function yearReminders(args: {
     }
   }
   return out.sort((a, b) => a.scheduled_for.localeCompare(b.scheduled_for));
+}
+
+/**
+ * Birthdays and other dates (on the day, and the chosen number of days before), bills (the
+ * evening before and the morning they're due) and the fitness plan (today's workout or a
+ * rest day), from `from` for `days` days.
+ */
+export function lifeReminders(a: {
+  from: string;
+  days: number;
+  wakeTime: string;
+  dates: {
+    id: string;
+    title: string;
+    kind: string;
+    month: number;
+    day: number;
+    year: number | null;
+    remind_days: number;
+  }[];
+  bills: { id: string; name: string; amount: number; day: number; active: boolean }[];
+  currency: string;
+  fitnessPlan: Record<string, string>;
+}): PlannedReminder[] {
+  const last = addDays(a.from, a.days - 1);
+  const morning = Math.min(toMinutes(a.wakeTime) + 30, 22 * 60);
+  const out: PlannedReminder[] = [];
+  const push = (date: string, minute: number, r: Omit<PlannedReminder, "scheduled_for">) => {
+    if (date >= a.from && date <= last) out.push({ ...r, scheduled_for: localStamp(date, minute) });
+  };
+  for (const d of a.dates) {
+    const on = nextOccurrence(d.month, d.day, a.from);
+    const label = dateLabel(d, on);
+    push(on, morning, {
+      type: "date",
+      title: `Today: ${label}`,
+      message:
+        d.kind === "birthday"
+          ? "A good day to send a message."
+          : d.kind === "anniversary"
+            ? "Happy anniversary."
+            : null,
+    });
+    if (d.remind_days > 0)
+      push(addDays(on, -d.remind_days), 19 * 60, {
+        type: "date",
+        title: `${label} in ${d.remind_days} ${d.remind_days === 1 ? "day" : "days"}`,
+        message: d.kind === "birthday" ? "Time to sort a gift or a card." : null,
+      });
+  }
+  for (const { bill, date } of billsDue(a.bills, addDays(a.from, -1), a.days + 1)) {
+    const amount = `${a.currency}${Number(bill.amount).toLocaleString()}`;
+    push(addDays(date, -1), 19 * 60, {
+      type: "bill",
+      title: `Bill due tomorrow: ${bill.name}`,
+      message: amount,
+    });
+    push(date, morning, { type: "bill", title: `Bill due today: ${bill.name}`, message: amount });
+  }
+  if (Object.keys(a.fitnessPlan).length)
+    for (let i = 0; i < a.days; i++) {
+      const date = addDays(a.from, i);
+      const plan = a.fitnessPlan[String(weekdayOf(date))];
+      if (!plan) continue;
+      push(
+        date,
+        Math.min(toMinutes(a.wakeTime) + 60, 22 * 60),
+        plan === "rest"
+          ? {
+              type: "fitness",
+              title: "Rest day",
+              message: "Recovery counts too. Stretch, walk, sleep well.",
+            }
+          : {
+              type: "fitness",
+              title: `Today's workout: ${plan}`,
+              message: "Log it in Fitness when you're done.",
+            },
+      );
+    }
+  return out;
 }

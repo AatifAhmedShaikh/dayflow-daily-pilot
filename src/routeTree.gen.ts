@@ -18,10 +18,15 @@ import { Route as AuthenticatedAchievementsRouteImport } from './routes/_authent
 import { Route as AuthenticatedBalanceRouteImport } from './routes/_authenticated/balance'
 import { Route as AuthenticatedChecklistsRouteImport } from './routes/_authenticated/checklists'
 import { Route as AuthenticatedConnectRouteImport } from './routes/_authenticated/connect'
+import { Route as AuthenticatedDatesRouteImport } from './routes/_authenticated/dates'
 import { Route as AuthenticatedDeadlinesRouteImport } from './routes/_authenticated/deadlines'
+import { Route as AuthenticatedFitnessRouteImport } from './routes/_authenticated/fitness'
 import { Route as AuthenticatedFocusRouteImport } from './routes/_authenticated/focus'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
+import { Route as AuthenticatedJournalRouteImport } from './routes/_authenticated/journal'
 import { Route as AuthenticatedLifeRouteImport } from './routes/_authenticated/life'
+import { Route as AuthenticatedMealsRouteImport } from './routes/_authenticated/meals'
+import { Route as AuthenticatedMoneyRouteImport } from './routes/_authenticated/money'
 import { Route as AuthenticatedMonthRouteImport } from './routes/_authenticated/month'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedReflectionRouteImport } from './routes/_authenticated/reflection'
@@ -79,9 +84,19 @@ const AuthenticatedConnectRoute = AuthenticatedConnectRouteImport.update({
   path: '/connect',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedDatesRoute = AuthenticatedDatesRouteImport.update({
+  id: '/dates',
+  path: '/dates',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedDeadlinesRoute = AuthenticatedDeadlinesRouteImport.update({
   id: '/deadlines',
   path: '/deadlines',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedFitnessRoute = AuthenticatedFitnessRouteImport.update({
+  id: '/fitness',
+  path: '/fitness',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedFocusRoute = AuthenticatedFocusRouteImport.update({
@@ -94,9 +109,24 @@ const AuthenticatedInsightsRoute = AuthenticatedInsightsRouteImport.update({
   path: '/insights',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedJournalRoute = AuthenticatedJournalRouteImport.update({
+  id: '/journal',
+  path: '/journal',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedLifeRoute = AuthenticatedLifeRouteImport.update({
   id: '/life',
   path: '/life',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedMealsRoute = AuthenticatedMealsRouteImport.update({
+  id: '/meals',
+  path: '/meals',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedMoneyRoute = AuthenticatedMoneyRouteImport.update({
+  id: '/money',
+  path: '/money',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedMonthRoute = AuthenticatedMonthRouteImport.update({
@@ -164,10 +194,15 @@ export interface FileRoutesByFullPath {
   '/balance': typeof AuthenticatedBalanceRoute
   '/checklists': typeof AuthenticatedChecklistsRoute
   '/connect': typeof AuthenticatedConnectRoute
+  '/dates': typeof AuthenticatedDatesRoute
   '/deadlines': typeof AuthenticatedDeadlinesRoute
+  '/fitness': typeof AuthenticatedFitnessRoute
   '/focus': typeof AuthenticatedFocusRoute
   '/insights': typeof AuthenticatedInsightsRoute
+  '/journal': typeof AuthenticatedJournalRoute
   '/life': typeof AuthenticatedLifeRoute
+  '/meals': typeof AuthenticatedMealsRoute
+  '/money': typeof AuthenticatedMoneyRoute
   '/month': typeof AuthenticatedMonthRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/reflection': typeof AuthenticatedReflectionRoute
@@ -189,10 +224,15 @@ export interface FileRoutesByTo {
   '/balance': typeof AuthenticatedBalanceRoute
   '/checklists': typeof AuthenticatedChecklistsRoute
   '/connect': typeof AuthenticatedConnectRoute
+  '/dates': typeof AuthenticatedDatesRoute
   '/deadlines': typeof AuthenticatedDeadlinesRoute
+  '/fitness': typeof AuthenticatedFitnessRoute
   '/focus': typeof AuthenticatedFocusRoute
   '/insights': typeof AuthenticatedInsightsRoute
+  '/journal': typeof AuthenticatedJournalRoute
   '/life': typeof AuthenticatedLifeRoute
+  '/meals': typeof AuthenticatedMealsRoute
+  '/money': typeof AuthenticatedMoneyRoute
   '/month': typeof AuthenticatedMonthRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/reflection': typeof AuthenticatedReflectionRoute
@@ -216,10 +256,15 @@ export interface FileRoutesById {
   '/_authenticated/balance': typeof AuthenticatedBalanceRoute
   '/_authenticated/checklists': typeof AuthenticatedChecklistsRoute
   '/_authenticated/connect': typeof AuthenticatedConnectRoute
+  '/_authenticated/dates': typeof AuthenticatedDatesRoute
   '/_authenticated/deadlines': typeof AuthenticatedDeadlinesRoute
+  '/_authenticated/fitness': typeof AuthenticatedFitnessRoute
   '/_authenticated/focus': typeof AuthenticatedFocusRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
+  '/_authenticated/journal': typeof AuthenticatedJournalRoute
   '/_authenticated/life': typeof AuthenticatedLifeRoute
+  '/_authenticated/meals': typeof AuthenticatedMealsRoute
+  '/_authenticated/money': typeof AuthenticatedMoneyRoute
   '/_authenticated/month': typeof AuthenticatedMonthRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/_authenticated/reflection': typeof AuthenticatedReflectionRoute
@@ -243,10 +288,15 @@ export interface FileRouteTypes {
     | '/balance'
     | '/checklists'
     | '/connect'
+    | '/dates'
     | '/deadlines'
+    | '/fitness'
     | '/focus'
     | '/insights'
+    | '/journal'
     | '/life'
+    | '/meals'
+    | '/money'
     | '/month'
     | '/onboarding'
     | '/reflection'
@@ -268,10 +318,15 @@ export interface FileRouteTypes {
     | '/balance'
     | '/checklists'
     | '/connect'
+    | '/dates'
     | '/deadlines'
+    | '/fitness'
     | '/focus'
     | '/insights'
+    | '/journal'
     | '/life'
+    | '/meals'
+    | '/money'
     | '/month'
     | '/onboarding'
     | '/reflection'
@@ -294,10 +349,15 @@ export interface FileRouteTypes {
     | '/_authenticated/balance'
     | '/_authenticated/checklists'
     | '/_authenticated/connect'
+    | '/_authenticated/dates'
     | '/_authenticated/deadlines'
+    | '/_authenticated/fitness'
     | '/_authenticated/focus'
     | '/_authenticated/insights'
+    | '/_authenticated/journal'
     | '/_authenticated/life'
+    | '/_authenticated/meals'
+    | '/_authenticated/money'
     | '/_authenticated/month'
     | '/_authenticated/onboarding'
     | '/_authenticated/reflection'
@@ -385,11 +445,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConnectRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/dates': {
+      id: '/_authenticated/dates'
+      path: '/dates'
+      fullPath: '/dates'
+      preLoaderRoute: typeof AuthenticatedDatesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/deadlines': {
       id: '/_authenticated/deadlines'
       path: '/deadlines'
       fullPath: '/deadlines'
       preLoaderRoute: typeof AuthenticatedDeadlinesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/fitness': {
+      id: '/_authenticated/fitness'
+      path: '/fitness'
+      fullPath: '/fitness'
+      preLoaderRoute: typeof AuthenticatedFitnessRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/focus': {
@@ -406,11 +480,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedInsightsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/journal': {
+      id: '/_authenticated/journal'
+      path: '/journal'
+      fullPath: '/journal'
+      preLoaderRoute: typeof AuthenticatedJournalRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/life': {
       id: '/_authenticated/life'
       path: '/life'
       fullPath: '/life'
       preLoaderRoute: typeof AuthenticatedLifeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/meals': {
+      id: '/_authenticated/meals'
+      path: '/meals'
+      fullPath: '/meals'
+      preLoaderRoute: typeof AuthenticatedMealsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/money': {
+      id: '/_authenticated/money'
+      path: '/money'
+      fullPath: '/money'
+      preLoaderRoute: typeof AuthenticatedMoneyRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/month': {
@@ -499,10 +594,15 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedBalanceRoute: typeof AuthenticatedBalanceRoute
   AuthenticatedChecklistsRoute: typeof AuthenticatedChecklistsRoute
   AuthenticatedConnectRoute: typeof AuthenticatedConnectRoute
+  AuthenticatedDatesRoute: typeof AuthenticatedDatesRoute
   AuthenticatedDeadlinesRoute: typeof AuthenticatedDeadlinesRoute
+  AuthenticatedFitnessRoute: typeof AuthenticatedFitnessRoute
   AuthenticatedFocusRoute: typeof AuthenticatedFocusRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
+  AuthenticatedJournalRoute: typeof AuthenticatedJournalRoute
   AuthenticatedLifeRoute: typeof AuthenticatedLifeRoute
+  AuthenticatedMealsRoute: typeof AuthenticatedMealsRoute
+  AuthenticatedMoneyRoute: typeof AuthenticatedMoneyRoute
   AuthenticatedMonthRoute: typeof AuthenticatedMonthRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedReflectionRoute: typeof AuthenticatedReflectionRoute
@@ -520,10 +620,15 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedBalanceRoute: AuthenticatedBalanceRoute,
   AuthenticatedChecklistsRoute: AuthenticatedChecklistsRoute,
   AuthenticatedConnectRoute: AuthenticatedConnectRoute,
+  AuthenticatedDatesRoute: AuthenticatedDatesRoute,
   AuthenticatedDeadlinesRoute: AuthenticatedDeadlinesRoute,
+  AuthenticatedFitnessRoute: AuthenticatedFitnessRoute,
   AuthenticatedFocusRoute: AuthenticatedFocusRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
+  AuthenticatedJournalRoute: AuthenticatedJournalRoute,
   AuthenticatedLifeRoute: AuthenticatedLifeRoute,
+  AuthenticatedMealsRoute: AuthenticatedMealsRoute,
+  AuthenticatedMoneyRoute: AuthenticatedMoneyRoute,
   AuthenticatedMonthRoute: AuthenticatedMonthRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedReflectionRoute: AuthenticatedReflectionRoute,

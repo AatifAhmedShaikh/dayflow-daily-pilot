@@ -2256,4 +2256,137 @@ assert.deepEqual(
   ]);
 }
 
+// birthdays come round each year; bills fall on the right day; spending adds up
+{
+  const { billsDue, dateLabel, monthSpending, nextOccurrence } = await import("@/lib/life");
+  assert.equal(nextOccurrence(11, 12, "2026-10-30"), "2026-11-12");
+  assert.equal(nextOccurrence(3, 1, "2026-10-30"), "2027-03-01", "already passed this year");
+  assert.equal(nextOccurrence(10, 30, "2026-10-30"), "2026-10-30", "today counts");
+  assert.equal(nextOccurrence(2, 29, "2026-10-30"), "2027-02-28", "leap day in a normal year");
+  assert.equal(nextOccurrence(2, 29, "2027-10-30"), "2028-02-29");
+  assert.equal(
+    dateLabel({ title: "Mum's birthday", kind: "birthday", year: 1976 }, "2026-11-12"),
+    "Mum's birthday (50th)",
+  );
+  assert.equal(
+    dateLabel({ title: "Us", kind: "anniversary", year: 2025 }, "2026-05-01"),
+    "Us (1st)",
+  );
+  assert.equal(
+    dateLabel({ title: "Ria", kind: "birthday", year: 2015 }, "2026-05-01"),
+    "Ria (11th)",
+  );
+  assert.equal(
+    dateLabel({ title: "Diwali shopping", kind: "other", year: 2020 }, "2026-11-01"),
+    "Diwali shopping",
+  );
+  const bills = [
+    { id: "r", name: "Rent", amount: 12000, day: 1, active: true },
+    { id: "p", name: "Phone", amount: 399, day: 31, active: true },
+    { id: "o", name: "Old gym", amount: 999, day: 2, active: false },
+  ];
+  assert.deepEqual(
+    billsDue(bills, "2026-10-30", 3).map((b) => [b.bill.name, b.date]),
+    [
+      ["Phone", "2026-10-31"],
+      ["Rent", "2026-11-01"],
+    ],
+  );
+  assert.deepEqual(
+    billsDue(bills, "2026-11-29", 2).map((b) => [b.bill.name, b.date]),
+    [
+      ["Phone", "2026-11-30"],
+      ["Rent", "2026-12-01"],
+    ],
+    "a 31st bill is due on the 30th in November",
+  );
+  const spend = monthSpending(
+    [
+      { date: "2026-10-02", amount: 300, category: "Food" },
+      { date: "2026-10-15", amount: 250.5, category: "Food" },
+      { date: "2026-10-20", amount: 100, category: "Travel" },
+      { date: "2026-09-30", amount: 999, category: "Food" },
+    ],
+    "2026-10-01",
+    { budget: 1000, limits: { Food: 500, Books: 200 } },
+  );
+  assert.equal(spend.total, 650.5);
+  assert.equal(spend.left, 349.5);
+  assert.deepEqual(spend.over, ["Food"]);
+  assert.deepEqual(
+    spend.categories.map((c) => c.name),
+    ["Food", "Travel", "Books"],
+  );
+}
+
+// reminders for birthdays, bills and the workout plan
+{
+  const { lifeReminders } = await import("@/lib/notifications");
+  const r = lifeReminders({
+    from: "2026-10-30",
+    days: 5,
+    wakeTime: "07:00",
+    dates: [
+      {
+        id: "m",
+        title: "Mum's birthday",
+        kind: "birthday",
+        month: 11,
+        day: 2,
+        year: 1976,
+        remind_days: 2,
+      },
+    ],
+    bills: [{ id: "p", name: "Phone", amount: 399, day: 31, active: true }],
+    currency: "₹",
+    fitnessPlan: { "6": "rest", "1": "Upper body" },
+  });
+  const at = (x: { scheduled_for: string }) => {
+    const d = new Date(x.scheduled_for);
+    return `${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  assert.deepEqual(
+    r.map((x) => [x.title, at(x)]).sort((a, b) => a[1]!.localeCompare(b[1]!)),
+    [
+      ["Bill due tomorrow: Phone", "30 19:00"],
+      ["Mum's birthday (50th) in 2 days", "31 19:00"],
+      ["Bill due today: Phone", "31 07:30"],
+      ["Rest day", "31 08:00"],
+      ["Today: Mum's birthday (50th)", "2 07:30"],
+      ["Today's workout: Upper body", "2 08:00"],
+    ].sort((a, b) => a[1]!.localeCompare(b[1]!)),
+  );
+}
+
+// recovery notes after hard or busy training, never for skipping
+{
+  const { recoveryNote } = await import("@/lib/life");
+  const T = "2026-10-30";
+  assert.match(
+    recoveryNote(
+      [
+        { date: "2026-10-29", effort: 3 },
+        { date: "2026-10-28", effort: 3 },
+      ],
+      T,
+    )!,
+    /Two hard days/,
+  );
+  assert.equal(
+    recoveryNote(
+      [
+        { date: "2026-10-29", effort: 3 },
+        { date: "2026-10-28", effort: 2 },
+      ],
+      T,
+    ),
+    null,
+  );
+  const busy = ["2026-10-25", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-30"].map(
+    (date) => ({ date, effort: 1 }),
+  );
+  assert.match(recoveryNote(busy, T)!, /five of the last six days/);
+  assert.equal(recoveryNote([], T), null, "no workouts, no nagging");
+}
+
 console.log("planner checks passed");
