@@ -1426,7 +1426,10 @@ export function useOwnMutations<T extends OwnTable>(table: T, onConflict?: strin
     }),
     remove: useMutation({
       mutationFn: async (id: string) => {
-        const { error } = await supabase.from(table as "meals").delete().eq("id", id);
+        const { error } = await supabase
+          .from(table as "meals")
+          .delete()
+          .eq("id", id);
         if (error) throw new Error(error.message);
       },
       onSuccess: done,

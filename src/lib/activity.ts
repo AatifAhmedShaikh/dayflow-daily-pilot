@@ -1,14 +1,7 @@
 import type { FocusSession, Mood, Row, Task } from "@/lib/api";
 
 export type ActivityKind =
-  | "task"
-  | "focus"
-  | "mood"
-  | "workout"
-  | "journal"
-  | "achievement"
-  | "expense"
-  | "routine";
+  "task" | "focus" | "mood" | "workout" | "journal" | "achievement" | "expense" | "routine";
 export type Activity = { at: string; kind: ActivityKind; text: string; detail?: string };
 
 const MOOD = ["", "Very low", "Low", "Okay", "Good", "Great"];
