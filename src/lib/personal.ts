@@ -26,8 +26,15 @@ export function greetingLine(minute: number, name: string): string {
   return name ? `Winding down, ${name}?` : "Winding down?";
 }
 
-/** How Ask DayFlow opens: "Good evening, Aatif. How may I assist you today?" */
-export function askGreeting(minute: number, name: string): string {
+/**
+ * How Ask DayFlow opens: "Good evening, Aatif. How may I assist you today?". Between half
+ * past one and four in the morning it has a quieter question instead.
+ */
+export function askGreeting(minute: number, name: string, pronouns?: Pronouns | null): string {
+  if (minute >= 90 && minute < 4 * 60) {
+    const hero = pronouns === "he" ? "Batman" : pronouns === "she" ? "Batwoman" : "caped crusader";
+    return `What keeps you awake, ${hero}?`;
+  }
   const part =
     minute >= 4 * 60 && minute < 12 * 60
       ? "morning"
@@ -36,6 +43,9 @@ export function askGreeting(minute: number, name: string): string {
         : "evening";
   return `Good ${part}${name ? `, ${name}` : ""}. How may I assist you today?`;
 }
+
+/** How someone likes to be referred to; only ever what they chose, never guessed. */
+export type Pronouns = "he" | "she" | "they";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

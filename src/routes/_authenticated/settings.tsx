@@ -324,6 +324,7 @@ function SettingsPage() {
                   className={input}
                 />
               </label>
+              <PronounPicker />
               <label className="block">
                 <span className={label}>Wake</span>
                 <input
@@ -1762,5 +1763,28 @@ function DownloadData() {
     >
       {busy ? "Preparing…" : "Download my data"}
     </DFButton>
+  );
+}
+
+/** Optional, and only ever what they pick: DayFlow never guesses from a name. */
+function PronounPicker() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  return (
+    <label className="block sm:col-span-3">
+      <span className={label}>How should DayFlow refer to you?</span>
+      <select
+        value={ui.pronouns ?? ""}
+        onChange={(e) =>
+          updateUi.save({ pronouns: (e.target.value || null) as typeof ui.pronouns })
+        }
+        className={`${input} sm:max-w-xs`}
+      >
+        <option value="">Rather not say</option>
+        <option value="he">He / him</option>
+        <option value="she">She / her</option>
+        <option value="they">They / them</option>
+      </select>
+    </label>
   );
 }

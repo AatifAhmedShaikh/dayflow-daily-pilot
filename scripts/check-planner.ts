@@ -2058,7 +2058,20 @@ assert.deepEqual(
   assert.equal(askGreeting(9 * 60, "Aatif"), "Good morning, Aatif. How may I assist you today?");
   assert.equal(askGreeting(13 * 60, "Aatif"), "Good afternoon, Aatif. How may I assist you today?");
   assert.equal(askGreeting(19 * 60, "Aatif"), "Good evening, Aatif. How may I assist you today?");
-  assert.equal(askGreeting(1 * 60, ""), "Good evening. How may I assist you today?", "late night");
+  assert.equal(askGreeting(1 * 60, ""), "Good evening. How may I assist you today?", "before 1:30");
+  assert.equal(askGreeting(90, "Aatif", "he"), "What keeps you awake, Batman?");
+  assert.equal(askGreeting(2 * 60, "Aatif", "she"), "What keeps you awake, Batwoman?");
+  assert.equal(askGreeting(3 * 60 + 59, "Aatif", "they"), "What keeps you awake, caped crusader?");
+  assert.equal(
+    askGreeting(2 * 60, "Aatif"),
+    "What keeps you awake, caped crusader?",
+    "never guessed from a name",
+  );
+  assert.equal(
+    askGreeting(4 * 60, "Aatif", "he"),
+    "Good morning, Aatif. How may I assist you today?",
+  );
+  assert.equal(readUi({ pronouns: "xe" }).pronouns, null);
 }
 
 // the fun fact is on by default and can be switched off

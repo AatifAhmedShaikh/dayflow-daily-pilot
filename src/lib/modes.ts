@@ -1,4 +1,5 @@
 import type { Json } from "@/integrations/supabase/types";
+import type { Pronouns } from "@/lib/personal";
 import { readAlarms, type Alarm } from "@/lib/alarms";
 import type { HeatmapActivity } from "@/lib/analytics";
 import { readYearCalendars, type YearCalendar } from "@/lib/year-calendar";
@@ -68,6 +69,8 @@ export type UiPrefs = {
   rewards: { on: boolean; notify: boolean };
   /** days off: routines rest unless they're set to run on vacation */
   vacation: { from: string; to: string } | null;
+  /** how they'd like to be referred to, if they've said */
+  pronouns: Pronouns | null;
 };
 
 export type Routine = {
@@ -109,6 +112,8 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       ? r.someday.filter((x) => typeof x?.id === "string" && typeof x?.title === "string")
       : [],
     rewards: { on: r.rewards?.on !== false, notify: r.rewards?.notify !== false },
+    pronouns:
+      r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
     vacation:
       typeof r.vacation?.from === "string" && typeof r.vacation?.to === "string"
         ? r.vacation

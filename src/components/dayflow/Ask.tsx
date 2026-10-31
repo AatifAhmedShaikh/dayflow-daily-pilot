@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { DFButton } from "./Button";
 import { Sheet } from "./Sheet";
-import { useCalendarEvents, useProfile, useTaskMutations } from "@/lib/api";
+import { useCalendarEvents, useProfile, useTaskMutations, useUi } from "@/lib/api";
 import { askPlanner, type AskResult } from "@/lib/ask.functions";
 import { eventsOn } from "@/lib/calendar";
 import { categoryPayload } from "@/lib/categories";
@@ -39,6 +39,7 @@ export function AskDayFlow() {
   const calendar = useCalendarEvents(today, addDays(today, 7));
   const taskM = useTaskMutations();
   const name = callName(useProfile().data);
+  const { ui } = useUi();
   // worked out when the sheet opens, so it says good evening in the evening
   const [greeting, setGreeting] = useState("");
   const end = useRef<HTMLDivElement>(null);
@@ -75,7 +76,7 @@ export function AskDayFlow() {
   useEffect(() => {
     const on = (e: Event) => {
       const q = (e as CustomEvent<string>).detail;
-      setGreeting(askGreeting(nowMinutes(), name));
+      setGreeting(askGreeting(nowMinutes(), name, ui.pronouns));
       setOpen(true);
       if (q) send(q);
     };
@@ -143,7 +144,7 @@ export function AskDayFlow() {
             <Sparkles size={15} aria-hidden />
           </span>
           <p className="max-w-[85%] rounded-2xl rounded-tl-md bg-ink/5 px-3.5 py-2.5 text-body-sm">
-            {greeting || askGreeting(nowMinutes(), name)}
+            {greeting || askGreeting(nowMinutes(), name, ui.pronouns)}
           </p>
         </div>
 
