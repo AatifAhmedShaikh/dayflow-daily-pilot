@@ -367,7 +367,7 @@ function AddBill({
         onChange={(e) => setName(e.target.value)}
         placeholder="Phone bill"
         aria-label="Bill name"
-        className="field-sm min-w-0 flex-1"
+        className="field-sm min-w-0 basis-full sm:basis-auto sm:flex-1"
       />
       <input
         type="number"
@@ -529,7 +529,7 @@ function Savings({
           onChange={(e) => setTitle(e.target.value)}
           placeholder="New laptop"
           aria-label="Saving for"
-          className="field-sm min-w-0 flex-1"
+          className="field-sm min-w-0 basis-full sm:basis-auto sm:flex-1"
         />
         <input
           type="number"
