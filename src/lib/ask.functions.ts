@@ -7,6 +7,7 @@ import { callName } from "@/lib/personal";
 import { BUILTIN_KEYS, categoryName } from "@/lib/planner-rules";
 import { blocksForDate, freeGaps, taskSpan, withTravel, type Gap } from "@/lib/scheduler";
 import { readUi } from "@/lib/modes";
+import { localAnswer } from "@/lib/ask-local";
 import { readSteps } from "@/lib/steps";
 import {
   WEEKDAY_FULL,
@@ -67,7 +68,14 @@ Proposing changes (only when they ask you to plan, schedule, add, move, reschedu
 - Dates must be between today and the last date in days.
 Return JSON only: {"answer":"...","add":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"minutes":60,"category_key":"study"}],"move":[{"task_id":"...","date":"YYYY-MM-DD","start":"HH:MM" or null}]}`;
 
-export type AskResult = { answer: string; add: PlanAdd[]; move: PlanMove[]; dropped: number };
+export type AskResult = {
+  answer: string;
+  add: PlanAdd[];
+  move: PlanMove[];
+  dropped: number;
+  /** answered from the plan without the AI, because it was slow or unavailable */
+  offline?: boolean;
+};
 
 export const askPlanner = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -155,6 +163,8 @@ export const askPlanner = createServerFn({ method: "POST" })
     });
 
     const { aiJson } = await import("@/lib/ai.server");
+    // the AI gets a short leash; if it's slow or down, the plan answers the common questions
+    let offline = false;
     const raw = await aiJson(
       SYSTEM,
       JSON.stringify({
@@ -182,9 +192,12 @@ export const askPlanner = createServerFn({ method: "POST" })
         })),
         categories: [...names].map(([key, name]) => ({ key, name })),
       }),
-      { timeoutMs: 30_000 },
-    );
-    return acceptPlanChanges(raw, {
+      { timeoutMs: 12_000 },
+    ).catch(() => {
+      offline = true;
+      return localAnswer(data.question, days);
+    });
+    const accepted = acceptPlanChanges(raw, {
       today,
       until,
       now,
@@ -194,4 +207,5 @@ export const askPlanner = createServerFn({ method: "POST" })
       tasks: allTasks,
       allowed: new Set(names.keys()),
     });
+    return { ...accepted, ...(offline ? { offline } : {}) };
   });

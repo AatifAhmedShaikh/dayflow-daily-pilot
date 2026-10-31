@@ -2501,4 +2501,64 @@ assert.deepEqual(
   );
 }
 
+// Ask DayFlow answers everyday questions from the plan when the AI can't
+{
+  const { localAnswer } = await import("@/lib/ask-local");
+  const day = (
+    date: string,
+    weekday: string,
+    extra: Partial<Parameters<typeof localAnswer>[1][number]> = {},
+  ) => ({
+    date,
+    weekday,
+    fixed: [{ title: "Databases", from: "09:00", to: "10:30" }],
+    tasks: [] as Parameters<typeof localAnswer>[1][number]["tasks"],
+    free_slots: [{ from: "12:30", to: "18:00", minutes: 330 }],
+    ...extra,
+  });
+  const t = (id: string, extra = {}) => ({
+    id,
+    title: id,
+    from: null,
+    anytime: true,
+    status: "planned",
+    priority: 2,
+    deadline: null,
+    postponed: 0,
+    ...extra,
+  });
+  const days = [
+    day("2026-10-30", "Friday", {
+      tasks: [
+        t("Read"),
+        t("Report", { deadline: "Lab report" }),
+        t("Gym", { anytime: false, from: "18:00" }),
+        t("Old", { postponed: 3 }),
+      ],
+    }),
+    day("2026-10-31", "Saturday", { free_slots: [] }),
+  ];
+  assert.match(localAnswer("When am I free?", days).answer, /5h 30m free today:\n- 12:30 to 18:00/);
+  assert.equal(
+    localAnswer("am I free tomorrow", days).answer,
+    "You don't have free time left tomorrow.",
+  );
+  const focus = localAnswer("What should I focus on today?", days).answer;
+  assert.match(
+    focus,
+    /^Start with these today:\n- Report, because it's for Lab report\n- Old, because it's been put off 3 times/,
+  );
+  const moved = localAnswer("Move my flexible tasks to tomorrow", days);
+  assert.deepEqual(
+    moved.move?.map((m) => m.task_id),
+    ["Read", "Old"],
+    "flexible means any time and not for a deadline",
+  );
+  assert.match(
+    localAnswer("What does Saturday look like?", days).answer,
+    /^Tomorrow: 1 fixed thing and 0 tasks, first up Databases at 09:00/,
+  );
+  assert.match(localAnswer("hello", days).answer, /^Today: 1 fixed thing and 4 tasks/);
+}
+
 console.log("planner checks passed");

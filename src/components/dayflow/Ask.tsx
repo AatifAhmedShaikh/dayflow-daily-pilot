@@ -1,4 +1,3 @@
-import { useMutation } from "@tanstack/react-query";
 import { ArrowUp, ChevronRight, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -44,34 +43,66 @@ export function AskDayFlow() {
   const [greeting, setGreeting] = useState("");
   const end = useRef<HTMLDivElement>(null);
 
-  const ask = useMutation({
-    mutationFn: (q: string) =>
-      askPlanner({
-        data: {
-          question: q,
-          today,
-          now: nowMinutes(),
-          history: turns.slice(-4).map((t) => ({ q: t.q, a: t.r.answer })),
-          busy: Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap((date) =>
-            eventsOn(calendar.events, date).flatMap((e) =>
-              e.start === null || e.end === null
-                ? []
-                : [{ date, title: e.title, start: e.start, end: e.end }],
-            ),
-          ),
-        },
-      }),
-    onMutate: () => setError(null),
-    onSuccess: (r, q) => {
-      setTurns((all) => [...all, { q, r }]);
-      setQuestion("");
-    },
-    onError: (e) => setError(e.message),
-  });
+  // one question at a time; Stop (or a new sheet) makes any late answer stale
+  const [waiting, setWaiting] = useState<{ q: string; since: number } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const asked = useRef(0);
   const send = (q: string) => {
     const text = q.trim();
-    if (text && !ask.isPending) ask.mutate(text);
+    if (!text || waiting) return;
+    const ticket = ++asked.current;
+    setError(null);
+    setWaiting({ q: text, since: Date.now() });
+    const reply = askPlanner({
+      data: {
+        question: text,
+        today,
+        now: nowMinutes(),
+        history: turns.slice(-4).map((t) => ({ q: t.q, a: t.r.answer })),
+        busy: Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap((date) =>
+          eventsOn(calendar.events, date).flatMap((e) =>
+            e.start === null || e.end === null
+              ? []
+              : [
+                  {
+                    date,
+                    title: e.title.slice(0, 300),
+                    start: e.start,
+                    end: Math.min(1440, e.end),
+                  },
+                ],
+          ),
+        ),
+      },
+    });
+    // never wait forever: the server answers well inside this, even without the AI
+    const limit = new Promise<never>((_, reject) =>
+      setTimeout(
+        () => reject(new Error("That took too long. Try again, or ask it a shorter way.")),
+        35_000,
+      ),
+    );
+    Promise.race([reply, limit])
+      .then((r) => {
+        if (ticket !== asked.current) return;
+        setTurns((all) => [...all, { q: text, r }]);
+        setQuestion("");
+      })
+      .catch(
+        (e: Error) =>
+          ticket === asked.current && setError(e.message || "Something went wrong. Try again."),
+      )
+      .finally(() => ticket === asked.current && setWaiting(null));
   };
+  const stop = () => {
+    asked.current++;
+    setWaiting(null);
+  };
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [waiting]);
 
   useEffect(() => {
     const on = (e: Event) => {
@@ -83,7 +114,7 @@ export function AskDayFlow() {
     window.addEventListener(EVENT, on);
     return () => window.removeEventListener(EVENT, on);
   });
-  useEffect(() => end.current?.scrollIntoView({ block: "nearest" }), [turns.length, ask.isPending]);
+  useEffect(() => end.current?.scrollIntoView({ block: "nearest" }), [turns.length, waiting]);
 
   async function apply(i: number) {
     const { add, move } = turns[i]!.r;
@@ -148,7 +179,7 @@ export function AskDayFlow() {
           </p>
         </div>
 
-        {!turns.length && !ask.isPending && (
+        {!turns.length && !waiting && (
           <div className="flex flex-wrap gap-2 pl-10">
             {STARTERS.map((s) => (
               <button
@@ -171,6 +202,11 @@ export function AskDayFlow() {
             <div className="max-w-[92%] whitespace-pre-line rounded-2xl rounded-bl-md bg-ink/5 px-3.5 py-2.5 text-body-sm">
               {t.r.answer || "I couldn't work that out. Try asking another way."}
             </div>
+            {t.r.offline && (
+              <p className="text-meta text-inksoft">
+                Answered straight from your plan, as the AI was slow to reply.
+              </p>
+            )}
             {(t.r.add.length > 0 || t.r.move.length > 0) && (
               <Changes
                 turn={t}
@@ -186,11 +222,24 @@ export function AskDayFlow() {
           </div>
         ))}
 
-        {ask.isPending && (
-          <p className="flex items-center gap-2 text-body-sm text-inksoft" role="status">
-            <Sparkles size={15} className="animate-pulse text-olive" aria-hidden />
-            Looking at your week…
-          </p>
+        {waiting && (
+          <div className="space-y-2">
+            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-body-sm text-cream">
+              {waiting.q}
+            </p>
+            <p
+              className="flex flex-wrap items-center gap-2 text-body-sm text-inksoft"
+              role="status"
+            >
+              <Sparkles size={15} className="animate-pulse text-olive" aria-hidden />
+              {now - waiting.since < 8000
+                ? "Looking at your week…"
+                : "Still thinking. This can take up to half a minute."}
+              <button type="button" onClick={stop} className="font-semibold underline">
+                Stop
+              </button>
+            </p>
+          </div>
         )}
         {error && (
           <p className="text-body-sm text-rose" role="alert">
@@ -218,7 +267,7 @@ export function AskDayFlow() {
             type="submit"
             size="icon"
             aria-label="Send"
-            disabled={!question.trim() || ask.isPending}
+            disabled={!question.trim() || !!waiting}
           >
             <ArrowUp size={18} aria-hidden />
           </DFButton>
