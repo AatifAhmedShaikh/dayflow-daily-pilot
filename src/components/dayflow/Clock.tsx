@@ -33,6 +33,10 @@ function unlockAudio() {
   }
 }
 
+// 8x the old beep (800%). Past full scale the browser clips it into a harder, buzzier
+// tone, which is as loud as a web page can play; the phone's own volume is still the ceiling.
+const ALARM_PEAK = 0.4 * 8;
+
 /** A repeating double beep until the returned function is called. */
 function startBeeping(): () => void {
   unlockAudio();
@@ -43,7 +47,7 @@ function startBeeping(): () => void {
     const gain = ctx.createGain();
     osc.frequency.value = 880;
     gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.4, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(ALARM_PEAK, at + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
     osc.connect(gain).connect(ctx.destination);
     osc.start(at);
