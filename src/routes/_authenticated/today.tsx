@@ -679,7 +679,13 @@ function TodayPage() {
 
         <div className="space-y-3">
           {isToday && <Intention date={date} name={name} />}
-          {date >= today && <WeatherLine date={date} tasks={tasks.data ?? []} />}
+          {date >= today && (
+            <WeatherLine
+              date={date}
+              tasks={tasks.data ?? []}
+              hour={isToday && now !== null ? Math.floor(now / 60) : 7}
+            />
+          )}
           <DayChips
             holidays={holidaysToday}
             allDay={[
