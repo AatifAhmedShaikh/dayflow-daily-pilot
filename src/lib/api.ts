@@ -1365,6 +1365,7 @@ const MY_TABLES = [
   "bills",
   "life_goals",
   "reviews",
+  "food_logs",
   "achievements",
   "exams_deadlines",
   "goals",
@@ -1422,7 +1423,8 @@ export type OwnTable =
   | "expenses"
   | "bills"
   | "life_goals"
-  | "reviews";
+  | "reviews"
+  | "food_logs";
 
 /** All of a table's rows, or those with `column` between `from` and `to`. */
 export function useOwn<T extends OwnTable>(

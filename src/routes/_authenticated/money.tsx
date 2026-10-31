@@ -7,7 +7,9 @@ import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { EmptyState } from "@/components/dayflow/States";
 import { useOwn, useOwnMutations, useUi, useUpdateUi } from "@/lib/api";
-import { billsDue, monthSpending } from "@/lib/life";
+import { billsDue, dailyPace, monthSpending, savingsPlan, spendingTip } from "@/lib/life";
+import { readReceipt } from "@/lib/life-ocr.functions";
+import { PhotoButton } from "@/components/dayflow/PhotoButton";
 import type { MoneyPrefs } from "@/lib/modes";
 import { addDays, isoDate, longDate, parseISODate } from "@/lib/time";
 
@@ -66,6 +68,15 @@ function MoneyPage() {
     () => monthSpending(expenses.data ?? [], shiftMonth(month, -1), money).total,
     [expenses.data, month, money],
   );
+  const plan = savingsPlan(money, spend.total, today);
+  const tip = spendingTip(spend.categories);
+  const spentToday = (expenses.data ?? [])
+    .filter((e) => e.date === today)
+    .reduce((s, e) => s + Number(e.amount), 0);
+  const pace =
+    money.daily === null
+      ? null
+      : dailyPace(money.daily, spend.total, spentToday, today, money.budget);
   const inMonth = (expenses.data ?? [])
     .filter((e) => e.date.slice(0, 7) === month.slice(0, 7))
     .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
@@ -131,6 +142,85 @@ function MoneyPage() {
             </p>
           )}
         </section>
+
+        {month === monthOf(today) &&
+          (plan.goals.length > 0 || plan.allowance !== null || tip || pace) && (
+            <section className="card space-y-2 p-5" aria-label="Suggestions">
+              <h2 className="text-lead font-bold">Suggestions</h2>
+              {plan.allowance !== null && (
+                <p className="text-body-sm">
+                  {plan.allowance > 0 ? (
+                    <>
+                      You can spend about{" "}
+                      <strong className="tnum">{fmt(Math.floor(plan.allowance))}</strong> a day for
+                      the rest of the month
+                      {plan.saving > 0
+                        ? " and still put aside what your goals need"
+                        : " and stay within budget"}
+                      .
+                    </>
+                  ) : (
+                    <>
+                      This month's budget is used up
+                      {plan.saving > 0 ? " once your savings are put aside" : ""}. Easy days from
+                      here help.
+                    </>
+                  )}
+                </p>
+              )}
+              {pace && money.daily !== null && (
+                <>
+                  {pace.left >= 0 ? (
+                    <p className="text-body-sm">
+                      Today: <strong className="tnum">{fmt(spentToday)}</strong> of your{" "}
+                      {fmt(money.daily)} a day, so {fmt(pace.left)} to go.
+                    </p>
+                  ) : (
+                    <p className="text-body-sm font-semibold text-rose">
+                      Today is {fmt(-pace.left)} over your {fmt(money.daily)} a day. A lighter day
+                      tomorrow evens it out.
+                    </p>
+                  )}
+                  <p className="text-body-sm">
+                    You've averaged <span className="tnum">{fmt(Math.round(pace.avg))}</span> a day
+                    this month
+                    {pace.monthly > 0
+                      ? `. Sticking to ${fmt(money.daily)} a day would save about ${fmt(pace.monthly)} a month.`
+                      : ", within your target."}
+                  </p>
+                  {pace.spare !== null && (
+                    <p className="text-body-sm">
+                      {pace.spare >= 0
+                        ? `Keep to it and about ${fmt(Math.floor(pace.spare))} of your budget is left to save this month.`
+                        : `At ${fmt(money.daily)} a day you'd go ${fmt(Math.ceil(-pace.spare))} over budget, so a lower daily target fits better.`}
+                    </p>
+                  )}
+                </>
+              )}
+              {plan.goals.map((g) => (
+                <p key={g.id} className="text-body-sm">
+                  {g.days > 0 ? (
+                    <>
+                      For <strong>{g.title}</strong>, put aside{" "}
+                      <strong className="tnum">{fmt(Math.ceil(g.perDay))}</strong> a day (
+                      <span className="tnum">{fmt(Math.ceil(g.perDay * 7))}</span> a week) to have{" "}
+                      {fmt(g.left)} more in {g.days} days.
+                    </>
+                  ) : (
+                    <>
+                      <strong>{g.title}</strong> is past its date with {fmt(g.left)} to go. Pick a
+                      new date to get a daily amount.
+                    </>
+                  )}
+                </p>
+              ))}
+              {tip && (
+                <p className="text-body-sm text-inksoft">
+                  {tip.replace(/about (\d+)/, (_, n) => `about ${fmt(Number(n))}`)}
+                </p>
+              )}
+            </section>
+          )}
 
         <form
           className="card flex flex-wrap items-end gap-2 p-4"
@@ -198,6 +288,21 @@ function MoneyPage() {
           <DFButton type="submit" disabled={!(Number(amount) > 0)}>
             Add
           </DFButton>
+          <PhotoButton
+            label="Scan a receipt"
+            onRead={async (images) => {
+              const r = await readReceipt({ data: { images, today, categories: CATEGORIES } });
+              if (r.amount) setAmount(String(r.amount));
+              setCategory(r.category);
+              setNote(r.note ?? "");
+              setOn(r.date);
+              toast(
+                r.amount
+                  ? "Read it. Check the details, then Add."
+                  : "Couldn't find a total, so check the amount.",
+              );
+            }}
+          />
         </form>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -305,7 +410,7 @@ function MoneyPage() {
         </section>
 
         <section
-          className="card grid grid-cols-1 gap-3 p-5 sm:grid-cols-3"
+          className="card grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4"
           aria-label="Money settings"
         >
           <label>
@@ -330,6 +435,19 @@ function MoneyPage() {
                 setMoney({ budget: Number(e.target.value) > 0 ? Number(e.target.value) : null })
               }
               placeholder="No budget"
+              className="field w-full"
+            />
+          </label>
+          <label>
+            <span className="field-label">Daily spending target</span>
+            <input
+              type="number"
+              min={0}
+              defaultValue={money.daily ?? ""}
+              onBlur={(e) =>
+                setMoney({ daily: Number(e.target.value) > 0 ? Number(e.target.value) : null })
+              }
+              placeholder="No target"
               className="field w-full"
             />
           </label>
@@ -451,6 +569,7 @@ function Savings({
 }) {
   const [title, setTitle] = useState("");
   const [target, setTarget] = useState("");
+  const [by, setBy] = useState("");
   const [adding, setAdding] = useState<Record<string, string>>({});
   return (
     <section className="card p-5" aria-label="Saving for">
@@ -462,6 +581,7 @@ function Savings({
               <span className="font-semibold">{s.title}</span>
               <span className="tnum text-inksoft">
                 {fmt(s.saved)} of {fmt(s.target)}
+                {s.by ? ` · by ${longDate(s.by)}` : ""}
               </span>
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
@@ -517,10 +637,17 @@ function Savings({
           if (!title.trim() || !(n > 0)) return;
           onChange([
             ...money.savings,
-            { id: crypto.randomUUID(), title: title.trim(), target: n, saved: 0 },
+            {
+              id: crypto.randomUUID(),
+              title: title.trim(),
+              target: n,
+              saved: 0,
+              ...(by ? { by } : {}),
+            },
           ]);
           setTitle("");
           setTarget("");
+          setBy("");
         }}
       >
         <input
@@ -539,6 +666,15 @@ function Savings({
           placeholder="Target"
           aria-label="Target amount"
           className="field-sm w-28"
+        />
+        <input
+          type="date"
+          value={by}
+          min={isoDate()}
+          onChange={(e) => setBy(e.target.value)}
+          aria-label="By when (optional)"
+          title="By when (optional)"
+          className="field-sm"
         />
         <DFButton
           size="sm"

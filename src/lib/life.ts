@@ -149,3 +149,171 @@ export function recoveryNote(
     return "You've trained on five of the last six days. A rest day is part of the plan.";
   return null;
 }
+
+/* ---------------- saving suggestions ---------------- */
+
+/**
+ * For each savings goal with a date: what to put aside a day and a week to get there.
+ * With a monthly budget, also what's left to spend a day this month after saving.
+ */
+export function savingsPlan(
+  money: {
+    budget: number | null;
+    savings: { id: string; title: string; target: number; saved: number; by?: string }[];
+  },
+  spentThisMonth: number,
+  today: string,
+) {
+  const goals = money.savings.flatMap((s) => {
+    const left = Math.max(0, s.target - s.saved);
+    if (!s.by || left === 0) return [];
+    const days = daysUntil(s.by, today);
+    return [{ id: s.id, title: s.title, left, days, perDay: days > 0 ? left / days : left }];
+  });
+  const saving = goals.reduce((sum, g) => sum + (g.days > 0 ? g.perDay : 0), 0);
+  const [y, m] = today.split("-").map(Number) as [number, number];
+  const daysLeft = new Date(y, m, 0).getDate() - Number(today.slice(8, 10)) + 1;
+  const allowance =
+    money.budget === null ? null : (money.budget - spentThisMonth - saving * daysLeft) / daysLeft;
+  return { goals, saving, daysLeft, allowance };
+}
+
+/** How spending compares with a daily target, and what keeping to it would save. */
+export function dailyPace(
+  target: number,
+  spentThisMonth: number,
+  spentToday: number,
+  today: string,
+  budget: number | null,
+) {
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  const rest = new Date(y, m, 0).getDate() - d; // days after today
+  const avg = spentThisMonth / d;
+  const projected = spentThisMonth + Math.max(0, target - spentToday) + target * rest;
+  return {
+    left: target - spentToday,
+    avg,
+    // over a 30 day month, at the target instead of the current average
+    monthly: Math.max(0, Math.round((avg - target) * 30)),
+    spare: budget === null ? null : budget - projected,
+  };
+}
+
+/** A tip when one kind of spending takes a big share: what trimming it by a fifth would free. */
+export function spendingTip(categories: { name: string; spent: number }[]): string | null {
+  const total = categories.reduce((s, c) => s + c.spent, 0);
+  const top = [...categories].sort((a, b) => b.spent - a.spent)[0];
+  if (!top || total <= 0 || top.spent / total < 0.35) return null;
+  return `${top.name} is ${Math.round((top.spent / total) * 100)}% of what you spend. Trimming it by a fifth would free about ${Math.round(top.spent * 0.2)} a month.`;
+}
+
+/* ---------------- exercise and nutrition suggestions ---------------- */
+
+type GoalKind = "lose" | "muscle" | "fitter" | "maintain";
+
+const PLANS: Record<
+  GoalKind,
+  { week: Record<string, string>; focus: string; exercises: [string, string][] }
+> = {
+  lose: {
+    week: {
+      "1": "Full body",
+      "2": "Cardio",
+      "3": "Full body",
+      "4": "Walk",
+      "5": "Full body",
+      "6": "Cardio",
+      "0": "rest",
+    },
+    focus:
+      "Three strength days keep your muscle while you lose fat, with cardio and plenty of walking on the others.",
+    exercises: [
+      ["Squats", "3 sets of 10 to 12"],
+      ["Push-ups (on your knees is fine)", "3 sets of 8 to 12"],
+      ["Bent-over rows", "3 sets of 10 to 12"],
+      ["Lunges", "3 sets of 10 each leg"],
+      ["Plank", "3 holds of 30 to 45 seconds"],
+      ["Brisk walk or cycle", "30 to 45 minutes, and 8,000 to 10,000 steps a day"],
+    ],
+  },
+  muscle: {
+    week: {
+      "1": "Upper body",
+      "2": "Lower body",
+      "3": "rest",
+      "4": "Upper body",
+      "5": "Lower body",
+      "6": "Cardio",
+      "0": "rest",
+    },
+    focus:
+      "Train each muscle twice a week and add a little weight or a rep each week. Rest days are when you grow.",
+    exercises: [
+      ["Bench press or push-ups", "4 sets of 6 to 10"],
+      ["Rows or pull-ups", "4 sets of 6 to 10"],
+      ["Overhead press", "3 sets of 8 to 10"],
+      ["Squats", "4 sets of 6 to 10"],
+      ["Romanian deadlifts", "3 sets of 8 to 10"],
+      ["Lunges", "3 sets of 10 each leg"],
+    ],
+  },
+  fitter: {
+    week: {
+      "1": "Cardio",
+      "2": "Full body",
+      "3": "Cardio",
+      "4": "rest",
+      "5": "Full body",
+      "6": "Cardio",
+      "0": "Walk",
+    },
+    focus:
+      "Mix short hard efforts with longer easy ones, plus two strength circuits to stay strong.",
+    exercises: [
+      ["Intervals", "8 rounds of 1 minute hard, 1 minute easy"],
+      ["Long easy run, cycle or swim", "35 to 45 minutes at a talking pace"],
+      ["Circuit: squats, push-ups, rows, step-ups", "3 rounds of 12 each"],
+      ["Mobility and stretching", "10 minutes after each session"],
+    ],
+  },
+  maintain: {
+    week: { "1": "Full body", "3": "Cardio", "5": "Full body", "6": "Walk", "0": "rest" },
+    focus: "Three or four sessions a week keeps you where you are, with room to rest.",
+    exercises: [
+      ["Squats, push-ups and rows", "3 sets of 10 each"],
+      ["Cardio you enjoy", "30 minutes"],
+      ["Walk", "A daily walk of 20 minutes or more"],
+    ],
+  },
+};
+
+/**
+ * A suggested week, exercises and starting points for food, from a goal. Rough general
+ * guidance that people adjust to how they feel, not medical advice.
+ */
+export function exercisePlan(goal: {
+  kind: GoalKind;
+  weight: number | null;
+  target: number | null;
+}) {
+  const plan = PLANS[goal.kind];
+  const w = goal.weight;
+  // about 0.5 kg a week down or 0.25 kg a week up is a pace most people can keep
+  const gap = w !== null && goal.target !== null ? goal.target - w : null;
+  const weeks =
+    gap === null || gap === 0 ? null : Math.ceil(Math.abs(gap) / (gap < 0 ? 0.5 : 0.25));
+  return {
+    ...plan,
+    weeks,
+    protein:
+      w === null
+        ? null
+        : Math.round(w * (goal.kind === "muscle" || goal.kind === "lose" ? 1.6 : 1.2)),
+    calories:
+      w === null
+        ? null
+        : Math.round(
+            (w * 30 + (goal.kind === "lose" ? -400 : goal.kind === "muscle" ? 250 : 0)) / 50,
+          ) * 50,
+  };
+}

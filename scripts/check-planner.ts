@@ -14,7 +14,10 @@ import {
 import {
   normalizeBlocks,
   normalizeDeadlines,
+  normalizeFood,
+  normalizeReceipt,
   normalizeTopics,
+  normalizeWorkout,
   normalizeYearItems,
 } from "@/lib/ocr-parse";
 import {
@@ -2499,6 +2502,180 @@ assert.deepEqual(
     80 + s.list.filter((a) => a.earned).reduce((sum, a) => sum + a.xp, 0),
     "challenge XP adds on",
   );
+}
+
+// Ask DayFlow answers everyday questions from the plan when the AI can't
+{
+  const { localAnswer } = await import("@/lib/ask-local");
+  const day = (
+    date: string,
+    weekday: string,
+    extra: Partial<Parameters<typeof localAnswer>[1][number]> = {},
+  ) => ({
+    date,
+    weekday,
+    fixed: [{ title: "Databases", from: "09:00", to: "10:30" }],
+    tasks: [] as Parameters<typeof localAnswer>[1][number]["tasks"],
+    free_slots: [{ from: "12:30", to: "18:00", minutes: 330 }],
+    ...extra,
+  });
+  const t = (id: string, extra = {}) => ({
+    id,
+    title: id,
+    from: null,
+    anytime: true,
+    status: "planned",
+    priority: 2,
+    deadline: null,
+    postponed: 0,
+    ...extra,
+  });
+  const days = [
+    day("2026-10-30", "Friday", {
+      tasks: [
+        t("Read"),
+        t("Report", { deadline: "Lab report" }),
+        t("Gym", { anytime: false, from: "18:00" }),
+        t("Old", { postponed: 3 }),
+      ],
+    }),
+    day("2026-10-31", "Saturday", { free_slots: [] }),
+  ];
+  assert.match(localAnswer("When am I free?", days).answer, /5h 30m free today:\n- 12:30 to 18:00/);
+  assert.equal(
+    localAnswer("am I free tomorrow", days).answer,
+    "You don't have free time left tomorrow.",
+  );
+  const focus = localAnswer("What should I focus on today?", days).answer;
+  assert.match(
+    focus,
+    /^Start with these today:\n- Report, because it's for Lab report\n- Old, because it's been put off 3 times/,
+  );
+  const moved = localAnswer("Move my flexible tasks to tomorrow", days);
+  assert.deepEqual(
+    moved.move?.map((m) => m.task_id),
+    ["Read", "Old"],
+    "flexible means any time and not for a deadline",
+  );
+  assert.match(
+    localAnswer("What does Saturday look like?", days).answer,
+    /^Tomorrow: 1 fixed thing and 0 tasks, first up Databases at 09:00/,
+  );
+  assert.match(localAnswer("hello", days).answer, /^Today: 1 fixed thing and 4 tasks/);
+}
+
+// saving suggestions and goal-based exercise plans
+{
+  const { dailyPace, exercisePlan, savingsPlan, spendingTip } = await import("@/lib/life");
+  // 300 spent today against 500 a day, 9000 over 20 days, a 15000 budget in a 31 day month
+  const pace = dailyPace(500, 9000, 300, "2026-10-20", 15000);
+  assert.equal(pace.left, 200);
+  assert.equal(pace.avg, 450);
+  assert.equal(pace.monthly, 0, "already under the target");
+  assert.equal(pace.spare, 15000 - (9000 + 200 + 500 * 11));
+  assert.equal(dailyPace(300, 9000, 0, "2026-10-20", null).monthly, 4500);
+  assert.equal(dailyPace(300, 9000, 0, "2026-10-20", null).spare, null);
+  const plan = savingsPlan(
+    {
+      budget: 15000,
+      savings: [
+        { id: "l", title: "Laptop", target: 60000, saved: 15000, by: "2027-01-28" },
+        { id: "t", title: "Trip", target: 10000, saved: 10000, by: "2026-12-01" },
+        { id: "n", title: "No date", target: 5000, saved: 0 },
+      ],
+    },
+    6000,
+    "2026-10-30",
+  );
+  assert.deepEqual(
+    plan.goals.map((g) => [g.title, g.left, g.days]),
+    [["Laptop", 45000, 90]],
+    "reached and undated goals are left out",
+  );
+  assert.equal(plan.goals[0]!.perDay, 500);
+  assert.equal(plan.daysLeft, 2, "the 30th and 31st");
+  assert.equal(plan.allowance, (15000 - 6000 - 500 * 2) / 2);
+  assert.equal(savingsPlan({ budget: null, savings: [] }, 0, "2026-10-30").allowance, null);
+  assert.match(
+    spendingTip([
+      { name: "Food", spent: 6000 },
+      { name: "Travel", spent: 2000 },
+    ])!,
+    /^Food is 75% of what you spend\. Trimming it by a fifth would free about 1200/,
+  );
+  assert.equal(
+    spendingTip([
+      { name: "Food", spent: 300 },
+      { name: "Travel", spent: 300 },
+      { name: "Fun", spent: 300 },
+    ]),
+    null,
+  );
+
+  const lose = exercisePlan({ kind: "lose", weight: 80, target: 72 });
+  assert.equal(lose.weeks, 16, "8 kg at half a kilo a week");
+  assert.equal(lose.protein, 128);
+  assert.equal(lose.calories, 2000);
+  assert.equal(lose.week["0"], "rest");
+  const bulk = exercisePlan({ kind: "muscle", weight: 60, target: 65 });
+  assert.equal(bulk.weeks, 20, "5 kg at a quarter kilo a week");
+  assert.equal(bulk.calories, 2050);
+  assert.equal(exercisePlan({ kind: "fitter", weight: null, target: null }).protein, null);
+}
+
+{
+  // photo reading for money, meals and fitness
+  const cats = ["Food", "Groceries", "Other"];
+  assert.deepEqual(
+    normalizeReceipt(
+      {
+        amount: "₹1,249.50",
+        merchant: "Big Bazaar \u2014 Andheri",
+        date: "2026-10-30",
+        category: "groceries",
+      },
+      cats,
+      "2026-10-31",
+    ),
+    { amount: 1249.5, note: "Big Bazaar, Andheri", date: "2026-10-30", category: "Groceries" },
+  );
+  const odd = normalizeReceipt(
+    { amount: null, date: "2027-01-01", category: "Cars" },
+    cats,
+    "2026-10-31",
+  );
+  assert.equal(odd.amount, null, "no total stays empty");
+  assert.equal(odd.date, "2026-10-31", "a future date falls back to today");
+  assert.equal(odd.category, "Other");
+  assert.equal(normalizeReceipt({ date: "2026-01-01" }, cats, "2026-10-31").date, "2026-10-31");
+
+  assert.deepEqual(
+    normalizeFood({
+      items: [
+        { name: "Paneer wrap", calories: "450 kcal", protein: "22g" },
+        { name: "Mystery", calories: null, protein: 5 },
+        { name: "Too much", calories: 9000 },
+        { name: "Tea", calories: 40 },
+      ],
+    }).items,
+    [
+      { title: "Paneer wrap", calories: 450, protein: 22 },
+      { title: "Tea", calories: 40, protein: 0 },
+    ],
+  );
+  assert.deepEqual(normalizeFood("nonsense").items, []);
+
+  const kinds = ["Upper body", "Cardio", "Walk"];
+  assert.deepEqual(
+    normalizeWorkout({ kind: "walk", minutes: "42 min", effort: "Easy", note: "3.2 km" }, kinds),
+    { kind: "Walk", minutes: 42, effort: 1, note: "3.2 km" },
+  );
+  assert.deepEqual(normalizeWorkout({ kind: "Rowing", minutes: null }, kinds), {
+    kind: "Cardio",
+    minutes: null,
+    effort: null,
+    note: null,
+  });
 }
 
 console.log("planner checks passed");
