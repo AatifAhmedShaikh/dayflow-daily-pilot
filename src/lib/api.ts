@@ -1376,3 +1376,61 @@ export function useResetAccount() {
     onSuccess: () => qc.clear(),
   });
 }
+
+/* ---------------- the Life section: one person's own rows ---------------- */
+
+export type OwnTable =
+  | "journal_entries"
+  | "special_dates"
+  | "meals"
+  | "workouts"
+  | "expenses"
+  | "bills"
+  | "life_goals"
+  | "reviews";
+
+/** All of a table's rows, or those with `column` between `from` and `to`. */
+export function useOwn<T extends OwnTable>(
+  table: T,
+  range?: { column: string; from: string; to: string },
+) {
+  return useQuery({
+    queryKey: [table, range?.column, range?.from, range?.to],
+    queryFn: async () => {
+      let q = supabase.from(table as "meals").select("*");
+      if (range) q = q.gte(range.column, range.from).lte(range.column, range.to);
+      return unwrap(await q) as unknown as Row<T>[];
+    },
+  });
+}
+
+/**
+ * Saving and deleting for those tables. A row with an id is updated; one without is added,
+ * or merged into the row it would clash with when `onConflict` names the unique columns.
+ */
+export function useOwnMutations<T extends OwnTable>(table: T, onConflict?: string) {
+  const qc = useQueryClient();
+  const done = () => qc.invalidateQueries({ queryKey: [table] });
+  const fail = (e: Error) => toast.error(e.message);
+  return {
+    save: useMutation({
+      mutationFn: async (row: Omit<Insert<T>, "user_id">) => {
+        const uid = await currentUserId();
+        const q = supabase
+          .from(table as "meals")
+          .upsert({ ...row, user_id: uid } as never, onConflict ? { onConflict } : undefined);
+        return unwrap(await q.select().single()) as unknown as Row<T>;
+      },
+      onSuccess: done,
+      onError: fail,
+    }),
+    remove: useMutation({
+      mutationFn: async (id: string) => {
+        const { error } = await supabase.from(table as "meals").delete().eq("id", id);
+        if (error) throw new Error(error.message);
+      },
+      onSuccess: done,
+      onError: fail,
+    }),
+  };
+}

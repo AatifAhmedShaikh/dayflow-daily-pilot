@@ -2220,4 +2220,40 @@ assert.deepEqual(
   assert.equal(skyWord(95), "Storms");
 }
 
+// month and quarter reviews: the right ranges and labels
+{
+  const { periodEnd, periodLabel, periodStart, shiftPeriod } = await import("@/lib/reviews");
+  assert.equal(periodStart("month", "2026-10-30"), "2026-10-01");
+  assert.equal(periodStart("quarter", "2026-11-15"), "2026-10-01");
+  assert.equal(periodEnd("month", "2026-02-01"), "2026-02-28");
+  assert.equal(periodEnd("quarter", "2026-10-01"), "2026-12-31");
+  assert.equal(shiftPeriod("quarter", "2026-01-01", -1), "2025-10-01");
+  assert.equal(periodLabel("quarter", "2026-07-01"), "Q3 2026");
+  assert.equal(periodLabel("month", "2026-10-01"), "October 2026");
+}
+
+// a big goal that hasn't moved in three weeks gets a gentle note
+{
+  const { readMilestones, stalled } = await import("@/lib/life");
+  const T = "2026-10-30";
+  const goal = (created: string, milestones: unknown[], done_at: string | null = null) => ({
+    created_at: `${created}T10:00:00Z`,
+    done_at,
+    milestones: milestones as never,
+  });
+  assert.ok(stalled(goal("2026-10-01", []), T), "a month old and nothing ticked");
+  assert.ok(!stalled(goal("2026-10-20", []), T), "too new to say");
+  assert.ok(
+    !stalled(goal("2026-09-01", [{ title: "CV", done: true, doneAt: "2026-10-25T09:00:00Z" }]), T),
+    "moved lately",
+  );
+  assert.ok(
+    !stalled(goal("2026-09-01", [], "2026-09-20T00:00:00Z"), T),
+    "reached goals are left alone",
+  );
+  assert.deepEqual(readMilestones([{ title: "CV", done: true }, { nope: 1 }, "x"]), [
+    { id: "CV", title: "CV", done: true, due: null, doneAt: null },
+  ]);
+}
+
 console.log("planner checks passed");

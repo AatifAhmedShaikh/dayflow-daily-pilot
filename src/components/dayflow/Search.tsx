@@ -19,6 +19,7 @@ const PAGES = [
   ["/balance", "Weekly goals"],
   ["/reflection", "Reflection"],
   ["/achievements", "Achievements and XP"],
+  ["/timeline", "Timeline of everything you've done"],
   ["/checklists", "Checklists"],
   ["/academics", "Academics"],
   ["/settings", "Settings"],

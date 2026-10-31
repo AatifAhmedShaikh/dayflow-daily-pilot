@@ -15,6 +15,7 @@ import {
   LogOut,
   Settings,
   type LucideIcon,
+  Sprout,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { AlarmWatcher } from "./Clock";
@@ -50,11 +51,12 @@ const SECTIONS: Section[] = [
     key: "calendar",
     label: "Calendar",
     icon: CalendarDays,
-    blurb: "Week, month and the whole year",
+    blurb: "Week, month, the whole year and special dates",
     pages: [
       { to: "/week", label: "Week" },
       { to: "/month", label: "Month" },
       { to: "/year", label: "Year" },
+      { to: "/dates", label: "Dates" },
     ],
   },
   {
@@ -82,6 +84,20 @@ const SECTIONS: Section[] = [
       { to: "/balance", label: "Goals" },
       { to: "/reflection", label: "Reflection" },
       { to: "/achievements", label: "Achievements" },
+      { to: "/timeline", label: "Timeline" },
+    ],
+  },
+  {
+    key: "life",
+    label: "Life",
+    icon: Sprout,
+    blurb: "Big goals, journal, money, meals and fitness",
+    pages: [
+      { to: "/life", label: "Big goals" },
+      { to: "/journal", label: "Journal" },
+      { to: "/money", label: "Money" },
+      { to: "/meals", label: "Meals" },
+      { to: "/fitness", label: "Fitness" },
     ],
   },
   {

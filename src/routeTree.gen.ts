@@ -21,10 +21,12 @@ import { Route as AuthenticatedConnectRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedDeadlinesRouteImport } from './routes/_authenticated/deadlines'
 import { Route as AuthenticatedFocusRouteImport } from './routes/_authenticated/focus'
 import { Route as AuthenticatedInsightsRouteImport } from './routes/_authenticated/insights'
+import { Route as AuthenticatedLifeRouteImport } from './routes/_authenticated/life'
 import { Route as AuthenticatedMonthRouteImport } from './routes/_authenticated/month'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedReflectionRouteImport } from './routes/_authenticated/reflection'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedTimelineRouteImport } from './routes/_authenticated/timeline'
 import { Route as AuthenticatedTodayRouteImport } from './routes/_authenticated/today'
 import { Route as AuthenticatedTrashRouteImport } from './routes/_authenticated/trash'
 import { Route as AuthenticatedWeekRouteImport } from './routes/_authenticated/week'
@@ -92,6 +94,11 @@ const AuthenticatedInsightsRoute = AuthenticatedInsightsRouteImport.update({
   path: '/insights',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedLifeRoute = AuthenticatedLifeRouteImport.update({
+  id: '/life',
+  path: '/life',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMonthRoute = AuthenticatedMonthRouteImport.update({
   id: '/month',
   path: '/month',
@@ -110,6 +117,11 @@ const AuthenticatedReflectionRoute = AuthenticatedReflectionRouteImport.update({
 const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedTimelineRoute = AuthenticatedTimelineRouteImport.update({
+  id: '/timeline',
+  path: '/timeline',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedTodayRoute = AuthenticatedTodayRouteImport.update({
@@ -155,10 +167,12 @@ export interface FileRoutesByFullPath {
   '/deadlines': typeof AuthenticatedDeadlinesRoute
   '/focus': typeof AuthenticatedFocusRoute
   '/insights': typeof AuthenticatedInsightsRoute
+  '/life': typeof AuthenticatedLifeRoute
   '/month': typeof AuthenticatedMonthRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/reflection': typeof AuthenticatedReflectionRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/timeline': typeof AuthenticatedTimelineRoute
   '/today': typeof AuthenticatedTodayRoute
   '/trash': typeof AuthenticatedTrashRoute
   '/week': typeof AuthenticatedWeekRoute
@@ -178,10 +192,12 @@ export interface FileRoutesByTo {
   '/deadlines': typeof AuthenticatedDeadlinesRoute
   '/focus': typeof AuthenticatedFocusRoute
   '/insights': typeof AuthenticatedInsightsRoute
+  '/life': typeof AuthenticatedLifeRoute
   '/month': typeof AuthenticatedMonthRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/reflection': typeof AuthenticatedReflectionRoute
   '/settings': typeof AuthenticatedSettingsRoute
+  '/timeline': typeof AuthenticatedTimelineRoute
   '/today': typeof AuthenticatedTodayRoute
   '/trash': typeof AuthenticatedTrashRoute
   '/week': typeof AuthenticatedWeekRoute
@@ -203,10 +219,12 @@ export interface FileRoutesById {
   '/_authenticated/deadlines': typeof AuthenticatedDeadlinesRoute
   '/_authenticated/focus': typeof AuthenticatedFocusRoute
   '/_authenticated/insights': typeof AuthenticatedInsightsRoute
+  '/_authenticated/life': typeof AuthenticatedLifeRoute
   '/_authenticated/month': typeof AuthenticatedMonthRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/_authenticated/reflection': typeof AuthenticatedReflectionRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/timeline': typeof AuthenticatedTimelineRoute
   '/_authenticated/today': typeof AuthenticatedTodayRoute
   '/_authenticated/trash': typeof AuthenticatedTrashRoute
   '/_authenticated/week': typeof AuthenticatedWeekRoute
@@ -228,10 +246,12 @@ export interface FileRouteTypes {
     | '/deadlines'
     | '/focus'
     | '/insights'
+    | '/life'
     | '/month'
     | '/onboarding'
     | '/reflection'
     | '/settings'
+    | '/timeline'
     | '/today'
     | '/trash'
     | '/week'
@@ -251,10 +271,12 @@ export interface FileRouteTypes {
     | '/deadlines'
     | '/focus'
     | '/insights'
+    | '/life'
     | '/month'
     | '/onboarding'
     | '/reflection'
     | '/settings'
+    | '/timeline'
     | '/today'
     | '/trash'
     | '/week'
@@ -275,10 +297,12 @@ export interface FileRouteTypes {
     | '/_authenticated/deadlines'
     | '/_authenticated/focus'
     | '/_authenticated/insights'
+    | '/_authenticated/life'
     | '/_authenticated/month'
     | '/_authenticated/onboarding'
     | '/_authenticated/reflection'
     | '/_authenticated/settings'
+    | '/_authenticated/timeline'
     | '/_authenticated/today'
     | '/_authenticated/trash'
     | '/_authenticated/week'
@@ -382,6 +406,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedInsightsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/life': {
+      id: '/_authenticated/life'
+      path: '/life'
+      fullPath: '/life'
+      preLoaderRoute: typeof AuthenticatedLifeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/month': {
       id: '/_authenticated/month'
       path: '/month'
@@ -408,6 +439,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/timeline': {
+      id: '/_authenticated/timeline'
+      path: '/timeline'
+      fullPath: '/timeline'
+      preLoaderRoute: typeof AuthenticatedTimelineRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/today': {
@@ -464,10 +502,12 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDeadlinesRoute: typeof AuthenticatedDeadlinesRoute
   AuthenticatedFocusRoute: typeof AuthenticatedFocusRoute
   AuthenticatedInsightsRoute: typeof AuthenticatedInsightsRoute
+  AuthenticatedLifeRoute: typeof AuthenticatedLifeRoute
   AuthenticatedMonthRoute: typeof AuthenticatedMonthRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedReflectionRoute: typeof AuthenticatedReflectionRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedTimelineRoute: typeof AuthenticatedTimelineRoute
   AuthenticatedTodayRoute: typeof AuthenticatedTodayRoute
   AuthenticatedTrashRoute: typeof AuthenticatedTrashRoute
   AuthenticatedWeekRoute: typeof AuthenticatedWeekRoute
@@ -483,10 +523,12 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDeadlinesRoute: AuthenticatedDeadlinesRoute,
   AuthenticatedFocusRoute: AuthenticatedFocusRoute,
   AuthenticatedInsightsRoute: AuthenticatedInsightsRoute,
+  AuthenticatedLifeRoute: AuthenticatedLifeRoute,
   AuthenticatedMonthRoute: AuthenticatedMonthRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedReflectionRoute: AuthenticatedReflectionRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedTimelineRoute: AuthenticatedTimelineRoute,
   AuthenticatedTodayRoute: AuthenticatedTodayRoute,
   AuthenticatedTrashRoute: AuthenticatedTrashRoute,
   AuthenticatedWeekRoute: AuthenticatedWeekRoute,

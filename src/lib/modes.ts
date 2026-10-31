@@ -75,6 +75,11 @@ export type UiPrefs = {
   commute: number;
   /** rough location for the weather on Today, when switched on */
   weather: { lat: number; lon: number } | null;
+  money: MoneyPrefs;
+  /** what the week's workouts are: a kind per weekday, or "rest" */
+  fitnessPlan: Record<string, string>;
+  /** rewards someone set for themselves, claimed with XP */
+  rewardsList: { id: string; title: string; xp: number; claimed: string | null }[];
 };
 
 export type Routine = {
@@ -116,6 +121,21 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       ? r.someday.filter((x) => typeof x?.id === "string" && typeof x?.title === "string")
       : [],
     rewards: { on: r.rewards?.on !== false, notify: r.rewards?.notify !== false },
+    money: readMoney(r.money),
+    fitnessPlan:
+      r.fitnessPlan && typeof r.fitnessPlan === "object" && !Array.isArray(r.fitnessPlan)
+        ? Object.fromEntries(
+            Object.entries(r.fitnessPlan).filter(
+              ([k, v]) => /^[0-6]$/.test(k) && typeof v === "string" && v.length <= 40,
+            ),
+          )
+        : {},
+    rewardsList: Array.isArray(r.rewardsList)
+      ? r.rewardsList.filter(
+          (x) =>
+            typeof x?.id === "string" && typeof x?.title === "string" && typeof x?.xp === "number",
+        )
+      : [],
     weather:
       typeof r.weather?.lat === "number" && typeof r.weather?.lon === "number" ? r.weather : null,
     commute:
@@ -173,4 +193,35 @@ export function partOfDay(at: number, wake: string, sleep: string): Routine["whe
   const end = minute(sleep) > minute(wake) ? minute(sleep) : 24 * 60;
   if (at < minute(wake) || at >= end) return null;
   return at < 12 * 60 ? "morning" : at < 17 * 60 ? "afternoon" : "evening";
+}
+
+/** Currency, a monthly budget, limits per spending category and savings goals. */
+export type MoneyPrefs = {
+  currency: string;
+  budget: number | null;
+  limits: Record<string, number>;
+  savings: { id: string; title: string; target: number; saved: number }[];
+};
+
+function readMoney(raw: unknown): MoneyPrefs {
+  const m = (raw && typeof raw === "object" ? raw : {}) as Partial<MoneyPrefs>;
+  return {
+    currency: typeof m.currency === "string" && m.currency.length <= 4 ? m.currency : "₹",
+    budget: typeof m.budget === "number" && m.budget > 0 ? m.budget : null,
+    limits:
+      m.limits && typeof m.limits === "object"
+        ? Object.fromEntries(
+            Object.entries(m.limits).filter(([, v]) => typeof v === "number" && v > 0),
+          )
+        : {},
+    savings: Array.isArray(m.savings)
+      ? m.savings.filter(
+          (x) =>
+            typeof x?.id === "string" &&
+            typeof x?.title === "string" &&
+            typeof x?.target === "number" &&
+            typeof x?.saved === "number",
+        )
+      : [],
+  };
 }
