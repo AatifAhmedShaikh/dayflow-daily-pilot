@@ -57,7 +57,8 @@ import { holidaysOn } from "@/lib/holidays";
 import { readWellness, targetProgress } from "@/lib/wellness";
 import { categoryPayload, useCategories } from "@/lib/categories";
 import { MODES, shows } from "@/lib/modes";
-import { analyzeMood, type MoodAction } from "@/lib/mood";
+import { deadlineRisks } from "@/lib/academics";
+import { analyzeMood, energyLevel, type MoodAction } from "@/lib/mood";
 import { callName, cheer, daySummary, greetingLine } from "@/lib/personal";
 import { planDay } from "@/lib/suggestions.functions";
 import {
@@ -189,9 +190,11 @@ function TodayPage() {
     [dayBlocks, tasks.data, pendingSuggestions, wake, sleep],
   );
   const { current, next } = useMemo(() => currentAndNext(entries, now ?? 0), [entries, now]);
+  // on a low-energy day, plan for a bit less than the clock says is free
+  const tired = energyLevel((moods.data ?? []).find((m) => m.date === date)?.energy) === "low";
   const load = useMemo(
-    () => dayLoad(dayBlocks, tasks.data ?? [], wake, sleep, isToday ? now : null),
-    [dayBlocks, tasks.data, wake, sleep, isToday, now],
+    () => dayLoad(dayBlocks, tasks.data ?? [], wake, sleep, isToday ? now : null, tired ? 0.8 : 1),
+    [dayBlocks, tasks.data, wake, sleep, isToday, now, tired],
   );
   // late in the evening there's nothing useful to say about fitting more in
   const showLoad =
@@ -397,6 +400,11 @@ function TodayPage() {
       )
       .catch((e: Error) => toast.error(e.message));
   }
+
+  const risks = useMemo(
+    () => (isToday ? deadlineRisks(deadlines.data ?? [], planTasks.data ?? [], date) : []),
+    [isToday, deadlines.data, planTasks.data, date],
+  );
 
   // timed tasks whose time is up but still open: ask rather than guess
   const finishedYet =
@@ -755,6 +763,28 @@ function TodayPage() {
               </section>
             )}
 
+            {risks.length > 0 && (
+              <section
+                aria-label="Deadlines at risk"
+                className="rounded-2xl border border-rose/30 bg-rose/8 p-5"
+              >
+                <p className="caps text-rose">At risk</p>
+                <ul className="mt-2 space-y-1.5">
+                  {risks.slice(0, 3).map((r) => (
+                    <li key={r.deadline.id} className="text-body-sm">
+                      <span className="font-semibold">{r.deadline.title}</span>: {r.reason}.
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  to="/deadlines"
+                  className="mt-3 inline-block text-meta font-semibold underline"
+                >
+                  Open Deadlines
+                </Link>
+              </section>
+            )}
+
             {finishedYet.length > 0 && (
               <section aria-label="Did you finish these?" className="card p-5">
                 <p className="caps text-olive">Quick check-in</p>
@@ -859,7 +889,8 @@ function TodayPage() {
                     {isToday ? "The rest of today is overfull" : "This day is overfull"}
                   </span>
                   <span className="block text-body-sm text-inksoft">
-                    About {fmtDuration(load.need)} planned, {fmtDuration(load.free)} free.
+                    About {fmtDuration(load.need)} planned, {fmtDuration(load.free)} free
+                    {tired ? " for a low-energy day" : ""}.
                     {load.movable.length === 0 &&
                       " Nothing here is flexible, so moving something with a set time would help."}
                   </span>

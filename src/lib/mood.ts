@@ -10,6 +10,12 @@ export type MoodAction = {
   minutes: number;
   category_key: string;
 };
+/** Energy from a check-in (1 to 5), as low, medium or high; null when not given. */
+export function energyLevel(energy: number | null | undefined): "low" | "medium" | "high" | null {
+  if (energy === null || energy === undefined) return null;
+  return energy <= 2 ? "low" : energy >= 4 ? "high" : "medium";
+}
+
 export type MoodReport = {
   state: MoodState;
   headline: string;

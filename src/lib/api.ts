@@ -538,16 +538,22 @@ export function useLogMood() {
       date,
       score,
       note,
+      energy,
     }: {
       date: string;
       score: number;
       note?: string | null;
+      /** 1 low, 3 medium, 5 high; left as it was when not given */
+      energy?: number;
     }) => {
       const uid = await currentUserId();
       return unwrap(
         await supabase
           .from("mood_entries")
-          .upsert({ user_id: uid, date, score, note: note ?? null }, { onConflict: "user_id,date" })
+          .upsert(
+            { user_id: uid, date, score, note: note ?? null, ...(energy ? { energy } : {}) },
+            { onConflict: "user_id,date" },
+          )
           .select()
           .single(),
       );

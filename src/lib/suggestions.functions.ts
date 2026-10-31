@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { computeBalance } from "@/lib/balance";
-import { analyzeMood } from "@/lib/mood";
+import { analyzeMood, energyLevel } from "@/lib/mood";
 import { callName } from "@/lib/personal";
 import { BUILTIN_KEYS, categoryName, effectiveGoals } from "@/lib/planner-rules";
 import { acceptAiSuggestions } from "@/lib/ai-validate";
@@ -68,6 +68,7 @@ How to choose:
 - An exam or deadline within a few days comes first, unless has_plan is true (a revision plan already covers it).
 - Weekly intentions with status "behind" deserve time; per_day_needed says how much.
 - If mood.lighten is true: fewer, shorter, gentler blocks (a walk, rest, time with people). No deep work.
+- mood.energy_today is how much energy they said they have. Low: keep it light, as above. High: put the most demanding work in the earliest good free slots.
 - If sleep_last_night_hours is under 6.5, avoid late intense work and suggest winding down.
 - Do not fill every gap. Protect some downtime and leave room for meals around 13:00 and 19:30 if those times are open.
 - rule_based_ideas are a good starting point; keep, improve, replace or drop them.
@@ -196,6 +197,8 @@ export const planDay = createServerFn({ method: "POST" })
         blocks: blocks.data ?? [],
         today: date,
       });
+      const energy = energyLevel((moods.data ?? []).find((m) => m.date === date)?.energy);
+      const lighten = mood.lighten || energy === "low";
       const exercise = habitRows
         .filter((h) => h.type === "exercise" && h.date >= week)
         .reduce((s, h) => s + Number(h.value), 0);
@@ -219,14 +222,15 @@ export const planDay = createServerFn({ method: "POST" })
         exerciseSessionsThisWeek: exercise,
         sleepHoursLastNight: lastSleep ? Number(lastSleep.value) : null,
         balance,
-        mood,
+        // a low-energy day gets the same gentler ideas as a low mood
+        mood: lighten === mood.lighten ? mood : { ...mood, lighten },
         categoryName: nameOf,
       });
 
       const gaps = freeGaps(dayBlocks, dayTasks, wake, sleep, 20, {
         after: now === null ? null : now + 5,
       });
-      const max = mood.lighten ? Math.min(prefs.maxPerDay, 3) : prefs.maxPerDay;
+      const max = lighten ? Math.min(prefs.maxPerDay, 3) : prefs.maxPerDay;
       const allowed = new Set([...names.keys()].filter((k) => allowedByPrefs(k, prefs)));
 
       let chosen = ruleDrafts;
@@ -283,7 +287,8 @@ export const planDay = createServerFn({ method: "POST" })
               mood: {
                 state: mood.state,
                 average: mood.average,
-                lighten: mood.lighten,
+                lighten,
+                energy_today: energy,
                 patterns: mood.insights,
               },
               habits: {

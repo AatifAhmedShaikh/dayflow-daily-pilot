@@ -81,12 +81,14 @@ export function dayLoad(
   wake: string,
   sleep: string,
   after: number | null = null,
+  /** how much of the free time is realistic: less on a low-energy day */
+  capacity = 1,
 ) {
   const from = Math.max(toMinutes(wake), after ?? 0);
   const to = Math.max(toMinutes(wake) + 60, toMinutes(sleep));
-  const free = freeGaps(blocks, [], wake, sleep, 1, { after }).reduce(
-    (sum, g) => sum + g.end - g.start,
-    0,
+  const free = Math.round(
+    capacity *
+      freeGaps(blocks, [], wake, sleep, 1, { after }).reduce((sum, g) => sum + g.end - g.start, 0),
   );
   const open = tasks.filter((t) => t.status === "planned" && !t.started_at);
   let need = 0;

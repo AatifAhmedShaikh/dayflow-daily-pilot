@@ -2099,4 +2099,48 @@ assert.deepEqual(
   );
 }
 
+// deadlines at risk, and why
+{
+  const { deadlineRisks } = await import("@/lib/academics");
+  const T = "2026-10-30";
+  const dl = (id: string, date: string, extra: Partial<Deadline> = {}) =>
+    ({
+      id,
+      user_id: "u",
+      title: id,
+      date,
+      type: "assignment",
+      priority: 2,
+      due_time: null,
+      warn_days: 7,
+      created_at: "",
+      topics: null,
+      ...extra,
+    }) as Deadline;
+  const risks = deadlineRisks(
+    [
+      dl("bare", addDays(T, 3)),
+      dl("far", addDays(T, 20)),
+      dl("late", addDays(T, 5)),
+      dl("moved", addDays(T, 6)),
+      dl("fine", addDays(T, 2)),
+      dl("past", addDays(T, -1)),
+    ],
+    [
+      task(addDays(T, 7), null, null, { deadline_id: "late" }),
+      task(addDays(T, 2), null, null, { deadline_id: "moved", postpone_count: 4 }),
+      task(addDays(T, 1), null, null, { deadline_id: "fine" }),
+    ],
+    T,
+  );
+  assert.deepEqual(
+    risks.map((r) => [r.deadline.id, r.reason]),
+    [
+      ["bare", "due in 3 days and nothing planned for it"],
+      ["late", "some of its work is planned after it's due"],
+      ["moved", "its work keeps getting moved"],
+    ],
+  );
+}
+
 console.log("planner checks passed");
