@@ -221,10 +221,12 @@ function WeekPage() {
         onClose={() => setDraft(null)}
         onSave={saveDraft}
         onDelete={(id) => {
-          taskM.remove.mutate(id);
+          taskM.trash.mutate(id, { onSuccess: trashed });
           setDraft(null);
         }}
       />
     </AppShell>
   );
 }
+
+const trashed = () => toast("Deleted. It stays in Settings, Recently deleted, for 30 days.");

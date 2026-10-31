@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
 import { useLogMood, type Mood } from "@/lib/api";
-import type { MoodAction, MoodReport } from "@/lib/mood";
+import { energyLevel, type MoodAction, type MoodReport } from "@/lib/mood";
 import { WEEKDAY_LABELS, weekdayOf } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
 
@@ -63,6 +63,39 @@ export function MoodCard({
           </button>
         ))}
       </div>
+
+      {today && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Energy">
+          <span className="text-body-sm font-semibold">Energy</span>
+          {(
+            [
+              [1, "Low"],
+              [3, "Medium"],
+              [5, "High"],
+            ] as const
+          ).map(([level, label]) => {
+            const on = energyLevel(today.energy) === energyLevel(level);
+            return (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={on}
+                onClick={() =>
+                  logMood.mutate(
+                    { date, score: today.score, note: today.note, energy: level },
+                    { onError: (e) => toast.error(e.message) },
+                  )
+                }
+                className={`rounded-full border px-3 py-1.5 text-meta font-semibold ${
+                  on ? "border-ink bg-ink text-cream" : "border-line bg-paper text-ink"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {today && (
         <form

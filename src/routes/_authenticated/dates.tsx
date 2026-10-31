@@ -1,0 +1,170 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Cake, X } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
+import { DFButton } from "@/components/dayflow/Button";
+import { EmptyState, LoadingRows } from "@/components/dayflow/States";
+import { useOwn, useOwnMutations } from "@/lib/api";
+import { dateLabel, nextOccurrence } from "@/lib/life";
+import { daysUntil, isoDate, longDate } from "@/lib/time";
+
+export const Route = createFileRoute("/_authenticated/dates")({
+  head: () => ({ meta: [{ title: "Special dates | DayFlow" }] }),
+  component: DatesPage,
+});
+
+const KINDS = [
+  ["birthday", "Birthday"],
+  ["anniversary", "Anniversary"],
+  ["other", "Other yearly date"],
+] as const;
+
+function DatesPage() {
+  const today = isoDate();
+  const dates = useOwn("special_dates");
+  const m = useOwnMutations("special_dates");
+  const [title, setTitle] = useState("");
+  const [kind, setKind] = useState<(typeof KINDS)[number][0]>("birthday");
+  const [when, setWhen] = useState("");
+  const [knowYear, setKnowYear] = useState(false);
+  const [remind, setRemind] = useState(1);
+  const list = (dates.data ?? [])
+    .map((d) => ({ d, on: nextOccurrence(d.month, d.day, today) }))
+    .sort((a, b) => a.on.localeCompare(b.on));
+  return (
+    <AppShell>
+      <div className="space-y-6 sm:space-y-8">
+        <PageHeader
+          eyebrow="Calendar"
+          title="Special dates"
+          subtitle="Birthdays, anniversaries and other days that come round every year, with a reminder before each."
+        />
+        <form
+          className="card flex flex-wrap items-end gap-2 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!title.trim() || !when) return;
+            const [y, mo, d] = when.split("-").map(Number) as [number, number, number];
+            m.save.mutate(
+              {
+                title: title.trim(),
+                kind,
+                month: mo,
+                day: d,
+                year: knowYear ? y : null,
+                remind_days: remind,
+              },
+              {
+                onSuccess: () => {
+                  toast.success(`${title.trim()} added.`);
+                  setTitle("");
+                  setWhen("");
+                },
+              },
+            );
+          }}
+        >
+          <label className="min-w-[12rem] flex-1">
+            <span className="field-label">Whose, or what</span>
+            <input
+              value={title}
+              maxLength={120}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Mum's birthday"
+              className="field w-full"
+            />
+          </label>
+          <label>
+            <span className="field-label">Kind</span>
+            <select
+              value={kind}
+              onChange={(e) => setKind(e.target.value as typeof kind)}
+              className="field"
+            >
+              {KINDS.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="field-label">Date</span>
+            <input
+              type="date"
+              value={when}
+              onChange={(e) => setWhen(e.target.value)}
+              className="field"
+            />
+          </label>
+          <label>
+            <span className="field-label">Remind me</span>
+            <select
+              value={remind}
+              onChange={(e) => setRemind(Number(e.target.value))}
+              className="field"
+            >
+              {[0, 1, 2, 3, 7, 14].map((n) => (
+                <option key={n} value={n}>
+                  {n === 0
+                    ? "On the day"
+                    : n === 7
+                      ? "A week before"
+                      : n === 14
+                        ? "Two weeks before"
+                        : `${n} ${n === 1 ? "day" : "days"} before`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 pb-3 text-body-sm">
+            <input
+              type="checkbox"
+              checked={knowYear}
+              onChange={(e) => setKnowYear(e.target.checked)}
+              className="size-4 accent-[var(--olive)]"
+            />
+            The year is right (to show ages)
+          </label>
+          <DFButton type="submit" disabled={!title.trim() || !when}>
+            Add
+          </DFButton>
+        </form>
+        {dates.isLoading ? (
+          <LoadingRows label="Loading your dates" rows={3} />
+        ) : !list.length ? (
+          <EmptyState icon={Cake} title="No special dates yet">
+            Add a birthday or anniversary and DayFlow reminds you before it, and on the day.
+          </EmptyState>
+        ) : (
+          <ul className="card divide-y divide-line">
+            {list.map(({ d, on }) => {
+              const left = daysUntil(on, today);
+              return (
+                <li key={d.id} className="flex items-center gap-3 px-5 py-3.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{dateLabel(d, on)}</span>
+                    <span className="block text-meta text-inksoft">
+                      {longDate(on)} ·{" "}
+                      {left === 0 ? "today" : left === 1 ? "tomorrow" : `in ${left} days`}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${d.title}`}
+                    onClick={() => m.remove.mutate(d.id)}
+                    className="grid size-8 place-items-center rounded-full text-inksoft hover:bg-ink/5"
+                  >
+                    <X size={16} aria-hidden />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </AppShell>
+  );
+}

@@ -13,15 +13,18 @@ const PAGES = [
   ["/week", "Week"],
   ["/month", "Month"],
   ["/year", "Year calendar"],
+  ["/dates", "Birthdays and special dates"],
   ["/deadlines", "Deadlines"],
   ["/focus", "Clock: focus timer, stopwatch and alarms"],
   ["/insights", "Insights"],
   ["/balance", "Weekly goals"],
   ["/reflection", "Reflection"],
   ["/achievements", "Achievements and XP"],
+  ["/timeline", "Timeline of everything you've done"],
   ["/checklists", "Checklists"],
   ["/academics", "Academics"],
   ["/settings", "Settings"],
+  ["/trash", "Recently deleted"],
   ["/connect", "How to connect a calendar"],
 ] as const;
 

@@ -8,6 +8,7 @@ import {
   useSaveFocusSession,
   useSyncNotifications,
   useTasks,
+  useOwn,
 } from "@/lib/api";
 import { readFocus, useFocusState, writeFocus } from "@/lib/focus-timer";
 import { ringTimes } from "@/lib/alarms";
@@ -16,6 +17,7 @@ import { alertKey, asBlocks, eventsOn } from "@/lib/calendar";
 import { useAuth } from "@/hooks/useAuth";
 import {
   dailyGreetings,
+  lifeReminders,
   guestReminders,
   localStamp,
   planReminders,
@@ -61,6 +63,8 @@ export function useReminders() {
     !!tasks.data &&
     !!week.data &&
     !!deadlines.data;
+  const specialDates = useOwn("special_dates");
+  const bills = useOwn("bills");
   const reminders = useMemo(
     () =>
       ready
@@ -102,6 +106,16 @@ export function useReminders() {
                 alerts: readUi(prefs.data?.ui_preferences).alerts,
               }),
             ),
+            // birthdays and other dates, bills, and the week's workouts or rest days
+            ...lifeReminders({
+              from: today,
+              days: 30,
+              wakeTime: fmtTime(profile.data?.wake_time) || "07:00",
+              dates: specialDates.data ?? [],
+              bills: bills.data ?? [],
+              currency: readUi(prefs.data?.ui_preferences).money.currency,
+              fitnessPlan: readUi(prefs.data?.ui_preferences).fitnessPlan,
+            }),
             // the dates in uploaded office and academic calendars
             ...yearReminders({
               calendars: readUi(prefs.data?.ui_preferences).yearCalendars,
@@ -147,6 +161,8 @@ export function useReminders() {
       calendar.events,
       auth.user?.is_anonymous,
       auth.user?.created_at,
+      specialDates.data,
+      bills.data,
     ],
   );
   const signature = JSON.stringify(reminders);

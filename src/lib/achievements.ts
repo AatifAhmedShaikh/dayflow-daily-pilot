@@ -1,4 +1,6 @@
-import type { Checklist, Deadline, FocusSession, Goal, Habit, Mood, Task } from "@/lib/api";
+import type { Checklist, Deadline, FocusSession, Goal, Habit, Mood, Row, Task } from "@/lib/api";
+import { readMilestones } from "@/lib/life";
+import { taskSpan } from "@/lib/scheduler";
 import { goalTrend } from "@/lib/analytics";
 import { readSteps } from "@/lib/steps";
 import { addDays, daysUntil, isoDate, weekStart } from "@/lib/time";
@@ -460,6 +462,191 @@ export const ACHIEVEMENTS: Def[] = [
     (s) => s.comebacks30,
     true,
   ),
+
+  // big goals, journal, reviews, timing and the Life section
+  d(
+    "dream-starter",
+    "Dream starter",
+    "Set your first big goal",
+    "Goals",
+    "common",
+    20,
+    1,
+    (s) => s.bigGoals,
+  ),
+  d(
+    "milestone-maker",
+    "Milestone maker",
+    "Tick off a milestone on a big goal",
+    "Goals",
+    "common",
+    30,
+    1,
+    (s) => s.milestonesDone,
+  ),
+  d(
+    "big-picture",
+    "Big picture",
+    "Break a big goal into 5 milestones",
+    "Goals",
+    "uncommon",
+    35,
+    5,
+    (s) => s.maxMilestones,
+  ),
+  d(
+    "dream-delivered",
+    "Dream delivered",
+    "Reach a big goal",
+    "Goals",
+    "rare",
+    60,
+    1,
+    (s) => s.goalsReached,
+  ),
+  d(
+    "constellation",
+    "Constellation of goals",
+    "Reach 10 big goals across 3 areas of life",
+    "Goals",
+    "epic",
+    200,
+    10,
+    (s) => (s.reachedAreas >= 3 ? s.goalsReached : Math.min(s.goalsReached, 9)),
+  ),
+  d(
+    "journal-starter",
+    "First page",
+    "Write your first journal entry",
+    "Wellbeing",
+    "common",
+    10,
+    1,
+    (s) => s.journalEntries,
+  ),
+  d(
+    "thought-collector",
+    "Thought collector",
+    "Write 25 journal entries",
+    "Wellbeing",
+    "uncommon",
+    40,
+    25,
+    (s) => s.journalEntries,
+  ),
+  d(
+    "gratitude-practice",
+    "Gratitude practice",
+    "Answer the gratitude question on 7 days",
+    "Wellbeing",
+    "uncommon",
+    30,
+    7,
+    (s) => s.gratitudeEntries,
+  ),
+  d(
+    "monthly-mirror",
+    "Monthly mirror",
+    "Answer a monthly review",
+    "Planning",
+    "uncommon",
+    40,
+    1,
+    (s) => s.monthReviews,
+  ),
+  d(
+    "chapter-complete",
+    "Chapter complete",
+    "Answer a quarterly review",
+    "Planning",
+    "rare",
+    75,
+    1,
+    (s) => s.quarterReviews,
+  ),
+  d(
+    "time-detective",
+    "Time detective",
+    "Time 20 tasks with Start",
+    "Focus",
+    "uncommon",
+    35,
+    20,
+    (s) => s.timedTasks,
+  ),
+  d(
+    "estimation-expert",
+    "Estimation expert",
+    "Finish 10 timed tasks within 20% of the time you planned",
+    "Focus",
+    "rare",
+    60,
+    10,
+    (s) => s.wellEstimated,
+  ),
+  d(
+    "personal-best",
+    "Personal best",
+    "Beat your best week, with 5 or more done",
+    "Getting things done",
+    "uncommon",
+    50,
+    1,
+    (s) => s.personalBests,
+  ),
+  d(
+    "budget-keeper",
+    "Budget keeper",
+    "Finish a month within your budget",
+    "Wellbeing",
+    "uncommon",
+    40,
+    1,
+    (s) => s.monthsInBudget,
+  ),
+  d("saver", "Saver", "Reach a savings goal", "Wellbeing", "rare", 60, 1, (s) => s.savingsReached),
+  d(
+    "never-forget",
+    "Never forget",
+    "Save 5 birthdays or special dates",
+    "Planning",
+    "common",
+    20,
+    5,
+    (s) => s.specialDates,
+  ),
+  d(
+    "meal-prepper",
+    "Meal prepper",
+    "Plan dinner for every day of a week",
+    "Planning",
+    "uncommon",
+    30,
+    1,
+    (s) => s.mealWeeks,
+  ),
+  d("level-ten", "Level 10", "Reach level 10", "Milestones", "rare", 75, 4500, (s) => s.xp),
+  d(
+    "architect",
+    "Architect of your days",
+    "Finish 500 tasks, 100 focus sessions and 25 weekly goals",
+    "Milestones",
+    "legendary",
+    500,
+    100,
+    (s) => Math.floor(100 * Math.min(1, s.done / 500, s.focusSessions / 100, s.goalsMet / 25)),
+  ),
+  d(
+    "phoenix",
+    "Phoenix",
+    "Come back after a month away and get something done on 7 days",
+    "Bouncing back",
+    "legendary",
+    300,
+    1,
+    (s) => s.phoenix,
+    true,
+  ),
 ];
 
 export type AchievementData = {
@@ -472,6 +659,14 @@ export type AchievementData = {
   deadlines: Deadline[];
   goals: Goal[];
   waterTarget: number;
+  lifeGoals?: Pick<Row<"life_goals">, "area" | "milestones" | "done_at">[];
+  journal?: Pick<Row<"journal_entries">, "date" | "body" | "gratitude" | "photos">[];
+  reviews?: Pick<Row<"reviews">, "period" | "answers">[];
+  specialDates?: number;
+  meals?: Pick<Row<"meals">, "date" | "slot">[];
+  expenses?: Pick<Row<"expenses">, "date" | "amount">[];
+  budget?: number | null;
+  savings?: { target: number; saved: number }[];
 };
 
 const count = <T>(list: T[], keep: (x: T) => boolean) => list.filter(keep).length;
@@ -588,6 +783,7 @@ export function computeStats(a: AchievementData, today = isoDate()) {
       [...perDay.keys()],
       (date) => count(doneOn(date), (t) => t.priority === 1) >= 3,
     ),
+    ...lifeStats(a, done, doneDays, doneByWeek, today),
   };
 }
 
@@ -597,7 +793,7 @@ const isMilestone = (a: Def) => a.group === "Milestones";
  * Where someone stands: every achievement with its progress, total XP and level.
  * `kept` are achievements already unlocked; they stay earned whatever the data says now.
  */
-export function standing(stats: Stats, kept: Set<string>) {
+export function standing(stats: Stats, kept: Set<string>, challengeXp = 0) {
   // 5 XP a finished task, 1 for every 10 focused minutes, plus achievements
   const base = stats.done * 5 + Math.floor(stats.focusMinutes / 10);
   const reached = (a: Def, xp: number) => kept.has(a.key) || a.value({ ...stats, xp }) >= a.goal;
@@ -611,7 +807,8 @@ export function standing(stats: Stats, kept: Set<string>) {
     progress: Math.min(a.goal, Math.floor(a.value({ ...stats, xp: before }))),
     earned: reached(a, before),
   }));
-  const xp = base + list.filter((a) => a.earned).reduce((s, a) => s + a.xp, 0);
+  // finished weekly challenges add their XP on top
+  const xp = base + challengeXp + list.filter((a) => a.earned).reduce((s, a) => s + a.xp, 0);
   return { list, xp, ...levelFor(xp) };
 }
 
@@ -621,4 +818,201 @@ export function levelFor(xp: number) {
   const from = 50 * level * (level - 1);
   const to = 50 * (level + 1) * level;
   return { level, into: xp - from, span: to - from };
+}
+
+/** The numbers behind the big goal, journal, review, timing and Life achievements. */
+function lifeStats(
+  a: AchievementData,
+  done: Task[],
+  doneDays: string[],
+  doneByWeek: Map<string, number>,
+  today: string,
+) {
+  const goals = a.lifeGoals ?? [];
+  const steps = goals.map((g) => readMilestones(g.milestones));
+  const reached = goals.filter((g) => g.done_at);
+  const journal = a.journal ?? [];
+  const answered = (period: string) =>
+    count(
+      a.reviews ?? [],
+      (r) =>
+        r.period === period &&
+        Object.values((r.answers ?? {}) as Record<string, unknown>).some(
+          (v) => typeof v === "string" && v.trim(),
+        ),
+    );
+  const timed = done.flatMap((t) => {
+    const span = taskSpan(t);
+    return span && t.elapsed_seconds > 0
+      ? [{ planned: span.end - span.start, actual: t.elapsed_seconds / 60 }]
+      : [];
+  });
+  // a week that beat every week before it, with at least five done
+  const weeks = [...doneByWeek].sort((x, y) => x[0].localeCompare(y[0]));
+  let best = 0;
+  let personalBests = 0;
+  for (const [i, [, n]] of weeks.entries()) {
+    if (i > 0 && n > best && n >= 5) personalBests++;
+    best = Math.max(best, n);
+  }
+  // back after a month away, then something done on seven days
+  let phoenix = 0;
+  for (let i = 1; i < doneDays.length; i++)
+    if (daysUntil(doneDays[i]!, doneDays[i - 1]!) > 30 && doneDays.length - i >= 7) phoenix = 1;
+  // months that are over, with spending logged and the total within the budget
+  const spent = new Map<string, number>();
+  for (const e of a.expenses ?? [])
+    spent.set(e.date.slice(0, 7), (spent.get(e.date.slice(0, 7)) ?? 0) + Number(e.amount));
+  const monthsInBudget = a.budget
+    ? count([...spent], ([m, total]) => m < today.slice(0, 7) && total <= a.budget!)
+    : 0;
+  const dinners = new Map<string, number>();
+  for (const m of a.meals ?? [])
+    if (m.slot === "dinner")
+      dinners.set(weekStart(m.date), (dinners.get(weekStart(m.date)) ?? 0) + 1);
+  return {
+    bigGoals: goals.length,
+    milestonesDone: steps.reduce((s, list) => s + count(list, (m) => m.done), 0),
+    maxMilestones: Math.max(0, ...steps.map((l) => l.length)),
+    goalsReached: reached.length,
+    reachedAreas: new Set(reached.map((g) => g.area)).size,
+    journalEntries: count(
+      journal,
+      (j) => !!(j.body.trim() || j.gratitude.trim() || j.photos.length),
+    ),
+    gratitudeEntries: count(journal, (j) => !!j.gratitude.trim()),
+    monthReviews: answered("month"),
+    quarterReviews: answered("quarter"),
+    timedTasks: timed.length,
+    wellEstimated: count(timed, (t) => Math.abs(t.actual - t.planned) <= t.planned * 0.2),
+    personalBests,
+    phoenix,
+    monthsInBudget,
+    savingsReached: count(a.savings ?? [], (x) => x.saved >= x.target),
+    specialDates: a.specialDates ?? 0,
+    mealWeeks: count([...dinners.values()], (n) => n >= 7),
+  };
+}
+
+/* ---------------- weekly challenges ---------------- */
+
+export const CHALLENGE_XP = 40;
+type Week = { from: string; to: string; a: AchievementData };
+const inWeek = (w: Week, date: string) => date >= w.from && date <= w.to;
+const POOL: { id: string; title: string; goal: number; value: (w: Week) => number }[] = [
+  {
+    id: "focus3",
+    title: "Finish 3 focus sessions",
+    goal: 3,
+    value: (w) =>
+      count(w.a.focus, (f) => f.duration_seconds >= 60 && inWeek(w, local(f.started_at))),
+  },
+  {
+    id: "tasks15",
+    title: "Finish 15 tasks",
+    goal: 15,
+    value: (w) => count(w.a.tasks, (t) => t.status === "done" && inWeek(w, t.date)),
+  },
+  {
+    id: "mood5",
+    title: "Check in with your mood on 5 days",
+    goal: 5,
+    value: (w) => new Set(w.a.moods.filter((m) => inWeek(w, m.date)).map((m) => m.date)).size,
+  },
+  {
+    id: "water4",
+    title: "Reach your water goal on 4 days",
+    goal: 4,
+    value: (w) => {
+      const by = new Map<string, number>();
+      for (const h of w.a.habits)
+        if (h.type === "water" && inWeek(w, h.date))
+          by.set(h.date, (by.get(h.date) ?? 0) + Number(h.value));
+      return count([...by.values()], (ml) => ml >= w.a.waterTarget);
+    },
+  },
+  {
+    id: "move3",
+    title: "Get 3 workouts in",
+    goal: 3,
+    value: (w) =>
+      w.a.habits
+        .filter((h) => h.type === "exercise" && inWeek(w, h.date))
+        .reduce((s, h) => s + Number(h.value), 0),
+  },
+  {
+    id: "routine3",
+    title: "Finish a routine 3 times",
+    goal: 3,
+    value: (w) => {
+      const n = new Map(
+        w.a.checklists.map((c) => [c.id, Array.isArray(c.items) ? c.items.length : 0]),
+      );
+      return count(
+        w.a.runs,
+        (r) =>
+          inWeek(w, r.date) &&
+          (n.get(r.checklist_id) ?? 0) > 0 &&
+          Array.isArray(r.done) &&
+          r.done.length >= n.get(r.checklist_id)!,
+      );
+    },
+  },
+  {
+    id: "journal3",
+    title: "Write in your journal on 3 days",
+    goal: 3,
+    value: (w) =>
+      count(w.a.journal ?? [], (j) => inWeek(w, j.date) && !!(j.body.trim() || j.gratitude.trim())),
+  },
+  {
+    id: "putoff2",
+    title: "Finish 2 tasks you'd put off",
+    goal: 2,
+    value: (w) =>
+      count(w.a.tasks, (t) => t.status === "done" && t.postpone_count >= 1 && inWeek(w, t.date)),
+  },
+  {
+    id: "early3",
+    title: "Plan the next day before 8 PM, 3 times",
+    goal: 3,
+    value: (w) =>
+      new Set(
+        w.a.tasks
+          .filter(
+            (t) =>
+              inWeek(w, t.date) &&
+              local(t.created_at) === addDays(t.date, -1) &&
+              new Date(t.created_at).getHours() < 20,
+          )
+          .map((t) => t.date),
+      ).size,
+  },
+];
+
+/** A stable shuffle per week, so everyone's challenges change on Monday and stay put all week. */
+const rank = (week: string, id: string) => {
+  let h = 2166136261;
+  for (const ch of week + id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+};
+
+/** This week's three challenges, with how far along each one is. */
+export function weeklyChallenges(a: AchievementData, today = isoDate()) {
+  const from = weekStart(today);
+  const w = { from, to: addDays(from, 6), a };
+  return [...POOL]
+    .sort((x, y) => rank(from, x.id) - rank(from, y.id))
+    .slice(0, 3)
+    .map((c) => {
+      const value = Math.min(c.goal, c.value(w));
+      return {
+        key: `wk-${from.replaceAll("-", "")}-${c.id}`,
+        title: c.title,
+        goal: c.goal,
+        value,
+        done: value >= c.goal,
+        xp: CHALLENGE_XP,
+      };
+    });
 }

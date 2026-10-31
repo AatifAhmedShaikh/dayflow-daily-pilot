@@ -28,10 +28,18 @@ type Props = {
   onRestoreTask?: ((task: Task) => void) | undefined;
   onMoveTask?: ((task: Task, date: string) => void) | undefined;
   onDeleteTask?: ((task: Task) => void) | undefined;
+  /** set while choosing several tasks at once */
+  selected?: Set<string> | undefined;
+  onSelect?: ((task: Task) => void) | undefined;
 };
 
 function badge(e: TimelineEntry): string {
-  if (e.kind === "fixed") return e.block && isCalendarBlock(e.block) ? "Google" : "Fixed";
+  if (e.kind === "fixed")
+    return e.block && isCalendarBlock(e.block)
+      ? "Google"
+      : e.block?.id.startsWith("travel:")
+        ? ""
+        : "Fixed";
   if (e.status === "done") return "Done";
   if (e.status === "skipped") return "Dropped";
   if (e.status === "in_progress") return "Running";
@@ -55,6 +63,8 @@ export function Timeline({
   onRestoreTask,
   onMoveTask,
   onDeleteTask,
+  selected,
+  onSelect,
 }: Props) {
   const categories = useCategories();
   if (!entries.length) {
@@ -158,114 +168,128 @@ export function Timeline({
                   </div>
                 </div>
               ) : (
-                <div
-                  data-colour={categories.find(e.task?.category_key ?? e.category)?.colour}
-                  className={`min-w-0 flex-1 border-l-2 pl-3 ${e.kind === "task" ? "category-chip" : ""} ${
-                    e.kind === "fixed"
-                      ? "border-ink"
-                      : e.status === "done"
-                        ? "border-line"
-                        : "border-olive"
-                  } ${e.status === "done" || e.status === "skipped" ? "settled" : ""}`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p
-                        className={`text-lead font-semibold leading-snug ${
-                          e.status === "done" ? "line-through decoration-inksoft/60" : ""
-                        }`}
-                      >
-                        {e.title}
-                      </p>
-                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-meta text-inksoft">
-                        {e.location && <span>{e.location}</span>}
-                        {e.kind === "task" && (
-                          <CategoryLabel categoryKey={e.task?.category_key ?? e.category} />
-                        )}
-                        {e.task && <StepCount task={e.task} />}
-                        {isNow && (
-                          <span className="font-semibold text-olive">
-                            {fmtDuration(e.end - (now ?? e.end))} left
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {badge(e) && (
-                        <span
-                          className={`badge ${
-                            e.kind === "fixed"
-                              ? "bg-ink/10 text-ink"
-                              : e.status === "done"
-                                ? "text-inksoft"
-                                : "bg-olive/8 text-olive"
+                <>
+                  {selected && e.kind === "task" && e.task && (
+                    <input
+                      type="checkbox"
+                      checked={selected.has(e.task.id)}
+                      onChange={() => e.task && onSelect?.(e.task)}
+                      aria-label={`Select ${e.title}`}
+                      className="mt-1.5 size-5 shrink-0 accent-[var(--olive)]"
+                    />
+                  )}
+                  <div
+                    data-colour={categories.find(e.task?.category_key ?? e.category)?.colour}
+                    className={`min-w-0 flex-1 border-l-2 pl-3 ${e.kind === "task" ? "category-chip" : ""} ${
+                      e.kind === "fixed"
+                        ? "border-ink"
+                        : e.status === "done"
+                          ? "border-line"
+                          : "border-olive"
+                    } ${e.status === "done" || e.status === "skipped" ? "settled" : ""}`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p
+                          className={`text-lead font-semibold leading-snug ${
+                            e.status === "done" ? "line-through decoration-inksoft/60" : ""
                           }`}
                         >
-                          {badge(e)}
-                        </span>
-                      )}
-                      {e.kind === "fixed" && e.block && <AlertBell block={e.block} />}
-                      {e.kind === "task" && e.task?.start_time && e.status === "planned" && (
-                        <AlertBell task={e.task} />
-                      )}
+                          {e.title}
+                        </p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-meta text-inksoft">
+                          {e.location && <span>{e.location}</span>}
+                          {e.kind === "task" && (
+                            <CategoryLabel categoryKey={e.task?.category_key ?? e.category} />
+                          )}
+                          {e.task && <StepCount task={e.task} />}
+                          {isNow && (
+                            <span className="font-semibold text-olive">
+                              {fmtDuration(e.end - (now ?? e.end))} left
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {badge(e) && (
+                          <span
+                            className={`badge ${
+                              e.kind === "fixed"
+                                ? "bg-ink/10 text-ink"
+                                : e.status === "done"
+                                  ? "text-inksoft"
+                                  : "bg-olive/8 text-olive"
+                            }`}
+                          >
+                            {badge(e)}
+                          </span>
+                        )}
+                        {e.kind === "fixed" && e.block && <AlertBell block={e.block} />}
+                        {e.kind === "task" && e.task?.start_time && e.status === "planned" && (
+                          <AlertBell task={e.task} />
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  {e.status === "skipped" && e.task && onRestoreTask && (
-                    <button
-                      onClick={() => e.task && onRestoreTask(e.task)}
-                      className="mt-2 text-meta font-semibold text-olive underline"
-                    >
-                      Bring back
-                    </button>
-                  )}
-                  {e.kind === "task" && e.task && !e.task.started_at && e.status !== "skipped" && (
-                    <div className="mt-2 flex items-center gap-1.5">
+                    {e.status === "skipped" && e.task && onRestoreTask && (
                       <button
-                        onClick={() => e.task && onToggleDone(e.task)}
-                        aria-label={e.status === "done" ? "Not done" : "Mark done"}
-                        className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-meta font-semibold ${
-                          e.status === "done"
-                            ? "border-line text-inksoft"
-                            : "border-olive/40 text-olive"
-                        }`}
+                        onClick={() => e.task && onRestoreTask(e.task)}
+                        className="mt-2 text-meta font-semibold text-olive underline"
                       >
-                        <Check size={14} aria-hidden />
-                        {e.status === "done" ? "Undo" : "Done"}
+                        Bring back
                       </button>
-                      {onStartTask && e.status === "planned" && (
-                        <button
-                          onClick={() => {
-                            haptic();
-                            if (e.task) onStartTask(e.task);
-                          }}
-                          className="inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 text-meta font-semibold"
-                        >
-                          <Play size={12} aria-hidden />
-                          Start
-                        </button>
+                    )}
+                    {e.kind === "task" &&
+                      e.task &&
+                      !e.task.started_at &&
+                      e.status !== "skipped" && (
+                        <div className="mt-2 flex items-center gap-1.5">
+                          <button
+                            onClick={() => e.task && onToggleDone(e.task)}
+                            aria-label={e.status === "done" ? "Not done" : "Mark done"}
+                            className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-meta font-semibold ${
+                              e.status === "done"
+                                ? "border-line text-inksoft"
+                                : "border-olive/40 text-olive"
+                            }`}
+                          >
+                            <Check size={14} aria-hidden />
+                            {e.status === "done" ? "Undo" : "Done"}
+                          </button>
+                          {onStartTask && e.status === "planned" && (
+                            <button
+                              onClick={() => {
+                                haptic();
+                                if (e.task) onStartTask(e.task);
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-full border border-line px-3 text-meta font-semibold"
+                            >
+                              <Play size={12} aria-hidden />
+                              Start
+                            </button>
+                          )}
+                          {e.task && (
+                            <TaskMenu
+                              task={e.task}
+                              onEdit={onEditTask}
+                              onNudge={onNudgeTask}
+                              onResize={onResizeTask}
+                              onMove={onMoveTask}
+                              onDelete={onDeleteTask}
+                            />
+                          )}
+                        </div>
                       )}
-                      {e.task && (
-                        <TaskMenu
-                          task={e.task}
-                          onEdit={onEditTask}
-                          onNudge={onNudgeTask}
-                          onResize={onResizeTask}
-                          onMove={onMoveTask}
-                          onDelete={onDeleteTask}
-                        />
-                      )}
-                    </div>
-                  )}
-                  {e.kind === "task" && e.task?.started_at && (
-                    <button
-                      onClick={() => e.task && onEditTask(e.task)}
-                      className="mt-2 text-meta text-inksoft underline"
-                    >
-                      Edit
-                    </button>
-                  )}
-                </div>
+                    {e.kind === "task" && e.task?.started_at && (
+                      <button
+                        onClick={() => e.task && onEditTask(e.task)}
+                        className="mt-2 text-meta text-inksoft underline"
+                      >
+                        Edit
+                      </button>
+                    )}
+                  </div>
+                </>
               )}
             </div>
 

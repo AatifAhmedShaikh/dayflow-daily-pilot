@@ -10,8 +10,9 @@ import {
   useDeadlineMutations,
   useDeadlines,
   type Deadline,
+  usePlanTasks,
 } from "@/lib/api";
-import { deadlineUrgency } from "@/lib/academics";
+import { deadlineUrgency, deadlineRisks } from "@/lib/academics";
 import { readDocument } from "@/lib/file-reader";
 import { readDeadlines, type ParsedDeadline } from "@/lib/ocr.functions";
 import { Hourglass, Upload } from "lucide-react";
@@ -100,6 +101,13 @@ const tone = (d: Deadline, ms: number) => TONE[deadlineUrgency(ms / 86_400_000, 
 function DeadlinesPage() {
   const today = isoDate();
   const deadlines = useDeadlines(today);
+  const planTasks = usePlanTasks();
+  const risks = new Map(
+    deadlineRisks(deadlines.data ?? [], planTasks.data ?? [], today).map((r) => [
+      r.deadline.id,
+      r.reason,
+    ]),
+  );
   const m = useDeadlineMutations();
   const qc = useQueryClient();
   const [now, setNow] = useState(() => Date.now());
@@ -182,6 +190,11 @@ function DeadlinesPage() {
                     {t.label} · warns {d.warn_days} day{d.warn_days === 1 ? "" : "s"} ahead
                     {daysUntil(d.date, today) === 0 ? " · today" : ""}
                   </p>
+                  {risks.has(d.id) && (
+                    <p className="mt-1 text-caption font-semibold text-rose">
+                      At risk: {risks.get(d.id)}
+                    </p>
+                  )}
 
                   {editing === d.id ? (
                     <form

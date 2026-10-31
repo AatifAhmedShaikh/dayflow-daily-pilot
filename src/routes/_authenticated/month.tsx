@@ -358,7 +358,7 @@ function MonthPage() {
                           className="ml-auto"
                           size="sm"
                           variant="danger"
-                          onClick={() => taskM.remove.mutate(t.id)}
+                          onClick={() => taskM.trash.mutate(t.id, { onSuccess: trashed })}
                         >
                           Delete
                         </DFButton>
@@ -391,7 +391,7 @@ function MonthPage() {
         onClose={() => setDraft(null)}
         onSave={saveDraft}
         onDelete={(id) => {
-          taskM.remove.mutate(id);
+          taskM.trash.mutate(id, { onSuccess: trashed });
           setDraft(null);
         }}
       />
@@ -407,3 +407,5 @@ function MonthPage() {
 }
 
 const input = "field-sm";
+
+const trashed = () => toast("Deleted. It stays in Settings, Recently deleted, for 30 days.");

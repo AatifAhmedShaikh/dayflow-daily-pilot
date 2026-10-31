@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Lock, Trophy } from "lucide-react";
+import { Gift, Lock, Trophy, X } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { useAchievements } from "@/components/dayflow/Achievements";
 import { DFButton } from "@/components/dayflow/Button";
 import { EmptyState, LoadingRows } from "@/components/dayflow/States";
-import { useUpdateUi } from "@/lib/api";
-import type { Group, Rarity } from "@/lib/achievements";
+import { useUi, useUpdateUi } from "@/lib/api";
+import { CHALLENGE_XP, type Group, type Rarity } from "@/lib/achievements";
 import { isoDate, shortDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/achievements")({
@@ -130,6 +132,34 @@ function Body({ result }: { result: Result }) {
         </p>
       </section>
 
+      <section className="card p-5" aria-label="This week's challenges">
+        <h2 className="text-lead font-bold">This week's challenges</h2>
+        <p className="text-meta text-inksoft">New ones every Monday, {CHALLENGE_XP} XP each.</p>
+        <ul className="mt-3 space-y-3">
+          {result.challenges.map((c) => (
+            <li key={c.key}>
+              <div className="flex items-center justify-between gap-2 text-body-sm">
+                <span className={`font-semibold ${c.done ? "text-olive" : ""}`}>
+                  {c.done ? "✓ " : ""}
+                  {c.title}
+                </span>
+                <span className="text-inksoft tnum">
+                  {c.value}/{c.goal}
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
+                <div
+                  className="h-full rounded-full bg-olive"
+                  style={{ width: `${(c.value / c.goal) * 100}%` }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <Rewards xp={xp} />
+
       {recent.length > 0 && (
         <section>
           <h2 className="caps mb-3 text-inksoft">Recently earned</h2>
@@ -210,5 +240,103 @@ function Body({ result }: { result: Result }) {
         );
       })}
     </>
+  );
+}
+
+/** Rewards you set for yourself, paid for with the XP you've earned. Optional, and yours. */
+function Rewards({ xp }: { xp: number }) {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const [title, setTitle] = useState("");
+  const [cost, setCost] = useState(200);
+  const spent = ui.rewardsList.filter((r) => r.claimed).reduce((s, r) => s + r.xp, 0);
+  const points = Math.max(0, xp - spent);
+  const put = (rewardsList: typeof ui.rewardsList) => updateUi.save({ rewardsList });
+  return (
+    <section className="card p-5" aria-label="Your rewards">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lead font-bold">Your rewards</h2>
+        <span className="text-meta text-inksoft tnum">{points.toLocaleString()} XP to spend</span>
+      </div>
+      <p className="text-meta text-inksoft">
+        Treat yourself for the work you put in. Claiming one doesn't lower your level.
+      </p>
+      <ul className="mt-3 divide-y divide-line">
+        {ui.rewardsList.map((r) => (
+          <li key={r.id} className="flex items-center gap-2 py-2 text-body-sm">
+            <Gift size={16} className="shrink-0 text-olive" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span
+                className={`block font-semibold ${r.claimed ? "text-inksoft line-through" : ""}`}
+              >
+                {r.title}
+              </span>
+              <span className="block text-meta text-inksoft tnum">
+                {r.claimed ? `Claimed ${shortDate(r.claimed)}` : `${r.xp} XP`}
+              </span>
+            </span>
+            {!r.claimed && (
+              <DFButton
+                size="sm"
+                variant={points >= r.xp ? "solid" : "outline"}
+                disabled={points < r.xp}
+                onClick={() => {
+                  put(
+                    ui.rewardsList.map((x) => (x.id === r.id ? { ...x, claimed: isoDate() } : x)),
+                  );
+                  toast.success(`Enjoy ${r.title}. You earned it.`);
+                }}
+              >
+                {points >= r.xp ? "Claim" : `${r.xp - points} XP to go`}
+              </DFButton>
+            )}
+            <button
+              type="button"
+              aria-label={`Delete ${r.title}`}
+              onClick={() => put(ui.rewardsList.filter((x) => x.id !== r.id))}
+              className="grid size-8 place-items-center rounded-full text-inksoft hover:bg-ink/5"
+            >
+              <X size={15} aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="mt-3 flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!title.trim()) return;
+          put([
+            ...ui.rewardsList,
+            { id: crypto.randomUUID(), title: title.trim(), xp: cost, claimed: null },
+          ]);
+          setTitle("");
+        }}
+      >
+        <input
+          value={title}
+          maxLength={60}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Movie night"
+          aria-label="A reward"
+          className="field-sm min-w-0 flex-1"
+        />
+        <select
+          value={cost}
+          onChange={(e) => setCost(Number(e.target.value))}
+          aria-label="XP it costs"
+          className="field-sm"
+        >
+          {[100, 200, 300, 500, 1000, 2000].map((n) => (
+            <option key={n} value={n}>
+              {n} XP
+            </option>
+          ))}
+        </select>
+        <DFButton size="sm" variant="outline" type="submit" disabled={!title.trim()}>
+          Add reward
+        </DFButton>
+      </form>
+    </section>
   );
 }

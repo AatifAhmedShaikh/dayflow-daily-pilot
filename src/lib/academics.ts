@@ -1,5 +1,5 @@
-import type { Deadline } from "@/lib/api";
-import { addDays, weekStart } from "@/lib/time";
+import type { Deadline, Task } from "@/lib/api";
+import { addDays, daysUntil, weekStart } from "@/lib/time";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -70,5 +70,28 @@ export function workloadWeeks(deadlines: Deadline[], from: string, weeks: number
       .filter((d) => d.date >= week && d.date <= addDays(week, 6))
       .sort((a, b) => a.date.localeCompare(b.date));
     return { week, items, load: items.reduce((s, d) => s + (LOAD[d.type] ?? 1), 0) };
+  });
+}
+
+/**
+ * Deadlines likely to be missed, with the plain reason: close and nothing planned for it,
+ * work scheduled after it's due, or its work keeps being postponed.
+ */
+export function deadlineRisks(deadlines: Deadline[], tasks: Task[], today: string) {
+  return deadlines.flatMap((d) => {
+    const left = daysUntil(d.date, today);
+    if (left < 0 || left > 14) return [];
+    const work = tasks.filter((t) => t.deadline_id === d.id && t.status !== "skipped");
+    const open = work.filter((t) => t.status !== "done");
+    let reason: string | null = null;
+    if (!work.length && left <= Math.min(7, Math.max(2, d.warn_days)))
+      reason =
+        left === 0
+          ? "due today and nothing planned for it"
+          : `due in ${left} ${left === 1 ? "day" : "days"} and nothing planned for it`;
+    else if (open.some((t) => t.date > d.date))
+      reason = "some of its work is planned after it's due";
+    else if (open.some((t) => t.postpone_count >= 3)) reason = "its work keeps getting moved";
+    return reason ? [{ deadline: d, reason }] : [];
   });
 }

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
 import { useAchievementData, usePrefs, useUi, useUnlockAchievements, useUpdateUi } from "@/lib/api";
-import { computeStats, standing } from "@/lib/achievements";
+import { computeStats, standing, weeklyChallenges } from "@/lib/achievements";
 import { wellnessPrefs } from "@/lib/wellness";
 
 /** Every achievement with progress, plus XP and level. Off when rewards are switched off. */
@@ -15,9 +15,24 @@ export function useAchievements() {
   const result = useMemo(() => {
     if (!data.data) return null;
     const unlockedAt = new Map(data.data.unlocked.map((u) => [u.key, u.unlocked_at]));
-    const stats = computeStats({ ...data.data, waterTarget });
-    return { stats, unlockedAt, ...standing(stats, new Set(unlockedAt.keys())) };
-  }, [data.data, waterTarget]);
+    const all = {
+      ...data.data,
+      waterTarget,
+      budget: ui.money.budget,
+      savings: ui.money.savings,
+    };
+    const stats = computeStats(all);
+    // finished weekly challenges are stored like achievements, under wk- keys
+    const challengeXp = data.data.unlocked
+      .filter((u) => u.key.startsWith("wk-"))
+      .reduce((s, u) => s + u.xp, 0);
+    return {
+      stats,
+      unlockedAt,
+      challenges: weeklyChallenges(all),
+      ...standing(stats, new Set(unlockedAt.keys()), challengeXp),
+    };
+  }, [data.data, waterTarget, ui.money.budget, ui.money.savings]);
   return { on: ui.rewards.on, notify: ui.rewards.notify, isLoading: data.isLoading, result };
 }
 
@@ -50,10 +65,19 @@ export function AchievementWatcher() {
     const fresh = result.list.filter(
       (a) => a.earned && !result.unlockedAt.has(a.key) && !sent.current.has(a.key),
     );
-    if (!fresh.length) return;
-    fresh.forEach((a) => sent.current.add(a.key));
-    unlock.mutate(fresh.map((a) => ({ key: a.key, xp: a.xp })));
+    const challenges = result.challenges.filter(
+      (c) => c.done && !result.unlockedAt.has(c.key) && !sent.current.has(c.key),
+    );
+    if (!fresh.length && !challenges.length) return;
+    [...fresh, ...challenges].forEach((a) => sent.current.add(a.key));
+    unlock.mutate([
+      ...fresh.map((a) => ({ key: a.key, xp: a.xp })),
+      ...challenges.map((c) => ({ key: c.key, xp: c.xp })),
+    ]);
     if (!notify) return;
+    for (const c of challenges)
+      toast(`Weekly challenge done: ${c.title}`, { description: `+${c.xp} XP` });
+    if (!fresh.length) return;
     // the first look at someone's history can find a lot at once: one note, not a pile
     if (fresh.length > 3)
       toast(`You've earned ${fresh.length} achievements`, {

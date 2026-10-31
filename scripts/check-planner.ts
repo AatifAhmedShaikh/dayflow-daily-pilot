@@ -2058,7 +2058,20 @@ assert.deepEqual(
   assert.equal(askGreeting(9 * 60, "Aatif"), "Good morning, Aatif. How may I assist you today?");
   assert.equal(askGreeting(13 * 60, "Aatif"), "Good afternoon, Aatif. How may I assist you today?");
   assert.equal(askGreeting(19 * 60, "Aatif"), "Good evening, Aatif. How may I assist you today?");
-  assert.equal(askGreeting(1 * 60, ""), "Good evening. How may I assist you today?", "late night");
+  assert.equal(askGreeting(1 * 60, ""), "Good evening. How may I assist you today?", "before 1:30");
+  assert.equal(askGreeting(90, "Aatif", "he"), "What keeps you awake, Batman?");
+  assert.equal(askGreeting(2 * 60, "Aatif", "she"), "What keeps you awake, Batwoman?");
+  assert.equal(askGreeting(3 * 60 + 59, "Aatif", "they"), "What keeps you awake, caped crusader?");
+  assert.equal(
+    askGreeting(2 * 60, "Aatif"),
+    "What keeps you awake, caped crusader?",
+    "never guessed from a name",
+  );
+  assert.equal(
+    askGreeting(4 * 60, "Aatif", "he"),
+    "Good morning, Aatif. How may I assist you today?",
+  );
+  assert.equal(readUi({ pronouns: "xe" }).pronouns, null);
 }
 
 // the fun fact is on by default and can be switched off
@@ -2083,6 +2096,408 @@ assert.deepEqual(
   assert.ok(
     off.some((r) => r.type === "morning"),
     "good morning still comes",
+  );
+}
+
+// deadlines at risk, and why
+{
+  const { deadlineRisks } = await import("@/lib/academics");
+  const T = "2026-10-30";
+  const dl = (id: string, date: string, extra: Partial<Deadline> = {}) =>
+    ({
+      id,
+      user_id: "u",
+      title: id,
+      date,
+      type: "assignment",
+      priority: 2,
+      due_time: null,
+      warn_days: 7,
+      created_at: "",
+      topics: null,
+      ...extra,
+    }) as Deadline;
+  const risks = deadlineRisks(
+    [
+      dl("bare", addDays(T, 3)),
+      dl("far", addDays(T, 20)),
+      dl("late", addDays(T, 5)),
+      dl("moved", addDays(T, 6)),
+      dl("fine", addDays(T, 2)),
+      dl("past", addDays(T, -1)),
+    ],
+    [
+      task(addDays(T, 7), null, null, { deadline_id: "late" }),
+      task(addDays(T, 2), null, null, { deadline_id: "moved", postpone_count: 4 }),
+      task(addDays(T, 1), null, null, { deadline_id: "fine" }),
+    ],
+    T,
+  );
+  assert.deepEqual(
+    risks.map((r) => [r.deadline.id, r.reason]),
+    [
+      ["bare", "due in 3 days and nothing planned for it"],
+      ["late", "some of its work is planned after it's due"],
+      ["moved", "its work keeps getting moved"],
+    ],
+  );
+}
+
+// running late, travel time and how long things really take
+{
+  const { shiftLater, withTravel } = await import("@/lib/scheduler");
+  const { realDurations } = await import("@/lib/analytics");
+  const cls = [block(1, "14:00", "15:00")];
+  const later = shiftLater(
+    [
+      task(MON, "12:00:00", "13:00:00", { id: "a" }),
+      task(MON, "13:30:00", "14:00:00", { id: "b" }),
+      task(MON, "22:00:00", "22:45:00", { id: "c" }),
+      task(MON, "09:00:00", "10:00:00", { id: "past" }),
+      task(MON, "16:00:00", "17:00:00", { id: "done", status: "done" }),
+    ],
+    cls,
+    30,
+    11 * 60 + 50,
+    "23:00",
+  );
+  assert.deepEqual(later, [
+    { id: "a", start_time: "12:30", end_time: "13:30" },
+    { id: "b", start_time: "15:00", end_time: "15:30" },
+    { id: "c", start_time: null, end_time: null },
+  ]);
+
+  const travelled = withTravel([block(1, "09:00", "10:30"), block(1, "14:00", "15:00")], 30);
+  assert.deepEqual(
+    travelled.map((b) => [b.title, b.start_time, b.end_time]),
+    [
+      ["Travel", "08:30", "09:00"],
+      ["Class", "09:00:00", "10:30:00"],
+      ["Class", "14:00:00", "15:00:00"],
+      ["Travel", "15:00", "15:30"],
+    ],
+  );
+  assert.equal(withTravel([], 30).length, 0, "no classes, no travel");
+  assert.equal(withTravel([block(1, "09:00", "10:00")], 0).length, 1);
+
+  const timed = (min: number, cat = "study") =>
+    task(MON, "10:00:00", "11:00:00", {
+      status: "done",
+      elapsed_seconds: min * 60,
+      category_key: cat,
+    });
+  const lengths = realDurations([
+    timed(90),
+    timed(80),
+    timed(100),
+    timed(60, "fitness"),
+    timed(55, "fitness"),
+  ]);
+  assert.deepEqual(
+    lengths,
+    [{ key: "study", n: 3, planned: 60, actual: 90, ratio: 1.5 }],
+    "fitness has only two",
+  );
+}
+
+// rain only matters for outdoor-sounding plans in a wet hour
+{
+  const { rainClashes, skyWord } = await import("@/lib/weather");
+  const rain = Array.from({ length: 24 }, (_, h) => (h === 18 ? 80 : 10));
+  const f = { now: 20, high: 24, low: 15, rain, code: 61 };
+  const clashes = rainClashes(f, [
+    task(MON, "18:00:00", "19:00:00", { title: "Evening run" }),
+    task(MON, "18:00:00", "19:00:00", { title: "Revise SQL" }),
+    task(MON, "09:00:00", "10:00:00", { title: "Walk to the park" }),
+    task(MON, "18:00:00", "19:00:00", { title: "Football", status: "done" }),
+  ]);
+  assert.deepEqual(
+    clashes.map((c) => [c.task.title, c.chance]),
+    [["Evening run", 80]],
+  );
+  assert.equal(skyWord(0), "Clear");
+  assert.equal(skyWord(61), "Rain");
+  assert.equal(skyWord(95), "Storms");
+}
+
+// month and quarter reviews: the right ranges and labels
+{
+  const { periodEnd, periodLabel, periodStart, shiftPeriod } = await import("@/lib/reviews");
+  assert.equal(periodStart("month", "2026-10-30"), "2026-10-01");
+  assert.equal(periodStart("quarter", "2026-11-15"), "2026-10-01");
+  assert.equal(periodEnd("month", "2026-02-01"), "2026-02-28");
+  assert.equal(periodEnd("quarter", "2026-10-01"), "2026-12-31");
+  assert.equal(shiftPeriod("quarter", "2026-01-01", -1), "2025-10-01");
+  assert.equal(periodLabel("quarter", "2026-07-01"), "Q3 2026");
+  assert.equal(periodLabel("month", "2026-10-01"), "October 2026");
+}
+
+// a big goal that hasn't moved in three weeks gets a gentle note
+{
+  const { readMilestones, stalled } = await import("@/lib/life");
+  const T = "2026-10-30";
+  const goal = (created: string, milestones: unknown[], done_at: string | null = null) => ({
+    created_at: `${created}T10:00:00Z`,
+    done_at,
+    milestones: milestones as never,
+  });
+  assert.ok(stalled(goal("2026-10-01", []), T), "a month old and nothing ticked");
+  assert.ok(!stalled(goal("2026-10-20", []), T), "too new to say");
+  assert.ok(
+    !stalled(goal("2026-09-01", [{ title: "CV", done: true, doneAt: "2026-10-25T09:00:00Z" }]), T),
+    "moved lately",
+  );
+  assert.ok(
+    !stalled(goal("2026-09-01", [], "2026-09-20T00:00:00Z"), T),
+    "reached goals are left alone",
+  );
+  assert.deepEqual(readMilestones([{ title: "CV", done: true }, { nope: 1 }, "x"]), [
+    { id: "CV", title: "CV", done: true, due: null, doneAt: null },
+  ]);
+}
+
+// birthdays come round each year; bills fall on the right day; spending adds up
+{
+  const { billsDue, dateLabel, monthSpending, nextOccurrence } = await import("@/lib/life");
+  assert.equal(nextOccurrence(11, 12, "2026-10-30"), "2026-11-12");
+  assert.equal(nextOccurrence(3, 1, "2026-10-30"), "2027-03-01", "already passed this year");
+  assert.equal(nextOccurrence(10, 30, "2026-10-30"), "2026-10-30", "today counts");
+  assert.equal(nextOccurrence(2, 29, "2026-10-30"), "2027-02-28", "leap day in a normal year");
+  assert.equal(nextOccurrence(2, 29, "2027-10-30"), "2028-02-29");
+  assert.equal(
+    dateLabel({ title: "Mum's birthday", kind: "birthday", year: 1976 }, "2026-11-12"),
+    "Mum's birthday (50th)",
+  );
+  assert.equal(
+    dateLabel({ title: "Us", kind: "anniversary", year: 2025 }, "2026-05-01"),
+    "Us (1st)",
+  );
+  assert.equal(
+    dateLabel({ title: "Ria", kind: "birthday", year: 2015 }, "2026-05-01"),
+    "Ria (11th)",
+  );
+  assert.equal(
+    dateLabel({ title: "Diwali shopping", kind: "other", year: 2020 }, "2026-11-01"),
+    "Diwali shopping",
+  );
+  const bills = [
+    { id: "r", name: "Rent", amount: 12000, day: 1, active: true },
+    { id: "p", name: "Phone", amount: 399, day: 31, active: true },
+    { id: "o", name: "Old gym", amount: 999, day: 2, active: false },
+  ];
+  assert.deepEqual(
+    billsDue(bills, "2026-10-30", 3).map((b) => [b.bill.name, b.date]),
+    [
+      ["Phone", "2026-10-31"],
+      ["Rent", "2026-11-01"],
+    ],
+  );
+  assert.deepEqual(
+    billsDue(bills, "2026-11-29", 2).map((b) => [b.bill.name, b.date]),
+    [
+      ["Phone", "2026-11-30"],
+      ["Rent", "2026-12-01"],
+    ],
+    "a 31st bill is due on the 30th in November",
+  );
+  const spend = monthSpending(
+    [
+      { date: "2026-10-02", amount: 300, category: "Food" },
+      { date: "2026-10-15", amount: 250.5, category: "Food" },
+      { date: "2026-10-20", amount: 100, category: "Travel" },
+      { date: "2026-09-30", amount: 999, category: "Food" },
+    ],
+    "2026-10-01",
+    { budget: 1000, limits: { Food: 500, Books: 200 } },
+  );
+  assert.equal(spend.total, 650.5);
+  assert.equal(spend.left, 349.5);
+  assert.deepEqual(spend.over, ["Food"]);
+  assert.deepEqual(
+    spend.categories.map((c) => c.name),
+    ["Food", "Travel", "Books"],
+  );
+}
+
+// reminders for birthdays, bills and the workout plan
+{
+  const { lifeReminders } = await import("@/lib/notifications");
+  const r = lifeReminders({
+    from: "2026-10-30",
+    days: 5,
+    wakeTime: "07:00",
+    dates: [
+      {
+        id: "m",
+        title: "Mum's birthday",
+        kind: "birthday",
+        month: 11,
+        day: 2,
+        year: 1976,
+        remind_days: 2,
+      },
+    ],
+    bills: [{ id: "p", name: "Phone", amount: 399, day: 31, active: true }],
+    currency: "₹",
+    fitnessPlan: { "6": "rest", "1": "Upper body" },
+  });
+  const at = (x: { scheduled_for: string }) => {
+    const d = new Date(x.scheduled_for);
+    return `${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  assert.deepEqual(
+    r.map((x) => [x.title, at(x)]).sort((a, b) => a[1]!.localeCompare(b[1]!)),
+    [
+      ["Bill due tomorrow: Phone", "30 19:00"],
+      ["Mum's birthday (50th) in 2 days", "31 19:00"],
+      ["Bill due today: Phone", "31 07:30"],
+      ["Rest day", "31 08:00"],
+      ["Today: Mum's birthday (50th)", "2 07:30"],
+      ["Today's workout: Upper body", "2 08:00"],
+    ].sort((a, b) => a[1]!.localeCompare(b[1]!)),
+  );
+}
+
+// recovery notes after hard or busy training, never for skipping
+{
+  const { recoveryNote } = await import("@/lib/life");
+  const T = "2026-10-30";
+  assert.match(
+    recoveryNote(
+      [
+        { date: "2026-10-29", effort: 3 },
+        { date: "2026-10-28", effort: 3 },
+      ],
+      T,
+    )!,
+    /Two hard days/,
+  );
+  assert.equal(
+    recoveryNote(
+      [
+        { date: "2026-10-29", effort: 3 },
+        { date: "2026-10-28", effort: 2 },
+      ],
+      T,
+    ),
+    null,
+  );
+  const busy = ["2026-10-25", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-30"].map(
+    (date) => ({ date, effort: 1 }),
+  );
+  assert.match(recoveryNote(busy, T)!, /five of the last six days/);
+  assert.equal(recoveryNote([], T), null, "no workouts, no nagging");
+}
+
+// weekly challenges and the newer achievements
+{
+  const { computeStats, standing, weeklyChallenges } = await import("@/lib/achievements");
+  const T = "2026-10-30";
+  const base = {
+    tasks: [],
+    focus: [],
+    habits: [],
+    moods: [],
+    runs: [],
+    checklists: [],
+    deadlines: [],
+    goals: [],
+    waterTarget: 2000,
+  };
+  const week = weeklyChallenges(base, T);
+  assert.equal(week.length, 3);
+  assert.equal(new Set(week.map((c) => c.key)).size, 3);
+  assert.ok(
+    week.every((c) => /^wk-20261026-[a-z0-9]+$/.test(c.key) && c.key.length <= 40),
+    "keys fit the table",
+  );
+  assert.deepEqual(
+    weeklyChallenges(base, "2026-10-26").map((c) => c.key),
+    week.map((c) => c.key),
+    "the same all week",
+  );
+  assert.notDeepEqual(
+    weeklyChallenges(base, "2026-11-02").map((c) => c.title),
+    week.map((c) => c.title),
+    "new ones next week",
+  );
+
+  const stats = computeStats(
+    {
+      ...base,
+      lifeGoals: [
+        {
+          area: "career",
+          done_at: "2026-10-01T00:00:00Z",
+          milestones: [
+            { title: "a", done: true },
+            { title: "b", done: true },
+          ] as never,
+        },
+        {
+          area: "health",
+          done_at: null,
+          milestones: [1, 2, 3, 4, 5].map((n) => ({ title: `m${n}` })) as never,
+        },
+      ],
+      journal: [
+        { date: T, body: "Good day", gratitude: "Family", photos: [] },
+        { date: "2026-10-29", body: "", gratitude: "", photos: [] },
+      ],
+      reviews: [
+        { period: "month", answers: { wins: "Kept going" } },
+        { period: "quarter", answers: { wins: "" } },
+      ],
+      specialDates: 5,
+      meals: Array.from({ length: 7 }, (_, i) => ({
+        date: addDays("2026-10-26", i),
+        slot: "dinner",
+      })),
+      expenses: [
+        { date: "2026-09-10", amount: 400 },
+        { date: "2026-10-10", amount: 900 },
+      ],
+      budget: 500,
+      savings: [{ target: 100, saved: 120 }],
+    },
+    T,
+  );
+  assert.deepEqual(
+    [
+      stats.bigGoals,
+      stats.milestonesDone,
+      stats.maxMilestones,
+      stats.goalsReached,
+      stats.journalEntries,
+      stats.gratitudeEntries,
+      stats.monthReviews,
+      stats.quarterReviews,
+      stats.mealWeeks,
+      stats.monthsInBudget,
+      stats.savingsReached,
+    ],
+    [2, 2, 5, 1, 1, 1, 1, 0, 1, 1, 1],
+  );
+  const s = standing(stats, new Set(), 80);
+  const earned = new Set(s.list.filter((a) => a.earned).map((a) => a.key));
+  for (const k of [
+    "dream-starter",
+    "milestone-maker",
+    "big-picture",
+    "dream-delivered",
+    "journal-starter",
+    "monthly-mirror",
+    "never-forget",
+    "meal-prepper",
+    "budget-keeper",
+    "saver",
+  ])
+    assert.ok(earned.has(k), `${k} should be earned`);
+  assert.ok(!earned.has("chapter-complete"), "an empty quarterly review doesn't count");
+  assert.equal(
+    s.xp,
+    80 + s.list.filter((a) => a.earned).reduce((sum, a) => sum + a.xp, 0),
+    "challenge XP adds on",
   );
 }
 

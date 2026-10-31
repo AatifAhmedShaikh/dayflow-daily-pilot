@@ -284,6 +284,77 @@ export function useTaskMutations() {
       },
       onSuccess: done,
     }),
+    /** A delete someone chose: a copy stays in Recently deleted for 30 days. */
+    trash: useMutation({
+      mutationFn: async (id: string) => {
+        const uid = await currentUserId();
+        const row = await supabase.from("tasks").select("*").eq("id", id).maybeSingle();
+        if (row.error) throw new Error(row.error.message);
+        if (row.data) {
+          const kept = await supabase
+            .from("trash")
+            .insert({ user_id: uid, kind: "task", data: row.data });
+          if (kept.error) throw new Error(kept.error.message);
+        }
+        const { error } = await supabase.from("tasks").delete().eq("id", id);
+        if (error) throw new Error(error.message);
+      },
+      onSuccess: () => {
+        done();
+        void qc.invalidateQueries({ queryKey: ["trash"] });
+      },
+    }),
+  };
+}
+
+/* ---------------- recently deleted ---------------- */
+
+const KEEP_DAYS = 30;
+
+/** Tasks deleted in the last 30 days; anything older is cleared out on the way. */
+export function useTrash() {
+  return useQuery({
+    queryKey: ["trash"],
+    queryFn: async () => {
+      const cutoff = new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString();
+      await supabase.from("trash").delete().lt("deleted_at", cutoff);
+      return unwrap(
+        await supabase.from("trash").select("*").order("deleted_at", { ascending: false }),
+      );
+    },
+  });
+}
+
+export function useTrashMutations() {
+  const qc = useQueryClient();
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ["trash"] });
+    void qc.invalidateQueries({ queryKey: ["tasks"] });
+  };
+  return {
+    restore: useMutation({
+      mutationFn: async (item: Row<"trash">) => {
+        const row = item.data as Insert<"tasks">;
+        let back = await supabase.from("tasks").insert(row);
+        // a repeating task may have made a fresh copy for that day since; keep this one apart
+        if (back.error?.code === "23505")
+          back = await supabase.from("tasks").insert({ ...row, series_id: null });
+        if (back.error) throw new Error(back.error.message);
+        const gone = await supabase.from("trash").delete().eq("id", item.id);
+        if (gone.error) throw new Error(gone.error.message);
+      },
+      onSuccess: done,
+      onError: (e: Error) => toast.error(e.message),
+    }),
+    forget: useMutation({
+      mutationFn: async (id: string | "all") => {
+        const q = supabase.from("trash").delete();
+        const { error } = id === "all" ? await q.not("id", "is", null) : await q.eq("id", id);
+        if (error) throw new Error(error.message);
+      },
+      onSuccess: done,
+      onError: (e: Error) => toast.error(e.message),
+    }),
   };
 }
 
@@ -467,16 +538,22 @@ export function useLogMood() {
       date,
       score,
       note,
+      energy,
     }: {
       date: string;
       score: number;
       note?: string | null;
+      /** 1 low, 3 medium, 5 high; left as it was when not given */
+      energy?: number;
     }) => {
       const uid = await currentUserId();
       return unwrap(
         await supabase
           .from("mood_entries")
-          .upsert({ user_id: uid, date, score, note: note ?? null }, { onConflict: "user_id,date" })
+          .upsert(
+            { user_id: uid, date, score, note: note ?? null, ...(energy ? { energy } : {}) },
+            { onConflict: "user_id,date" },
+          )
           .select()
           .single(),
       );
@@ -918,26 +995,55 @@ export function useAchievementData(enabled: boolean) {
     enabled,
     staleTime: 60_000,
     queryFn: async () => {
-      const [tasks, focus, habits, moods, runs, checklists, deadlines, goals, unlocked] =
-        await Promise.all([
-          supabase.from("tasks").select("*").order("date", { ascending: false }).limit(1000),
-          supabase
-            .from("focus_sessions")
-            .select("*")
-            .order("started_at", { ascending: false })
-            .limit(1000),
-          supabase.from("habit_logs").select("*").order("date", { ascending: false }).limit(1000),
-          supabase.from("mood_entries").select("*").order("date", { ascending: false }).limit(1000),
-          supabase
-            .from("checklist_runs")
-            .select("checklist_id,date,done")
-            .order("date", { ascending: false })
-            .limit(1000),
-          supabase.from("checklists").select("id,title,items"),
-          supabase.from("exams_deadlines").select("*"),
-          supabase.from("goals").select("*"),
-          supabase.from("achievements").select("*"),
-        ]);
+      const [
+        tasks,
+        focus,
+        habits,
+        moods,
+        runs,
+        checklists,
+        deadlines,
+        goals,
+        unlocked,
+        lifeGoals,
+        journal,
+        reviews,
+        dates,
+        meals,
+        expenses,
+      ] = await Promise.all([
+        supabase.from("tasks").select("*").order("date", { ascending: false }).limit(1000),
+        supabase
+          .from("focus_sessions")
+          .select("*")
+          .order("started_at", { ascending: false })
+          .limit(1000),
+        supabase.from("habit_logs").select("*").order("date", { ascending: false }).limit(1000),
+        supabase.from("mood_entries").select("*").order("date", { ascending: false }).limit(1000),
+        supabase
+          .from("checklist_runs")
+          .select("checklist_id,date,done")
+          .order("date", { ascending: false })
+          .limit(1000),
+        supabase.from("checklists").select("id,title,items"),
+        supabase.from("exams_deadlines").select("*"),
+        supabase.from("goals").select("*"),
+        supabase.from("achievements").select("*"),
+        supabase.from("life_goals").select("area,milestones,done_at"),
+        supabase
+          .from("journal_entries")
+          .select("date,body,gratitude,photos")
+          .order("date", { ascending: false })
+          .limit(1000),
+        supabase.from("reviews").select("period,answers"),
+        supabase.from("special_dates").select("id"),
+        supabase.from("meals").select("date,slot").order("date", { ascending: false }).limit(1000),
+        supabase
+          .from("expenses")
+          .select("date,amount")
+          .order("date", { ascending: false })
+          .limit(1000),
+      ]);
       return {
         tasks: unwrap(tasks),
         focus: unwrap(focus),
@@ -948,6 +1054,12 @@ export function useAchievementData(enabled: boolean) {
         deadlines: unwrap(deadlines),
         goals: unwrap(goals),
         unlocked: unwrap(unlocked),
+        lifeGoals: unwrap(lifeGoals),
+        journal: unwrap(journal),
+        reviews: unwrap(reviews),
+        specialDates: unwrap(dates).length,
+        meals: unwrap(meals),
+        expenses: unwrap(expenses),
       };
     },
   });
@@ -1244,6 +1356,15 @@ const MY_TABLES = [
   "task_series",
   "tasks",
   "calendar_feeds",
+  "trash",
+  "journal_entries",
+  "special_dates",
+  "meals",
+  "workouts",
+  "expenses",
+  "bills",
+  "life_goals",
+  "reviews",
   "achievements",
   "exams_deadlines",
   "goals",
@@ -1289,4 +1410,65 @@ export function useResetAccount() {
     },
     onSuccess: () => qc.clear(),
   });
+}
+
+/* ---------------- the Life section: one person's own rows ---------------- */
+
+export type OwnTable =
+  | "journal_entries"
+  | "special_dates"
+  | "meals"
+  | "workouts"
+  | "expenses"
+  | "bills"
+  | "life_goals"
+  | "reviews";
+
+/** All of a table's rows, or those with `column` between `from` and `to`. */
+export function useOwn<T extends OwnTable>(
+  table: T,
+  range?: { column: string; from: string; to: string },
+) {
+  return useQuery({
+    queryKey: [table, range?.column, range?.from, range?.to],
+    queryFn: async () => {
+      let q = supabase.from(table as "meals").select("*");
+      if (range) q = q.gte(range.column, range.from).lte(range.column, range.to);
+      return unwrap(await q) as unknown as Row<T>[];
+    },
+  });
+}
+
+/**
+ * Saving and deleting for those tables. A row with an id is updated; one without is added,
+ * or merged into the row it would clash with when `onConflict` names the unique columns.
+ */
+export function useOwnMutations<T extends OwnTable>(table: T, onConflict?: string) {
+  const qc = useQueryClient();
+  const done = () => qc.invalidateQueries({ queryKey: [table] });
+  const fail = (e: Error) => toast.error(e.message);
+  return {
+    save: useMutation({
+      mutationFn: async (row: Omit<Insert<T>, "user_id">) => {
+        const uid = await currentUserId();
+        const q = supabase
+          .from(table as "meals")
+          .upsert({ ...row, user_id: uid } as never, onConflict ? { onConflict } : undefined);
+        return unwrap(await q.select().single()) as unknown as Row<T>;
+      },
+      onSuccess: done,
+      onError: fail,
+    }),
+    remove: useMutation({
+      mutationFn: async (id: string) => {
+        const { error } = await supabase
+          .from(table as "meals")
+          .delete()
+          .eq("id", id);
+        if (error) throw new Error(error.message);
+      },
+      onSuccess: done,
+      onError: fail,
+    }),
+  };
 }

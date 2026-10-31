@@ -49,6 +49,7 @@ import {
   useUpdateUi,
   type Suggestion,
   type Task,
+  useOwn,
 } from "@/lib/api";
 import { computeBalance } from "@/lib/balance";
 import { buildBriefing, type Mission } from "@/lib/briefing";
@@ -57,7 +58,8 @@ import { holidaysOn } from "@/lib/holidays";
 import { readWellness, targetProgress } from "@/lib/wellness";
 import { categoryPayload, useCategories } from "@/lib/categories";
 import { MODES, shows } from "@/lib/modes";
-import { analyzeMood, type MoodAction } from "@/lib/mood";
+import { deadlineRisks } from "@/lib/academics";
+import { analyzeMood, energyLevel, type MoodAction } from "@/lib/mood";
 import { callName, cheer, daySummary, greetingLine } from "@/lib/personal";
 import { planDay } from "@/lib/suggestions.functions";
 import {
@@ -66,6 +68,8 @@ import {
   currentAndNext,
   dayLoad,
   freeGaps,
+  shiftLater,
+  withTravel,
   nextFreeSlot,
   type Gap,
 } from "@/lib/scheduler";
@@ -83,6 +87,8 @@ import { haptic } from "@/lib/haptics";
 import { removeWithUndo, toastUndo } from "@/lib/undo";
 import { TodayRoutines } from "@/components/dayflow/Routines";
 import { AskBar } from "@/components/dayflow/Ask";
+import { WeatherLine } from "@/components/dayflow/Weather";
+import { dateLabel, nextOccurrence } from "@/lib/life";
 import { LoadingRows } from "@/components/dayflow/States";
 
 export const Route = createFileRoute("/_authenticated/today")({
@@ -120,6 +126,7 @@ function TodayPage() {
   const [closed, setClosed] = useState(false);
 
   const qc = useQueryClient();
+  const specialDates = useOwn("special_dates");
   const profile = useProfile();
   const prefs = usePrefs();
   const blocks = useBlocks();
@@ -171,15 +178,19 @@ function TodayPage() {
   const calendarToday = useMemo(() => eventsOn(calendar.events, date), [calendar.events, date]);
   const dayBlocks = useMemo(
     () =>
-      [...blocksForDate(blocks.data ?? [], date), ...asBlocks(calendarToday, date)].sort(
-        (a, b) => toMinutes(a.start_time) - toMinutes(b.start_time),
-      ),
-    [blocks.data, calendarToday, date],
+      [
+        ...withTravel(blocksForDate(blocks.data ?? [], date), ui.commute),
+        ...asBlocks(calendarToday, date),
+      ].sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time)),
+    [blocks.data, calendarToday, date, ui.commute],
   );
   const tomorrowBlocks = useMemo(() => {
     const d = addDays(date, 1);
-    return [...blocksForDate(blocks.data ?? [], d), ...asBlocks(eventsOn(calendar.events, d), d)];
-  }, [blocks.data, calendar.events, date]);
+    return [
+      ...withTravel(blocksForDate(blocks.data ?? [], d), ui.commute),
+      ...asBlocks(eventsOn(calendar.events, d), d),
+    ];
+  }, [blocks.data, calendar.events, date, ui.commute]);
   const pendingSuggestions = useMemo(
     () => (suggestions.data ?? []).filter((s) => s.status === "pending"),
     [suggestions.data],
@@ -189,9 +200,11 @@ function TodayPage() {
     [dayBlocks, tasks.data, pendingSuggestions, wake, sleep],
   );
   const { current, next } = useMemo(() => currentAndNext(entries, now ?? 0), [entries, now]);
+  // on a low-energy day, plan for a bit less than the clock says is free
+  const tired = energyLevel((moods.data ?? []).find((m) => m.date === date)?.energy) === "low";
   const load = useMemo(
-    () => dayLoad(dayBlocks, tasks.data ?? [], wake, sleep, isToday ? now : null),
-    [dayBlocks, tasks.data, wake, sleep, isToday, now],
+    () => dayLoad(dayBlocks, tasks.data ?? [], wake, sleep, isToday ? now : null, tired ? 0.8 : 1),
+    [dayBlocks, tasks.data, wake, sleep, isToday, now, tired],
   );
   // late in the evening there's nothing useful to say about fitting more in
   const showLoad =
@@ -363,6 +376,82 @@ function TodayPage() {
         onError: (e) => toast.error(e.message),
       },
     );
+  }
+
+  // choosing several tasks to finish, move or delete together
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  useEffect(() => setPicked(null), [date]);
+  function bulk(action: "done" | "move" | "delete", to?: string) {
+    const chosen = (tasks.data ?? []).filter((t) => picked?.has(t.id));
+    setPicked(null);
+    if (!chosen.length) return;
+    const n = `${chosen.length} ${chosen.length === 1 ? "task" : "tasks"}`;
+    if (action === "delete") {
+      removeWithUndo({
+        qc,
+        queryKey: "tasks",
+        id: chosen.map((t) => t.id),
+        message: `Deleted ${n}.`,
+        commit: () => Promise.all(chosen.map((t) => taskM.trash.mutateAsync(t.id))),
+      });
+      return;
+    }
+    const patch = (t: Task) =>
+      action === "done" ? { id: t.id, status: "done" as const } : { id: t.id, date: to! };
+    Promise.all(chosen.map((t) => taskM.update.mutateAsync(patch(t))))
+      .then(() =>
+        toastUndo(action === "done" ? `Marked ${n} done.` : `Moved ${n} to ${longDate(to!)}.`, () =>
+          Promise.all(
+            chosen.map((t) =>
+              taskM.update.mutateAsync({ id: t.id, status: t.status, date: t.date }),
+            ),
+          ),
+        ),
+      )
+      .catch((e: Error) => toast.error(e.message));
+  }
+
+  const risks = useMemo(
+    () => (isToday ? deadlineRisks(deadlines.data ?? [], planTasks.data ?? [], date) : []),
+    [isToday, deadlines.data, planTasks.data, date],
+  );
+
+  // running late: move what's still to come back, round anything fixed
+  const laterToday =
+    isToday && now !== null
+      ? (tasks.data ?? []).filter(
+          (t) => t.status === "planned" && t.start_time && toMinutes(t.start_time) >= now,
+        ).length
+      : 0;
+  const running = runningTask.data;
+  const overrun =
+    isToday &&
+    now !== null &&
+    running?.date === date &&
+    running.end_time &&
+    toMinutes(running.end_time) < now - 4 &&
+    laterToday > 0
+      ? { title: running.title, by: Math.ceil((now - toMinutes(running.end_time)) / 5) * 5 }
+      : null;
+  function pushBack(by: number) {
+    if (now === null) return;
+    const changes = shiftLater(tasks.data ?? [], dayBlocks, by, now, sleep);
+    const was = new Map((tasks.data ?? []).map((t) => [t.id, t]));
+    Promise.all(changes.map((c) => taskM.update.mutateAsync(c)))
+      .then(() =>
+        toastUndo(`Pushed ${changes.length} ${changes.length === 1 ? "task" : "tasks"} back.`, () =>
+          Promise.all(
+            changes.map((c) =>
+              taskM.update.mutateAsync({
+                id: c.id,
+                start_time: was.get(c.id)?.start_time ?? null,
+                end_time: was.get(c.id)?.end_time ?? null,
+              }),
+            ),
+          ),
+        ),
+      )
+      .catch((e: Error) => toast.error(e.message));
   }
 
   // timed tasks whose time is up but still open: ask rather than guess
@@ -590,9 +679,21 @@ function TodayPage() {
 
         <div className="space-y-3">
           {isToday && <Intention date={date} name={name} />}
+          {date >= today && <WeatherLine date={date} tasks={tasks.data ?? []} />}
           <DayChips
             holidays={holidaysToday}
-            allDay={calendarToday.filter((e) => e.start === null)}
+            allDay={[
+              ...(specialDates.data ?? [])
+                .filter((d) => nextOccurrence(d.month, d.day, date) === date)
+                .map((d) => ({
+                  id: `date:${d.id}`,
+                  title: dateLabel(d, date),
+                  location: null,
+                  start: null,
+                  end: null,
+                })),
+              ...calendarToday.filter((e) => e.start === null),
+            ]}
           />
         </div>
 
@@ -719,6 +820,46 @@ function TodayPage() {
                     />
                   </div>
                 )}
+                {laterToday > 0 && <RunningLate onPush={pushBack} />}
+              </section>
+            )}
+
+            {overrun && (
+              <section
+                aria-label="Running over"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-5"
+              >
+                <span className="min-w-[14rem] flex-1 text-body-sm">
+                  <span className="block text-lead font-bold">
+                    {overrun.title} is {fmtDuration(overrun.by)} over
+                  </span>
+                  Push the rest of today back so nothing gets squeezed?
+                </span>
+                <DFButton size="sm" onClick={() => pushBack(overrun.by)}>
+                  Push back {fmtDuration(overrun.by)}
+                </DFButton>
+              </section>
+            )}
+
+            {risks.length > 0 && (
+              <section
+                aria-label="Deadlines at risk"
+                className="rounded-2xl border border-rose/30 bg-rose/8 p-5"
+              >
+                <p className="caps text-rose">At risk</p>
+                <ul className="mt-2 space-y-1.5">
+                  {risks.slice(0, 3).map((r) => (
+                    <li key={r.deadline.id} className="text-body-sm">
+                      <span className="font-semibold">{r.deadline.title}</span>: {r.reason}.
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  to="/deadlines"
+                  className="mt-3 inline-block text-meta font-semibold underline"
+                >
+                  Open Deadlines
+                </Link>
               </section>
             )}
 
@@ -826,7 +967,8 @@ function TodayPage() {
                     {isToday ? "The rest of today is overfull" : "This day is overfull"}
                   </span>
                   <span className="block text-body-sm text-inksoft">
-                    About {fmtDuration(load.need)} planned, {fmtDuration(load.free)} free.
+                    About {fmtDuration(load.need)} planned, {fmtDuration(load.free)} free
+                    {tired ? " for a low-energy day" : ""}.
                     {load.movable.length === 0 &&
                       " Nothing here is flexible, so moving something with a set time would help."}
                   </span>
@@ -859,7 +1001,18 @@ function TodayPage() {
             >
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="caps text-inksoft">Your day</h2>
-                {date >= today && (
+                <span className="flex-1" />
+                {(tasks.data ?? []).length > 1 && (
+                  <DFButton
+                    size="sm"
+                    variant="quiet"
+                    aria-pressed={!!picked}
+                    onClick={() => setPicked(picked ? null : new Set())}
+                  >
+                    {picked ? "Cancel" : "Select"}
+                  </DFButton>
+                )}
+                {date >= today && !picked && (
                   <DFButton
                     size="sm"
                     variant="quiet"
@@ -871,11 +1024,27 @@ function TodayPage() {
                 )}
               </div>
               {engineNote && <p className="mb-2 text-caption text-inksoft">{engineNote}</p>}
+              {picked && (
+                <BulkBar
+                  count={picked.size}
+                  date={date}
+                  onDone={() => bulk("done")}
+                  onMove={(to) => bulk("move", to)}
+                  onDelete={() => bulk("delete")}
+                />
+              )}
               {date >= today && <QuickCapture date={date} today={today} />}
               {tasks.isLoading || blocks.isLoading ? (
                 <LoadingRows label="Putting your day together" rows={4} />
               ) : (
                 <Timeline
+                  selected={picked ?? undefined}
+                  onSelect={(t) => {
+                    const next = new Set(picked);
+                    if (next.has(t.id)) next.delete(t.id);
+                    else next.add(t.id);
+                    setPicked(next);
+                  }}
                   entries={entries}
                   now={isToday ? now : null}
                   onToggleDone={toggleDone}
@@ -913,7 +1082,7 @@ function TodayPage() {
                       queryKey: "tasks",
                       id: t.id,
                       message: `Removed ${t.title}.`,
-                      commit: () => taskM.remove.mutateAsync(t.id),
+                      commit: () => taskM.trash.mutateAsync(t.id),
                     })
                   }
                   onRestoreTask={(t) =>
@@ -1105,11 +1274,89 @@ function TodayPage() {
             queryKey: "tasks",
             id,
             message: "Removed.",
-            commit: () => taskM.remove.mutateAsync(id),
+            commit: () => taskM.trash.mutateAsync(id),
           });
           setDraft(null);
         }}
       />
     </AppShell>
+  );
+}
+
+/** What to do with the tasks chosen in Select mode. */
+function BulkBar({
+  count,
+  date,
+  onDone,
+  onMove,
+  onDelete,
+}: {
+  count: number;
+  date: string;
+  onDone: () => void;
+  onMove: (to: string) => void;
+  onDelete: () => void;
+}) {
+  const [to, setTo] = useState(addDays(date, 1));
+  const none = count === 0;
+  return (
+    <section
+      aria-label="Selected tasks"
+      className="sticky top-2 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-cream p-3 shadow-soft"
+    >
+      <span className="mr-auto text-body-sm font-semibold tnum">
+        {none ? "Tick the tasks you want" : `${count} selected`}
+      </span>
+      <DFButton size="sm" variant="outline" disabled={none} onClick={onDone}>
+        Mark done
+      </DFButton>
+      <span className="flex items-center gap-1">
+        <input
+          type="date"
+          value={to}
+          min={date}
+          onChange={(e) => setTo(e.target.value)}
+          aria-label="Move to"
+          className="field-sm"
+        />
+        <DFButton size="sm" variant="outline" disabled={none || !to} onClick={() => onMove(to)}>
+          Move
+        </DFButton>
+      </span>
+      <DFButton size="sm" variant="danger" disabled={none} onClick={onDelete}>
+        Delete
+      </DFButton>
+    </section>
+  );
+}
+
+/** "Running late?" on the Right now card: push the rest of the day back. */
+function RunningLate({ onPush }: { onPush: (minutes: number) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-meta">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="font-semibold text-inksoft underline"
+      >
+        Running late?
+      </button>
+      {open &&
+        [15, 30, 60].map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onPush(m);
+            }}
+            className="h-8 rounded-full border border-line px-3 font-semibold hover:bg-ink/5"
+          >
+            Push back {m === 60 ? "1 hour" : `${m} min`}
+          </button>
+        ))}
+    </div>
   );
 }

@@ -99,6 +99,13 @@
       "when": 1792914065388,
       "tag": "0013_achievements",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792914065389,
+      "tag": "0014_life_planner",
+      "breakpoints": true
     }
   ]
 }
