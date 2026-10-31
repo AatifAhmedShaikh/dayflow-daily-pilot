@@ -176,3 +176,84 @@ export function normalizeYearItems(
       : "";
   return { name, items: items.sort((a, b) => a.start.localeCompare(b.start)).slice(0, 400) };
 }
+
+/* ---------------- receipts, food and workouts, read from a photo ---------------- */
+
+// a missing value stays missing rather than turning into 0
+const num = (v: unknown) => {
+  const n =
+    typeof v === "number"
+      ? v
+      : typeof v === "string" && /\d/.test(v)
+        ? Number(v.replace(/[^\d.]/g, ""))
+        : NaN;
+  return Number.isFinite(n) ? n : null;
+};
+const short = (v: unknown, max: number) =>
+  typeof v === "string" && v.trim()
+    ? v
+        .trim()
+        .replace(/\s*[–—]\s*/g, ", ")
+        .slice(0, max)
+    : null;
+
+/** A receipt or payment screenshot: the total, where, when and what kind of spending. */
+export function normalizeReceipt(raw: unknown, categories: string[], today: string) {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const amount = num(r["amount"]);
+  const date =
+    typeof r["date"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r["date"]) ? r["date"] : null;
+  const category = categories.find(
+    (c) => c.toLowerCase() === String(r["category"] ?? "").toLowerCase(),
+  );
+  return {
+    amount:
+      amount !== null && amount > 0 && amount < 10_000_000 ? Math.round(amount * 100) / 100 : null,
+    note: short(r["merchant"], 200),
+    // a date in the future or more than two months back is more likely misread than real
+    date: date && date <= today && date >= addDays(today, -62) ? date : today,
+    category: category ?? "Other",
+  };
+}
+
+/** Food from a photo or a nutrition label: each item's name, calories and protein. */
+export function normalizeFood(raw: unknown) {
+  const items = Array.isArray((raw as { items?: unknown })?.items)
+    ? (raw as { items: unknown[] }).items
+    : [];
+  return {
+    items: items
+      .flatMap((x) => {
+        const r = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+        const title = short(r["name"], 120);
+        const calories = num(r["calories"]);
+        const protein = num(r["protein"]);
+        if (!title || calories === null || calories < 0 || calories > 5000) return [];
+        return [
+          {
+            title,
+            calories: Math.round(calories),
+            protein:
+              protein !== null && protein >= 0 && protein <= 500
+                ? Math.round(protein * 10) / 10
+                : 0,
+          },
+        ];
+      })
+      .slice(0, 12),
+  };
+}
+
+/** A workout from a fitness app or watch screenshot. */
+export function normalizeWorkout(raw: unknown, kinds: string[]) {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const minutes = num(r["minutes"]);
+  const effort = String(r["effort"] ?? "").toLowerCase();
+  const kind = kinds.find((k) => k.toLowerCase() === String(r["kind"] ?? "").toLowerCase());
+  return {
+    kind: kind ?? kinds.find((k) => k === "Cardio") ?? kinds[0]!,
+    minutes: minutes !== null && minutes >= 1 && minutes <= 600 ? Math.round(minutes) : null,
+    effort: effort === "easy" ? 1 : effort === "moderate" ? 2 : effort === "hard" ? 3 : null,
+    note: short(r["note"], 500),
+  };
+}

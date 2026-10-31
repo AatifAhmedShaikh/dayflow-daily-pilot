@@ -372,6 +372,36 @@ export type Database = {
           },
         ]
       }
+      food_logs: {
+        Row: {
+          calories: number
+          created_at: string
+          date: string
+          id: string
+          protein: number
+          title: string
+          user_id: string
+        }
+        Insert: {
+          calories?: number
+          created_at?: string
+          date: string
+          id?: string
+          protein?: number
+          title: string
+          user_id: string
+        }
+        Update: {
+          calories?: number
+          created_at?: string
+          date?: string
+          id?: string
+          protein?: number
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       goals: {
         Row: {
           archived: boolean

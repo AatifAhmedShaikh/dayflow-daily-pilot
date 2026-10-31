@@ -5,9 +5,12 @@ import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { PhotoButton } from "@/components/dayflow/PhotoButton";
 import { EmptyState } from "@/components/dayflow/States";
 import { useHabits, useLogHabit, useOwn, useOwnMutations, useUi, useUpdateUi } from "@/lib/api";
-import { recoveryNote } from "@/lib/life";
+import { exercisePlan, recoveryNote } from "@/lib/life";
+import { readWorkout } from "@/lib/life-ocr.functions";
+import type { FitnessGoal } from "@/lib/modes";
 import { DAY_SHORT } from "@/lib/repeat";
 import { WEEKDAY_FULL, addDays, isoDate, longDate, weekStart, weekdayOf } from "@/lib/time";
 
@@ -18,6 +21,12 @@ export const Route = createFileRoute("/_authenticated/fitness")({
 
 const KINDS = ["Upper body", "Lower body", "Full body", "Cardio", "Yoga", "Sport", "Walk"];
 const EFFORT = ["", "Easy", "Moderate", "Hard"];
+const GOALS: [FitnessGoal["kind"], string][] = [
+  ["lose", "Lose weight"],
+  ["muscle", "Build muscle"],
+  ["fitter", "Get fitter"],
+  ["maintain", "Stay where I am"],
+];
 
 function FitnessPage() {
   const today = isoDate();
@@ -109,6 +118,8 @@ function FitnessPage() {
           </p>
         </section>
 
+        <GoalCard />
+
         <form
           className="card flex flex-wrap items-end gap-2 p-4"
           aria-label="Log a workout"
@@ -163,6 +174,21 @@ function FitnessPage() {
             />
           </label>
           <DFButton type="submit">Log workout</DFButton>
+          <PhotoButton
+            label="Read a workout screenshot"
+            onRead={async (images) => {
+              const w = await readWorkout({ data: { images, kinds: KINDS } });
+              setKind(w.kind);
+              if (w.minutes) setMinutes(w.minutes);
+              if (w.effort) setEffort(w.effort);
+              setNote(w.note ?? "");
+              toast(
+                w.minutes
+                  ? "Read it. Check the details, then Log workout."
+                  : "Couldn't find how long it was, so check the minutes.",
+              );
+            }}
+          />
         </form>
 
         {!list.length ? (
@@ -196,5 +222,154 @@ function FitnessPage() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+/** A goal, and a suggested week, exercises and food targets to get there. */
+function GoalCard() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const goal = ui.fitnessGoal;
+  const [editing, setEditing] = useState(false);
+  const [kind, setKind] = useState<FitnessGoal["kind"]>(goal?.kind ?? "lose");
+  const plan = goal && !editing ? exercisePlan(goal) : null;
+  const byWeight = kind === "lose" || kind === "muscle";
+
+  if (editing || !goal)
+    return (
+      <form
+        className="card space-y-3 p-5"
+        aria-label="Your goal"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const kg = (k: string) => {
+            const v = Number(f.get(k));
+            return v >= 25 && v <= 300 ? Math.round(v * 10) / 10 : null;
+          };
+          const weight = kg("weight");
+          const target = byWeight ? kg("target") : null;
+          if (kind === "lose" && weight !== null && target !== null && target >= weight)
+            return void toast.error("Your goal weight should be below your weight now.");
+          updateUi.save({ fitnessGoal: { kind, weight, target } });
+          setEditing(false);
+        }}
+      >
+        <h2 className="text-lead font-bold">Your goal</h2>
+        <p className="text-meta text-inksoft">
+          Pick what you're working towards for a suggested week and exercises.
+        </p>
+        <div className="flex flex-wrap items-end gap-2">
+          <label>
+            <span className="field-label">Goal</span>
+            <select
+              value={kind}
+              onChange={(e) => setKind(e.target.value as FitnessGoal["kind"])}
+              className="field"
+            >
+              {GOALS.map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="field-label">Weight now (kg, optional)</span>
+            <input
+              name="weight"
+              type="number"
+              min={25}
+              max={300}
+              step={0.1}
+              defaultValue={goal?.weight ?? ""}
+              className="field w-28"
+            />
+          </label>
+          {byWeight && (
+            <label>
+              <span className="field-label">Goal weight (kg, optional)</span>
+              <input
+                name="target"
+                type="number"
+                min={25}
+                max={300}
+                step={0.1}
+                defaultValue={goal?.target ?? ""}
+                className="field w-28"
+              />
+            </label>
+          )}
+          <DFButton type="submit">Show my plan</DFButton>
+          {goal && (
+            <DFButton type="button" variant="ghost" onClick={() => setEditing(false)}>
+              Cancel
+            </DFButton>
+          )}
+        </div>
+      </form>
+    );
+
+  const p = plan!;
+  const usePlan = () => {
+    updateUi.save((cur) => ({
+      fitnessPlan: p.week,
+      // fill in food targets only where none are set yet
+      nutrition: {
+        calories: cur.nutrition.calories ?? p.calories,
+        protein: cur.nutrition.protein ?? p.protein,
+      },
+    }));
+    toast.success("Your week is set. Change any day below.");
+  };
+  return (
+    <section className="card p-5" aria-label="Your goal">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lead font-bold">
+          {GOALS.find(([k]) => k === goal.kind)![1]}
+          {goal.weight !== null && goal.target !== null
+            ? `, ${goal.weight} to ${goal.target} kg`
+            : ""}
+        </h2>
+        <button
+          type="button"
+          onClick={() => {
+            setKind(goal.kind);
+            setEditing(true);
+          }}
+          className="text-meta font-semibold text-olive hover:underline"
+        >
+          Change goal
+        </button>
+      </div>
+      {p.weeks !== null && (
+        <p className="text-body-sm text-inksoft tnum">
+          About {p.weeks} {p.weeks === 1 ? "week" : "weeks"} at a steady, healthy pace.
+        </p>
+      )}
+      <p className="mt-2 text-body-sm">{p.focus}</p>
+      <ul className="mt-3 divide-y divide-line" aria-label="Suggested exercises">
+        {p.exercises.map(([name, how]) => (
+          <li key={name} className="flex flex-wrap justify-between gap-x-3 py-2 text-body-sm">
+            <span className="font-semibold">{name}</span>
+            <span className="text-inksoft">{how}</span>
+          </li>
+        ))}
+      </ul>
+      {p.calories !== null && p.protein !== null && (
+        <p className="mt-2 text-body-sm tnum">
+          A starting point for food: about {p.calories.toLocaleString()} kcal and {p.protein} g
+          protein a day.
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <DFButton size="sm" onClick={usePlan}>
+          Use this week
+        </DFButton>
+        <p className="text-meta text-inksoft">
+          General guidance, not medical advice. Start easy and adjust to how you feel.
+        </p>
+      </div>
+    </section>
   );
 }

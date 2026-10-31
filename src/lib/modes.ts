@@ -78,6 +78,10 @@ export type UiPrefs = {
   money: MoneyPrefs;
   /** what the week's workouts are: a kind per weekday, or "rest" */
   fitnessPlan: Record<string, string>;
+  /** daily calories and protein to aim for, if set */
+  nutrition: { calories: number | null; protein: number | null };
+  /** what they're training towards, for exercise ideas and a protein target */
+  fitnessGoal: FitnessGoal | null;
   /** rewards someone set for themselves, claimed with XP */
   rewardsList: { id: string; title: string; xp: number; claimed: string | null }[];
 };
@@ -130,6 +134,17 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
             ),
           )
         : {},
+    nutrition: {
+      calories:
+        typeof r.nutrition?.calories === "number" && r.nutrition.calories > 0
+          ? r.nutrition.calories
+          : null,
+      protein:
+        typeof r.nutrition?.protein === "number" && r.nutrition.protein > 0
+          ? r.nutrition.protein
+          : null,
+    },
+    fitnessGoal: readFitnessGoal(r.fitnessGoal),
     rewardsList: Array.isArray(r.rewardsList)
       ? r.rewardsList.filter(
           (x) =>
@@ -199,8 +214,10 @@ export function partOfDay(at: number, wake: string, sleep: string): Routine["whe
 export type MoneyPrefs = {
   currency: string;
   budget: number | null;
+  /** what to spend in a day, at most */
+  daily: number | null;
   limits: Record<string, number>;
-  savings: { id: string; title: string; target: number; saved: number }[];
+  savings: { id: string; title: string; target: number; saved: number; by?: string }[];
 };
 
 function readMoney(raw: unknown): MoneyPrefs {
@@ -208,6 +225,7 @@ function readMoney(raw: unknown): MoneyPrefs {
   return {
     currency: typeof m.currency === "string" && m.currency.length <= 4 ? m.currency : "₹",
     budget: typeof m.budget === "number" && m.budget > 0 ? m.budget : null,
+    daily: typeof m.daily === "number" && m.daily > 0 ? m.daily : null,
     limits:
       m.limits && typeof m.limits === "object"
         ? Object.fromEntries(
@@ -224,4 +242,18 @@ function readMoney(raw: unknown): MoneyPrefs {
         )
       : [],
   };
+}
+
+export type FitnessGoal = {
+  kind: "lose" | "muscle" | "fitter" | "maintain";
+  /** kilograms now and the goal, when it's about weight */
+  weight: number | null;
+  target: number | null;
+};
+
+function readFitnessGoal(raw: unknown): FitnessGoal | null {
+  const g = (raw && typeof raw === "object" ? raw : null) as Partial<FitnessGoal> | null;
+  if (!g || !["lose", "muscle", "fitter", "maintain"].includes(g.kind as string)) return null;
+  const kg = (v: unknown) => (typeof v === "number" && v >= 25 && v <= 300 ? v : null);
+  return { kind: g.kind as FitnessGoal["kind"], weight: kg(g.weight), target: kg(g.target) };
 }
