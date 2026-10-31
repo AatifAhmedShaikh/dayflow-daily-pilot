@@ -106,6 +106,7 @@ const SECTIONS: Section[] = [
     pages: [
       { to: "/settings", label: "Settings" },
       { to: "/connect", label: "How to connect" },
+      { to: "/trash", label: "Recently deleted" },
     ],
   },
 ];

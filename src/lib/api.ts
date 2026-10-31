@@ -284,6 +284,77 @@ export function useTaskMutations() {
       },
       onSuccess: done,
     }),
+    /** A delete someone chose: a copy stays in Recently deleted for 30 days. */
+    trash: useMutation({
+      mutationFn: async (id: string) => {
+        const uid = await currentUserId();
+        const row = await supabase.from("tasks").select("*").eq("id", id).maybeSingle();
+        if (row.error) throw new Error(row.error.message);
+        if (row.data) {
+          const kept = await supabase
+            .from("trash")
+            .insert({ user_id: uid, kind: "task", data: row.data });
+          if (kept.error) throw new Error(kept.error.message);
+        }
+        const { error } = await supabase.from("tasks").delete().eq("id", id);
+        if (error) throw new Error(error.message);
+      },
+      onSuccess: () => {
+        done();
+        void qc.invalidateQueries({ queryKey: ["trash"] });
+      },
+    }),
+  };
+}
+
+/* ---------------- recently deleted ---------------- */
+
+const KEEP_DAYS = 30;
+
+/** Tasks deleted in the last 30 days; anything older is cleared out on the way. */
+export function useTrash() {
+  return useQuery({
+    queryKey: ["trash"],
+    queryFn: async () => {
+      const cutoff = new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString();
+      await supabase.from("trash").delete().lt("deleted_at", cutoff);
+      return unwrap(
+        await supabase.from("trash").select("*").order("deleted_at", { ascending: false }),
+      );
+    },
+  });
+}
+
+export function useTrashMutations() {
+  const qc = useQueryClient();
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ["trash"] });
+    void qc.invalidateQueries({ queryKey: ["tasks"] });
+  };
+  return {
+    restore: useMutation({
+      mutationFn: async (item: Row<"trash">) => {
+        const row = item.data as Insert<"tasks">;
+        let back = await supabase.from("tasks").insert(row);
+        // a repeating task may have made a fresh copy for that day since; keep this one apart
+        if (back.error?.code === "23505")
+          back = await supabase.from("tasks").insert({ ...row, series_id: null });
+        if (back.error) throw new Error(back.error.message);
+        const gone = await supabase.from("trash").delete().eq("id", item.id);
+        if (gone.error) throw new Error(gone.error.message);
+      },
+      onSuccess: done,
+      onError: (e: Error) => toast.error(e.message),
+    }),
+    forget: useMutation({
+      mutationFn: async (id: string | "all") => {
+        const q = supabase.from("trash").delete();
+        const { error } = id === "all" ? await q.not("id", "is", null) : await q.eq("id", id);
+        if (error) throw new Error(error.message);
+      },
+      onSuccess: done,
+      onError: (e: Error) => toast.error(e.message),
+    }),
   };
 }
 
@@ -1244,6 +1315,15 @@ const MY_TABLES = [
   "task_series",
   "tasks",
   "calendar_feeds",
+  "trash",
+  "journal_entries",
+  "special_dates",
+  "meals",
+  "workouts",
+  "expenses",
+  "bills",
+  "life_goals",
+  "reviews",
   "achievements",
   "exams_deadlines",
   "goals",

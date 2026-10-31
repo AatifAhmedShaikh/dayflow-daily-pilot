@@ -21,12 +21,14 @@ export function removeWithUndo({
 }: {
   qc: QueryClient;
   queryKey: string;
-  id: string;
+  /** one row, or several removed together */
+  id: string | string[];
   message: string;
   commit: () => Promise<unknown>;
 }) {
+  const ids = new Set(Array.isArray(id) ? id : [id]);
   qc.setQueriesData({ queryKey: [queryKey] }, (old: unknown) =>
-    Array.isArray(old) ? old.filter((row: { id?: string }) => row?.id !== id) : old,
+    Array.isArray(old) ? old.filter((row: { id?: string }) => !ids.has(row?.id ?? "")) : old,
   );
   let undone = false;
   const timer = setTimeout(() => {

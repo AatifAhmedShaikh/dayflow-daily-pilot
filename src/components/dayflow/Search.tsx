@@ -22,6 +22,7 @@ const PAGES = [
   ["/checklists", "Checklists"],
   ["/academics", "Academics"],
   ["/settings", "Settings"],
+  ["/trash", "Recently deleted"],
   ["/connect", "How to connect a calendar"],
 ] as const;
 

@@ -26,6 +26,7 @@ import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authentic
 import { Route as AuthenticatedReflectionRouteImport } from './routes/_authenticated/reflection'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedTodayRouteImport } from './routes/_authenticated/today'
+import { Route as AuthenticatedTrashRouteImport } from './routes/_authenticated/trash'
 import { Route as AuthenticatedWeekRouteImport } from './routes/_authenticated/week'
 import { Route as AuthenticatedYearRouteImport } from './routes/_authenticated/year'
 import { Route as ApiCalendarTokenRouteImport } from './routes/api/calendar/$token'
@@ -116,6 +117,11 @@ const AuthenticatedTodayRoute = AuthenticatedTodayRouteImport.update({
   path: '/today',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTrashRoute = AuthenticatedTrashRouteImport.update({
+  id: '/trash',
+  path: '/trash',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedWeekRoute = AuthenticatedWeekRouteImport.update({
   id: '/week',
   path: '/week',
@@ -154,6 +160,7 @@ export interface FileRoutesByFullPath {
   '/reflection': typeof AuthenticatedReflectionRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/today': typeof AuthenticatedTodayRoute
+  '/trash': typeof AuthenticatedTrashRoute
   '/week': typeof AuthenticatedWeekRoute
   '/year': typeof AuthenticatedYearRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
@@ -176,6 +183,7 @@ export interface FileRoutesByTo {
   '/reflection': typeof AuthenticatedReflectionRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/today': typeof AuthenticatedTodayRoute
+  '/trash': typeof AuthenticatedTrashRoute
   '/week': typeof AuthenticatedWeekRoute
   '/year': typeof AuthenticatedYearRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
@@ -200,6 +208,7 @@ export interface FileRoutesById {
   '/_authenticated/reflection': typeof AuthenticatedReflectionRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/today': typeof AuthenticatedTodayRoute
+  '/_authenticated/trash': typeof AuthenticatedTrashRoute
   '/_authenticated/week': typeof AuthenticatedWeekRoute
   '/_authenticated/year': typeof AuthenticatedYearRoute
   '/api/calendar/$token': typeof ApiCalendarTokenRoute
@@ -224,6 +233,7 @@ export interface FileRouteTypes {
     | '/reflection'
     | '/settings'
     | '/today'
+    | '/trash'
     | '/week'
     | '/year'
     | '/api/calendar/$token'
@@ -246,6 +256,7 @@ export interface FileRouteTypes {
     | '/reflection'
     | '/settings'
     | '/today'
+    | '/trash'
     | '/week'
     | '/year'
     | '/api/calendar/$token'
@@ -269,6 +280,7 @@ export interface FileRouteTypes {
     | '/_authenticated/reflection'
     | '/_authenticated/settings'
     | '/_authenticated/today'
+    | '/_authenticated/trash'
     | '/_authenticated/week'
     | '/_authenticated/year'
     | '/api/calendar/$token'
@@ -405,6 +417,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTodayRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/trash': {
+      id: '/_authenticated/trash'
+      path: '/trash'
+      fullPath: '/trash'
+      preLoaderRoute: typeof AuthenticatedTrashRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/week': {
       id: '/_authenticated/week'
       path: '/week'
@@ -450,6 +469,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedReflectionRoute: typeof AuthenticatedReflectionRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedTodayRoute: typeof AuthenticatedTodayRoute
+  AuthenticatedTrashRoute: typeof AuthenticatedTrashRoute
   AuthenticatedWeekRoute: typeof AuthenticatedWeekRoute
   AuthenticatedYearRoute: typeof AuthenticatedYearRoute
 }
@@ -468,6 +488,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedReflectionRoute: AuthenticatedReflectionRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedTodayRoute: AuthenticatedTodayRoute,
+  AuthenticatedTrashRoute: AuthenticatedTrashRoute,
   AuthenticatedWeekRoute: AuthenticatedWeekRoute,
   AuthenticatedYearRoute: AuthenticatedYearRoute,
 }

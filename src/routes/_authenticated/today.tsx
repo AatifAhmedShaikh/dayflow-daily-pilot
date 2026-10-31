@@ -365,6 +365,39 @@ function TodayPage() {
     );
   }
 
+  // choosing several tasks to finish, move or delete together
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  useEffect(() => setPicked(null), [date]);
+  function bulk(action: "done" | "move" | "delete", to?: string) {
+    const chosen = (tasks.data ?? []).filter((t) => picked?.has(t.id));
+    setPicked(null);
+    if (!chosen.length) return;
+    const n = `${chosen.length} ${chosen.length === 1 ? "task" : "tasks"}`;
+    if (action === "delete") {
+      removeWithUndo({
+        qc,
+        queryKey: "tasks",
+        id: chosen.map((t) => t.id),
+        message: `Deleted ${n}.`,
+        commit: () => Promise.all(chosen.map((t) => taskM.trash.mutateAsync(t.id))),
+      });
+      return;
+    }
+    const patch = (t: Task) =>
+      action === "done" ? { id: t.id, status: "done" as const } : { id: t.id, date: to! };
+    Promise.all(chosen.map((t) => taskM.update.mutateAsync(patch(t))))
+      .then(() =>
+        toastUndo(action === "done" ? `Marked ${n} done.` : `Moved ${n} to ${longDate(to!)}.`, () =>
+          Promise.all(
+            chosen.map((t) =>
+              taskM.update.mutateAsync({ id: t.id, status: t.status, date: t.date }),
+            ),
+          ),
+        ),
+      )
+      .catch((e: Error) => toast.error(e.message));
+  }
+
   // timed tasks whose time is up but still open: ask rather than guess
   const finishedYet =
     isToday && now !== null
@@ -859,7 +892,18 @@ function TodayPage() {
             >
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="caps text-inksoft">Your day</h2>
-                {date >= today && (
+                <span className="flex-1" />
+                {(tasks.data ?? []).length > 1 && (
+                  <DFButton
+                    size="sm"
+                    variant="quiet"
+                    aria-pressed={!!picked}
+                    onClick={() => setPicked(picked ? null : new Set())}
+                  >
+                    {picked ? "Cancel" : "Select"}
+                  </DFButton>
+                )}
+                {date >= today && !picked && (
                   <DFButton
                     size="sm"
                     variant="quiet"
@@ -871,11 +915,27 @@ function TodayPage() {
                 )}
               </div>
               {engineNote && <p className="mb-2 text-caption text-inksoft">{engineNote}</p>}
+              {picked && (
+                <BulkBar
+                  count={picked.size}
+                  date={date}
+                  onDone={() => bulk("done")}
+                  onMove={(to) => bulk("move", to)}
+                  onDelete={() => bulk("delete")}
+                />
+              )}
               {date >= today && <QuickCapture date={date} today={today} />}
               {tasks.isLoading || blocks.isLoading ? (
                 <LoadingRows label="Putting your day together" rows={4} />
               ) : (
                 <Timeline
+                  selected={picked ?? undefined}
+                  onSelect={(t) => {
+                    const next = new Set(picked);
+                    if (next.has(t.id)) next.delete(t.id);
+                    else next.add(t.id);
+                    setPicked(next);
+                  }}
                   entries={entries}
                   now={isToday ? now : null}
                   onToggleDone={toggleDone}
@@ -913,7 +973,7 @@ function TodayPage() {
                       queryKey: "tasks",
                       id: t.id,
                       message: `Removed ${t.title}.`,
-                      commit: () => taskM.remove.mutateAsync(t.id),
+                      commit: () => taskM.trash.mutateAsync(t.id),
                     })
                   }
                   onRestoreTask={(t) =>
@@ -1105,11 +1165,58 @@ function TodayPage() {
             queryKey: "tasks",
             id,
             message: "Removed.",
-            commit: () => taskM.remove.mutateAsync(id),
+            commit: () => taskM.trash.mutateAsync(id),
           });
           setDraft(null);
         }}
       />
     </AppShell>
+  );
+}
+
+/** What to do with the tasks chosen in Select mode. */
+function BulkBar({
+  count,
+  date,
+  onDone,
+  onMove,
+  onDelete,
+}: {
+  count: number;
+  date: string;
+  onDone: () => void;
+  onMove: (to: string) => void;
+  onDelete: () => void;
+}) {
+  const [to, setTo] = useState(addDays(date, 1));
+  const none = count === 0;
+  return (
+    <section
+      aria-label="Selected tasks"
+      className="sticky top-2 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-cream p-3 shadow-soft"
+    >
+      <span className="mr-auto text-body-sm font-semibold tnum">
+        {none ? "Tick the tasks you want" : `${count} selected`}
+      </span>
+      <DFButton size="sm" variant="outline" disabled={none} onClick={onDone}>
+        Mark done
+      </DFButton>
+      <span className="flex items-center gap-1">
+        <input
+          type="date"
+          value={to}
+          min={date}
+          onChange={(e) => setTo(e.target.value)}
+          aria-label="Move to"
+          className="field-sm"
+        />
+        <DFButton size="sm" variant="outline" disabled={none || !to} onClick={() => onMove(to)}>
+          Move
+        </DFButton>
+      </span>
+      <DFButton size="sm" variant="danger" disabled={none} onClick={onDelete}>
+        Delete
+      </DFButton>
+    </section>
   );
 }
