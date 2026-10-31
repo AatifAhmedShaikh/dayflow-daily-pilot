@@ -12,8 +12,10 @@ import {
   blocksForDate,
   freeGaps,
   generateSuggestions,
+  withTravel,
   type SuggestionPrefs,
 } from "@/lib/scheduler";
+import { readUi } from "@/lib/modes";
 import {
   WEEKDAY_FULL,
   addDays,
@@ -180,9 +182,16 @@ export const planDay = createServerFn({ method: "POST" })
       const dayTasks = allTasks.filter((t) => t.date === date);
       const weekTasks = allTasks.filter((t) => t.date >= week && t.date <= addDays(week, 6));
       const calendarBlocks = asBlocks(data.busy, date);
-      const dayBlocks = [...blocksForDate(blocks.data ?? [], date), ...calendarBlocks].sort(
-        (a, b) => a.start_time.localeCompare(b.start_time),
+      // travel time around classes counts as busy, like the classes themselves
+      const commute = readUi(prefsRow.data?.ui_preferences).commute;
+      const travel = withTravel(blocksForDate(blocks.data ?? [], date), commute).filter((b) =>
+        b.id.startsWith("travel:"),
       );
+      const dayBlocks = [
+        ...blocksForDate(blocks.data ?? [], date),
+        ...travel,
+        ...calendarBlocks,
+      ].sort((a, b) => a.start_time.localeCompare(b.start_time));
       const activeGoals = effectiveGoals(goals.data ?? [], week);
       const habitRows = habits.data ?? [];
       const balance = computeBalance(activeGoals, weekTasks, habitRows, {
@@ -209,7 +218,7 @@ export const planDay = createServerFn({ method: "POST" })
       const ruleDrafts = generateSuggestions({
         date,
         now,
-        blocks: [...(blocks.data ?? []), ...calendarBlocks],
+        blocks: [...(blocks.data ?? []), ...travel, ...calendarBlocks],
         tasks: dayTasks,
         weekTasks,
         goals: activeGoals,

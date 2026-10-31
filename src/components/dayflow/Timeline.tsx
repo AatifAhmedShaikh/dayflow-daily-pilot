@@ -34,7 +34,12 @@ type Props = {
 };
 
 function badge(e: TimelineEntry): string {
-  if (e.kind === "fixed") return e.block && isCalendarBlock(e.block) ? "Google" : "Fixed";
+  if (e.kind === "fixed")
+    return e.block && isCalendarBlock(e.block)
+      ? "Google"
+      : e.block?.id.startsWith("travel:")
+        ? ""
+        : "Fixed";
   if (e.status === "done") return "Done";
   if (e.status === "skipped") return "Dropped";
   if (e.status === "in_progress") return "Running";

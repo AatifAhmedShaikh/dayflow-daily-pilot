@@ -349,6 +349,8 @@ function SettingsPage() {
                   className={input}
                 />
               </label>
+              <TravelTime />
+              <WeatherSetting />
             </div>
           </section>
         )}
@@ -1767,6 +1769,68 @@ function DownloadData() {
 }
 
 /** Optional, and only ever what they pick: DayFlow never guesses from a name. */
+/** Travel time is kept free before the first class or work block and after the last. */
+function TravelTime() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  return (
+    <label className="block">
+      <span className={label}>Travel to classes or work</span>
+      <select
+        value={ui.commute}
+        onChange={(e) => updateUi.save({ commute: Number(e.target.value) })}
+        className={input}
+      >
+        {[0, 10, 15, 20, 30, 45, 60, 90].map((m) => (
+          <option key={m} value={m}>
+            {m === 0
+              ? "None"
+              : m === 60
+                ? "1 hour each way"
+                : m === 90
+                  ? "1h 30m each way"
+                  : `${m} min each way`}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Weather on Today: asks for the location once and keeps it to about a kilometre. */
+function WeatherSetting() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const turnOn = () => {
+    if (!("geolocation" in navigator)) {
+      toast.error("This device can't share its location.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const round = (n: number) => Math.round(n * 100) / 100;
+        updateUi.save({
+          weather: { lat: round(p.coords.latitude), lon: round(p.coords.longitude) },
+        });
+        toast.success("Weather is on. It shows under the greeting on Today.");
+      },
+      () => toast.error("DayFlow couldn't get your location, so the weather stays off."),
+      { maximumAge: 60 * 60_000, timeout: 15_000 },
+    );
+  };
+  return (
+    <label className="flex items-center gap-3 text-body sm:col-span-3">
+      <input
+        type="checkbox"
+        checked={!!ui.weather}
+        onChange={(e) => (e.target.checked ? turnOn() : updateUi.save({ weather: null }))}
+        className="size-4 accent-[var(--olive)]"
+      />
+      Show the weather on Today, with a heads-up when rain lines up with outdoor plans
+    </label>
+  );
+}
+
 function PronounPicker() {
   const { ui } = useUi();
   const updateUi = useUpdateUi();

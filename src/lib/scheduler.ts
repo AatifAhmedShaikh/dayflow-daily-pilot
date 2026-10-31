@@ -715,3 +715,71 @@ export function weeklyReflection(
 
   return lines;
 }
+
+/**
+ * Travel time around a day's classes or work: a block before the first and after the last
+ * fixed one from the timetable, so nothing gets planned while you're on the way.
+ */
+export function withTravel(blocks: Block[], minutes: number): Block[] {
+  const own = blocks.filter((b) => !b.id.startsWith("gcal:") && !b.id.startsWith("travel:"));
+  if (minutes <= 0 || !own.length) return blocks;
+  const first = Math.min(...own.map((b) => toMinutes(b.start_time)));
+  const last = Math.max(...own.map((b) => toMinutes(b.end_time)));
+  const travel = (id: string, start: number, end: number): Block => ({
+    ...own[0]!,
+    id: `travel:${id}`,
+    title: "Travel",
+    location: null,
+    start_time: fromMinutes(Math.max(0, start)),
+    end_time: fromMinutes(Math.min(1439, end)),
+    type: "other",
+  });
+  return [
+    travel("there", first - minutes, first),
+    ...blocks,
+    travel("back", last, last + minutes),
+  ].sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
+}
+
+/**
+ * Running late: the rest of the day's timed tasks move back by `by` minutes, in the same
+ * order and lengths, stepping round fixed commitments. Anything pushed past bedtime keeps
+ * its day but loses its time.
+ */
+export function shiftLater(
+  tasks: Task[],
+  blocks: Block[],
+  by: number,
+  from: number,
+  sleep: string,
+): { id: string; start_time: string | null; end_time: string | null }[] {
+  const dayEnd = toMinutes(sleep) > 4 * 60 ? toMinutes(sleep) : 24 * 60;
+  const fixed = blocks.map((b) => ({ start: toMinutes(b.start_time), end: toMinutes(b.end_time) }));
+  const later = tasks
+    .filter(
+      (t) => t.status === "planned" && !t.started_at && taskSpan(t) && taskSpan(t)!.start >= from,
+    )
+    .sort((a, b) => taskSpan(a)!.start - taskSpan(b)!.start);
+  const out: { id: string; start_time: string | null; end_time: string | null }[] = [];
+  let cursor = from;
+  for (const t of later) {
+    const span = taskSpan(t)!;
+    const length = span.end - span.start;
+    let start = Math.max(span.start + by, cursor);
+    for (let moved = true; moved;) {
+      moved = false;
+      for (const f of fixed)
+        if (start < f.end && f.start < start + length) {
+          start = f.end;
+          moved = true;
+        }
+    }
+    if (start + length > dayEnd) {
+      out.push({ id: t.id, start_time: null, end_time: null });
+      continue;
+    }
+    out.push({ id: t.id, start_time: fromMinutes(start), end_time: fromMinutes(start + length) });
+    cursor = start + length;
+  }
+  return out;
+}

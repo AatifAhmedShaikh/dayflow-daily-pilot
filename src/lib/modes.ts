@@ -71,6 +71,10 @@ export type UiPrefs = {
   vacation: { from: string; to: string } | null;
   /** how they'd like to be referred to, if they've said */
   pronouns: Pronouns | null;
+  /** minutes of travel before the first class and after the last one */
+  commute: number;
+  /** rough location for the weather on Today, when switched on */
+  weather: { lat: number; lon: number } | null;
 };
 
 export type Routine = {
@@ -112,6 +116,12 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       ? r.someday.filter((x) => typeof x?.id === "string" && typeof x?.title === "string")
       : [],
     rewards: { on: r.rewards?.on !== false, notify: r.rewards?.notify !== false },
+    weather:
+      typeof r.weather?.lat === "number" && typeof r.weather?.lon === "number" ? r.weather : null,
+    commute:
+      typeof r.commute === "number" && r.commute >= 0 && r.commute <= 180
+        ? Math.round(r.commute)
+        : 0,
     pronouns:
       r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
     vacation:

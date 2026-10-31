@@ -216,3 +216,31 @@ export function heatmapCells(values: Map<string, number>, from: string, to: stri
   }
   return cells;
 }
+
+/**
+ * How long finished tasks really took against the time planned for them, by kind. Only
+ * tasks timed with Start count, and a kind needs three of them before it says anything.
+ */
+export function realDurations(tasks: Task[]) {
+  const by = new Map<string, { planned: number; actual: number; n: number }>();
+  for (const t of tasks) {
+    const span = taskSpan(t);
+    if (t.status !== "done" || !span || !t.elapsed_seconds) continue;
+    const planned = span.end - span.start;
+    const actual = Math.round(t.elapsed_seconds / 60);
+    if (planned < 5 || actual < 1) continue;
+    const key = t.category_key ?? t.category;
+    const r = by.get(key) ?? { planned: 0, actual: 0, n: 0 };
+    by.set(key, { planned: r.planned + planned, actual: r.actual + actual, n: r.n + 1 });
+  }
+  return [...by]
+    .filter(([, r]) => r.n >= 3)
+    .map(([key, r]) => ({
+      key,
+      n: r.n,
+      planned: Math.round(r.planned / r.n),
+      actual: Math.round(r.actual / r.n),
+      ratio: r.actual / r.planned,
+    }))
+    .sort((a, b) => Math.abs(b.ratio - 1) - Math.abs(a.ratio - 1));
+}

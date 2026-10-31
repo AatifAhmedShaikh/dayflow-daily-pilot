@@ -2143,4 +2143,81 @@ assert.deepEqual(
   );
 }
 
+// running late, travel time and how long things really take
+{
+  const { shiftLater, withTravel } = await import("@/lib/scheduler");
+  const { realDurations } = await import("@/lib/analytics");
+  const cls = [block(1, "14:00", "15:00")];
+  const later = shiftLater(
+    [
+      task(MON, "12:00:00", "13:00:00", { id: "a" }),
+      task(MON, "13:30:00", "14:00:00", { id: "b" }),
+      task(MON, "22:00:00", "22:45:00", { id: "c" }),
+      task(MON, "09:00:00", "10:00:00", { id: "past" }),
+      task(MON, "16:00:00", "17:00:00", { id: "done", status: "done" }),
+    ],
+    cls,
+    30,
+    11 * 60 + 50,
+    "23:00",
+  );
+  assert.deepEqual(later, [
+    { id: "a", start_time: "12:30", end_time: "13:30" },
+    { id: "b", start_time: "15:00", end_time: "15:30" },
+    { id: "c", start_time: null, end_time: null },
+  ]);
+
+  const travelled = withTravel([block(1, "09:00", "10:30"), block(1, "14:00", "15:00")], 30);
+  assert.deepEqual(
+    travelled.map((b) => [b.title, b.start_time, b.end_time]),
+    [
+      ["Travel", "08:30", "09:00"],
+      ["Class", "09:00:00", "10:30:00"],
+      ["Class", "14:00:00", "15:00:00"],
+      ["Travel", "15:00", "15:30"],
+    ],
+  );
+  assert.equal(withTravel([], 30).length, 0, "no classes, no travel");
+  assert.equal(withTravel([block(1, "09:00", "10:00")], 0).length, 1);
+
+  const timed = (min: number, cat = "study") =>
+    task(MON, "10:00:00", "11:00:00", {
+      status: "done",
+      elapsed_seconds: min * 60,
+      category_key: cat,
+    });
+  const lengths = realDurations([
+    timed(90),
+    timed(80),
+    timed(100),
+    timed(60, "fitness"),
+    timed(55, "fitness"),
+  ]);
+  assert.deepEqual(
+    lengths,
+    [{ key: "study", n: 3, planned: 60, actual: 90, ratio: 1.5 }],
+    "fitness has only two",
+  );
+}
+
+// rain only matters for outdoor-sounding plans in a wet hour
+{
+  const { rainClashes, skyWord } = await import("@/lib/weather");
+  const rain = Array.from({ length: 24 }, (_, h) => (h === 18 ? 80 : 10));
+  const f = { now: 20, high: 24, low: 15, rain, code: 61 };
+  const clashes = rainClashes(f, [
+    task(MON, "18:00:00", "19:00:00", { title: "Evening run" }),
+    task(MON, "18:00:00", "19:00:00", { title: "Revise SQL" }),
+    task(MON, "09:00:00", "10:00:00", { title: "Walk to the park" }),
+    task(MON, "18:00:00", "19:00:00", { title: "Football", status: "done" }),
+  ]);
+  assert.deepEqual(
+    clashes.map((c) => [c.task.title, c.chance]),
+    [["Evening run", 80]],
+  );
+  assert.equal(skyWord(0), "Clear");
+  assert.equal(skyWord(61), "Rain");
+  assert.equal(skyWord(95), "Storms");
+}
+
 console.log("planner checks passed");

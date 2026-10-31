@@ -11,6 +11,7 @@ import {
   goalTrend,
   heatmapCells,
   plannedVsActual,
+  realDurations,
   recommendations,
   workRhythm,
   type HeatmapActivity,
@@ -18,7 +19,15 @@ import {
 import { COLOURS, useCategories } from "@/lib/categories";
 import type { HeatmapConfig } from "@/lib/modes";
 import { callName } from "@/lib/personal";
-import { WEEKDAY_LABELS, addDays, isoDate, longDate, shortDate, weekStart } from "@/lib/time";
+import {
+  WEEKDAY_LABELS,
+  addDays,
+  fmtDuration,
+  isoDate,
+  longDate,
+  shortDate,
+  weekStart,
+} from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/insights")({
   head: () => ({
@@ -82,6 +91,7 @@ function InsightsPage() {
   const rhythm = useMemo(() => workRhythm(inRange.tasks, inRange.focus), [inRange]);
   const best = bestWindow(rhythm.byHour);
   const pva = useMemo(() => plannedVsActual(inRange.tasks, inRange.focus), [inRange]);
+  const lengths = useMemo(() => realDurations(inRange.tasks), [inRange]);
   const rate = completionRate(inRange.tasks, today);
   const weeks = Array.from({ length: Math.min(range, 8) }, (_, i) =>
     addDays(weekStart(today), -7 * (Math.min(range, 8) - 1 - i)),
@@ -244,6 +254,31 @@ function InsightsPage() {
                 )}
               </section>
             </div>
+
+            <section className="card p-5">
+              <h2 className={heading}>How long things really take</h2>
+              {lengths.length ? (
+                <ul className="mt-3 space-y-2">
+                  {lengths.slice(0, 6).map((r) => (
+                    <li key={r.key} className="text-body-sm">
+                      <span className="font-semibold">{label(r.key)}</span>: you plan about{" "}
+                      {fmtDuration(r.planned)} and it takes about {fmtDuration(r.actual)}
+                      {r.ratio > 1.2
+                        ? ". Give it a little more time."
+                        : r.ratio < 0.8
+                          ? ". You're quicker than you think."
+                          : ", spot on."}
+                      <span className="text-inksoft tnum"> ({r.n} timed)</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-body-sm text-inksoft">
+                  Start tasks with the Start button and finish them, and after three of a kind
+                  DayFlow shows how long they really take.
+                </p>
+              )}
+            </section>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <section className="card p-5">

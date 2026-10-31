@@ -5,7 +5,8 @@ import { acceptPlanChanges, type PlanAdd, type PlanMove } from "@/lib/ai-validat
 import { energyLevel } from "@/lib/mood";
 import { callName } from "@/lib/personal";
 import { BUILTIN_KEYS, categoryName } from "@/lib/planner-rules";
-import { blocksForDate, freeGaps, taskSpan, type Gap } from "@/lib/scheduler";
+import { blocksForDate, freeGaps, taskSpan, withTravel, type Gap } from "@/lib/scheduler";
+import { readUi } from "@/lib/modes";
 import { readSteps } from "@/lib/steps";
 import {
   WEEKDAY_FULL,
@@ -75,18 +76,20 @@ export const askPlanner = createServerFn({ method: "POST" })
     const db = context.supabase;
     const { today, now } = data;
     const until = addDays(today, DAYS - 1);
-    const [profile, blocks, tasks, deadlines, custom, mood] = await Promise.all([
+    const [profile, blocks, tasks, deadlines, custom, mood, prefs] = await Promise.all([
       db.from("profiles").select("*").eq("id", context.userId).maybeSingle(),
       db.from("timetable_blocks").select("*"),
       db.from("tasks").select("*").gte("date", addDays(today, -7)).lte("date", until),
       db.from("exams_deadlines").select("*").gte("date", today).lte("date", addDays(today, 45)),
       db.from("custom_categories").select("*"),
       db.from("mood_entries").select("energy").eq("date", today).maybeSingle(),
+      db.from("user_preferences").select("ui_preferences").maybeSingle(),
     ]);
-    for (const r of [profile, blocks, tasks, deadlines, custom, mood])
+    for (const r of [profile, blocks, tasks, deadlines, custom, mood, prefs])
       if (r.error) throw new Error(r.error.message);
 
     const wake = fmtTime(profile.data?.wake_time) || "07:00";
+    const commute = readUi(prefs.data?.ui_preferences).commute;
     const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
     const names = new Map<string, string>([
       ...BUILTIN_KEYS.map((k) => [k, categoryName(k)] as [string, string]),
@@ -99,7 +102,7 @@ export const askPlanner = createServerFn({ method: "POST" })
     const fixed: Record<string, Gap[]> = {};
     const days = Array.from({ length: DAYS }, (_, i) => {
       const date = addDays(today, i);
-      const classes = blocksForDate(blocks.data ?? [], date);
+      const classes = withTravel(blocksForDate(blocks.data ?? [], date), commute);
       const events = data.busy.filter((e) => e.date === date);
       fixed[date] = [
         ...classes.map((b) => ({ start: toMinutes(b.start_time), end: toMinutes(b.end_time) })),
