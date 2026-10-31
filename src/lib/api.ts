@@ -995,26 +995,55 @@ export function useAchievementData(enabled: boolean) {
     enabled,
     staleTime: 60_000,
     queryFn: async () => {
-      const [tasks, focus, habits, moods, runs, checklists, deadlines, goals, unlocked] =
-        await Promise.all([
-          supabase.from("tasks").select("*").order("date", { ascending: false }).limit(1000),
-          supabase
-            .from("focus_sessions")
-            .select("*")
-            .order("started_at", { ascending: false })
-            .limit(1000),
-          supabase.from("habit_logs").select("*").order("date", { ascending: false }).limit(1000),
-          supabase.from("mood_entries").select("*").order("date", { ascending: false }).limit(1000),
-          supabase
-            .from("checklist_runs")
-            .select("checklist_id,date,done")
-            .order("date", { ascending: false })
-            .limit(1000),
-          supabase.from("checklists").select("id,title,items"),
-          supabase.from("exams_deadlines").select("*"),
-          supabase.from("goals").select("*"),
-          supabase.from("achievements").select("*"),
-        ]);
+      const [
+        tasks,
+        focus,
+        habits,
+        moods,
+        runs,
+        checklists,
+        deadlines,
+        goals,
+        unlocked,
+        lifeGoals,
+        journal,
+        reviews,
+        dates,
+        meals,
+        expenses,
+      ] = await Promise.all([
+        supabase.from("tasks").select("*").order("date", { ascending: false }).limit(1000),
+        supabase
+          .from("focus_sessions")
+          .select("*")
+          .order("started_at", { ascending: false })
+          .limit(1000),
+        supabase.from("habit_logs").select("*").order("date", { ascending: false }).limit(1000),
+        supabase.from("mood_entries").select("*").order("date", { ascending: false }).limit(1000),
+        supabase
+          .from("checklist_runs")
+          .select("checklist_id,date,done")
+          .order("date", { ascending: false })
+          .limit(1000),
+        supabase.from("checklists").select("id,title,items"),
+        supabase.from("exams_deadlines").select("*"),
+        supabase.from("goals").select("*"),
+        supabase.from("achievements").select("*"),
+        supabase.from("life_goals").select("area,milestones,done_at"),
+        supabase
+          .from("journal_entries")
+          .select("date,body,gratitude,photos")
+          .order("date", { ascending: false })
+          .limit(1000),
+        supabase.from("reviews").select("period,answers"),
+        supabase.from("special_dates").select("id"),
+        supabase.from("meals").select("date,slot").order("date", { ascending: false }).limit(1000),
+        supabase
+          .from("expenses")
+          .select("date,amount")
+          .order("date", { ascending: false })
+          .limit(1000),
+      ]);
       return {
         tasks: unwrap(tasks),
         focus: unwrap(focus),
@@ -1025,6 +1054,12 @@ export function useAchievementData(enabled: boolean) {
         deadlines: unwrap(deadlines),
         goals: unwrap(goals),
         unlocked: unwrap(unlocked),
+        lifeGoals: unwrap(lifeGoals),
+        journal: unwrap(journal),
+        reviews: unwrap(reviews),
+        specialDates: unwrap(dates).length,
+        meals: unwrap(meals),
+        expenses: unwrap(expenses),
       };
     },
   });

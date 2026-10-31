@@ -2389,4 +2389,116 @@ assert.deepEqual(
   assert.equal(recoveryNote([], T), null, "no workouts, no nagging");
 }
 
+// weekly challenges and the newer achievements
+{
+  const { computeStats, standing, weeklyChallenges } = await import("@/lib/achievements");
+  const T = "2026-10-30";
+  const base = {
+    tasks: [],
+    focus: [],
+    habits: [],
+    moods: [],
+    runs: [],
+    checklists: [],
+    deadlines: [],
+    goals: [],
+    waterTarget: 2000,
+  };
+  const week = weeklyChallenges(base, T);
+  assert.equal(week.length, 3);
+  assert.equal(new Set(week.map((c) => c.key)).size, 3);
+  assert.ok(
+    week.every((c) => /^wk-20261026-[a-z0-9]+$/.test(c.key) && c.key.length <= 40),
+    "keys fit the table",
+  );
+  assert.deepEqual(
+    weeklyChallenges(base, "2026-10-26").map((c) => c.key),
+    week.map((c) => c.key),
+    "the same all week",
+  );
+  assert.notDeepEqual(
+    weeklyChallenges(base, "2026-11-02").map((c) => c.title),
+    week.map((c) => c.title),
+    "new ones next week",
+  );
+
+  const stats = computeStats(
+    {
+      ...base,
+      lifeGoals: [
+        {
+          area: "career",
+          done_at: "2026-10-01T00:00:00Z",
+          milestones: [
+            { title: "a", done: true },
+            { title: "b", done: true },
+          ] as never,
+        },
+        {
+          area: "health",
+          done_at: null,
+          milestones: [1, 2, 3, 4, 5].map((n) => ({ title: `m${n}` })) as never,
+        },
+      ],
+      journal: [
+        { date: T, body: "Good day", gratitude: "Family", photos: [] },
+        { date: "2026-10-29", body: "", gratitude: "", photos: [] },
+      ],
+      reviews: [
+        { period: "month", answers: { wins: "Kept going" } },
+        { period: "quarter", answers: { wins: "" } },
+      ],
+      specialDates: 5,
+      meals: Array.from({ length: 7 }, (_, i) => ({
+        date: addDays("2026-10-26", i),
+        slot: "dinner",
+      })),
+      expenses: [
+        { date: "2026-09-10", amount: 400 },
+        { date: "2026-10-10", amount: 900 },
+      ],
+      budget: 500,
+      savings: [{ target: 100, saved: 120 }],
+    },
+    T,
+  );
+  assert.deepEqual(
+    [
+      stats.bigGoals,
+      stats.milestonesDone,
+      stats.maxMilestones,
+      stats.goalsReached,
+      stats.journalEntries,
+      stats.gratitudeEntries,
+      stats.monthReviews,
+      stats.quarterReviews,
+      stats.mealWeeks,
+      stats.monthsInBudget,
+      stats.savingsReached,
+    ],
+    [2, 2, 5, 1, 1, 1, 1, 0, 1, 1, 1],
+  );
+  const s = standing(stats, new Set(), 80);
+  const earned = new Set(s.list.filter((a) => a.earned).map((a) => a.key));
+  for (const k of [
+    "dream-starter",
+    "milestone-maker",
+    "big-picture",
+    "dream-delivered",
+    "journal-starter",
+    "monthly-mirror",
+    "never-forget",
+    "meal-prepper",
+    "budget-keeper",
+    "saver",
+  ])
+    assert.ok(earned.has(k), `${k} should be earned`);
+  assert.ok(!earned.has("chapter-complete"), "an empty quarterly review doesn't count");
+  assert.equal(
+    s.xp,
+    80 + s.list.filter((a) => a.earned).reduce((sum, a) => sum + a.xp, 0),
+    "challenge XP adds on",
+  );
+}
+
 console.log("planner checks passed");
