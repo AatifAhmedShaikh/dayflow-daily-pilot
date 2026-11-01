@@ -2678,4 +2678,36 @@ assert.deepEqual(
   });
 }
 
+{
+  // Ask DayFlow: three messages in any rolling three days
+  const { allowanceFrom, ASK_LIMIT } = await import("@/lib/ask-limit");
+  const now = Date.parse("2026-11-01T12:00:00Z");
+  assert.equal(ASK_LIMIT, 3);
+  assert.deepEqual(allowanceFrom([], now), { left: 3, resetsAt: null });
+  assert.deepEqual(allowanceFrom(["2026-11-01T08:00:00Z"], now), { left: 2, resetsAt: null });
+  // full: the oldest of the three frees a message once it is three days old
+  assert.deepEqual(
+    allowanceFrom(["2026-11-01T08:00:00Z", "2026-10-31T09:00:00Z", "2026-10-30T10:00:00Z"], now),
+    { left: 0, resetsAt: "2026-11-02T10:00:00.000Z" },
+  );
+  // older than three days no longer counts, so the full set frees up
+  assert.deepEqual(allowanceFrom(["2026-10-28T09:00:00Z", "2026-10-29T09:00:00Z"], now), {
+    left: 3,
+    resetsAt: null,
+  });
+  // only the newest three count, and the reset comes from the third newest
+  assert.deepEqual(
+    allowanceFrom(
+      [
+        "2026-10-30T10:00:00Z",
+        "2026-10-31T09:00:00Z",
+        "2026-11-01T08:00:00Z",
+        "2026-10-30T11:00:00Z",
+      ],
+      now,
+    ),
+    { left: 0, resetsAt: "2026-11-02T11:00:00.000Z" },
+  );
+}
+
 console.log("planner checks passed");

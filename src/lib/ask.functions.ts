@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { acceptPlanChanges, type PlanAdd, type PlanMove } from "@/lib/ai-validate";
 import { energyLevel } from "@/lib/mood";
@@ -8,6 +10,7 @@ import { BUILTIN_KEYS, categoryName } from "@/lib/planner-rules";
 import { blocksForDate, freeGaps, taskSpan, withTravel, type Gap } from "@/lib/scheduler";
 import { readUi } from "@/lib/modes";
 import { localAnswer } from "@/lib/ask-local";
+import { ASK_LIMIT, ASK_WINDOW_MS, allowanceFrom } from "@/lib/ask-limit";
 import { readSteps } from "@/lib/steps";
 import {
   WEEKDAY_FULL,
@@ -77,12 +80,39 @@ export type AskResult = {
   offline?: boolean;
 };
 
+/** The questions this person asked in the last three days, newest first. */
+async function recentAsks(db: SupabaseClient<Database>, userId: string, nowMs: number) {
+  const r = await db
+    .from("ask_usage")
+    .select("asked_at")
+    .eq("user_id", userId)
+    .gte("asked_at", new Date(nowMs - ASK_WINDOW_MS).toISOString())
+    .order("asked_at", { ascending: false })
+    .limit(ASK_LIMIT);
+  if (r.error) throw new Error(r.error.message);
+  return (r.data ?? []).map((x) => x.asked_at);
+}
+
+/** How many questions are left. Enforced here, so the app can't get around it. */
+export const askAllowance = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const nowMs = Date.now();
+    return allowanceFrom(await recentAsks(context.supabase, context.userId, nowMs), nowMs);
+  });
+
 export const askPlanner = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => Input.parse(data))
   .handler(async ({ data, context }): Promise<AskResult> => {
     const db = context.supabase;
     const { today, now } = data;
+    // counted before anything else, so a slow or failed answer still uses one of the questions
+    const nowMs = Date.now();
+    if (allowanceFrom(await recentAsks(db, context.userId, nowMs), nowMs).left === 0)
+      throw new Error(`You've used your ${ASK_LIMIT} messages for now. Ask again later.`);
+    const inserted = await db.from("ask_usage").insert({ user_id: context.userId });
+    if (inserted.error) throw new Error(inserted.error.message);
     const until = addDays(today, DAYS - 1);
     const [profile, blocks, tasks, deadlines, custom, mood, prefs] = await Promise.all([
       db.from("profiles").select("*").eq("id", context.userId).maybeSingle(),
