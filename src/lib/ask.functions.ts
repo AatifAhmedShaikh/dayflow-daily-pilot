@@ -107,12 +107,15 @@ export const askPlanner = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<AskResult> => {
     const db = context.supabase;
     const { today, now } = data;
-    // counted before anything else, so a slow or failed answer still uses one of the questions
-    const nowMs = Date.now();
-    if (allowanceFrom(await recentAsks(db, context.userId, nowMs), nowMs).left === 0)
-      throw new Error(`You've used your ${ASK_LIMIT} messages for now. Ask again later.`);
+    // counted before the answer is worked out, so a slow one still uses a message. The
+    // database holds the limit (migration 0016) and makes two at once wait for each other.
     const inserted = await db.from("ask_usage").insert({ user_id: context.userId });
-    if (inserted.error) throw new Error(inserted.error.message);
+    if (inserted.error)
+      throw new Error(
+        inserted.error.message.includes("ask_limit")
+          ? `You've used your ${ASK_LIMIT} messages for now. Ask again later.`
+          : inserted.error.message,
+      );
     const until = addDays(today, DAYS - 1);
     const [profile, blocks, tasks, deadlines, custom, mood, prefs] = await Promise.all([
       db.from("profiles").select("*").eq("id", context.userId).maybeSingle(),
