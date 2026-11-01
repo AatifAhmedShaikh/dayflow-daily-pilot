@@ -46,6 +46,8 @@ function FitnessPage() {
   );
   const thisWeek = list.filter((w) => w.date >= weekStart(today)).length;
   const note2 = recoveryNote(list, today);
+  // workouts people typed themselves, so they can pick them again
+  const mine = [...Object.values(ui.fitnessPlan), ...list.map((w) => w.kind)];
 
   const log = () => {
     m.save.mutate(
@@ -89,27 +91,21 @@ function FitnessPage() {
             {[1, 2, 3, 4, 5, 6, 0].map((wd) => (
               <label key={wd} className="flex items-center gap-2">
                 <span className="w-10 shrink-0 text-meta font-semibold">{DAY_SHORT[wd]}</span>
-                <select
-                  aria-label={`${WEEKDAY_FULL[wd]} plan`}
+                <WorkoutSelect
+                  rest
+                  label={`${WEEKDAY_FULL[wd]} plan`}
                   value={ui.fitnessPlan[String(wd)] ?? ""}
-                  onChange={(e) =>
+                  mine={mine}
+                  onChange={(v) =>
                     updateUi.save((cur) => {
                       const plan = { ...cur.fitnessPlan };
-                      if (e.target.value) plan[String(wd)] = e.target.value;
+                      if (v) plan[String(wd)] = v;
                       else delete plan[String(wd)];
                       return { fitnessPlan: plan };
                     })
                   }
                   className="field-sm min-w-0 flex-1"
-                >
-                  <option value="">Not set</option>
-                  <option value="rest">Rest</option>
-                  {KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {k}
-                    </option>
-                  ))}
-                </select>
+                />
               </label>
             ))}
           </div>
@@ -130,13 +126,7 @@ function FitnessPage() {
         >
           <label>
             <span className="field-label">Workout</span>
-            <select value={kind} onChange={(e) => setKind(e.target.value)} className="field">
-              {KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {k}
-                </option>
-              ))}
-            </select>
+            <WorkoutSelect value={kind} onChange={setKind} mine={mine} className="field" />
           </label>
           <label>
             <span className="field-label">Minutes</span>
@@ -222,6 +212,73 @@ function FitnessPage() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+const CUSTOM = "__custom__";
+
+/** The usual workouts, ones typed before, and Custom… to type a new one. */
+function WorkoutSelect({
+  value,
+  onChange,
+  mine,
+  label,
+  rest,
+  className,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  mine: string[];
+  label?: string;
+  /** the weekly plan also offers Not set and Rest */
+  rest?: boolean;
+  className: string;
+}) {
+  const [typing, setTyping] = useState(false);
+  if (typing)
+    return (
+      <input
+        autoFocus
+        maxLength={40}
+        placeholder="Type your own, like Swimming"
+        aria-label={label}
+        className={className}
+        onBlur={(e) => {
+          const v = e.target.value.trim();
+          if (v) onChange(v);
+          setTyping(false);
+        }}
+        onKeyDown={(e) => {
+          // Enter keeps it, Escape goes back to the list without changing anything
+          if (e.key === "Escape") e.currentTarget.value = "";
+          if (e.key === "Enter" || e.key === "Escape") {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    );
+  const own = [...new Set([...mine, value])].filter((k) => k && k !== "rest" && !KINDS.includes(k));
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => (e.target.value === CUSTOM ? setTyping(true) : onChange(e.target.value))}
+      className={className}
+    >
+      {rest && (
+        <>
+          <option value="">Not set</option>
+          <option value="rest">Rest</option>
+        </>
+      )}
+      {[...KINDS, ...own].map((k) => (
+        <option key={k} value={k}>
+          {k}
+        </option>
+      ))}
+      <option value={CUSTOM}>Custom…</option>
+    </select>
   );
 }
 

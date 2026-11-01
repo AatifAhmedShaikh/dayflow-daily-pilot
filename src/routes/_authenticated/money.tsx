@@ -69,7 +69,7 @@ function MoneyPage() {
     [expenses.data, month, money],
   );
   const plan = savingsPlan(money, spend.total, today);
-  const tip = spendingTip(spend.categories);
+  const tip = spendingTip(spend.categories, today);
   const spentToday = (expenses.data ?? [])
     .filter((e) => e.date === today)
     .reduce((s, e) => s + Number(e.amount), 0);
@@ -177,22 +177,30 @@ function MoneyPage() {
                     </p>
                   ) : (
                     <p className="text-body-sm font-semibold text-rose">
-                      Today is {fmt(-pace.left)} over your {fmt(money.daily)} a day. A lighter day
-                      tomorrow evens it out.
+                      Today is {fmt(-pace.left)} over your {fmt(money.daily)} a day.{" "}
+                      {pace.oneDayFix
+                        ? "A lighter day tomorrow evens it out."
+                        : "If it was a one-off, keep the next few days light."}
                     </p>
                   )}
-                  <p className="text-body-sm">
-                    You've averaged <span className="tnum">{fmt(Math.round(pace.avg))}</span> a day
-                    this month
-                    {pace.monthly > 0
-                      ? `. Sticking to ${fmt(money.daily)} a day would save about ${fmt(pace.monthly)} a month.`
-                      : ", within your target."}
-                  </p>
+                  {pace.avg !== null && (
+                    <p className="text-body-sm">
+                      You've averaged <span className="tnum">{fmt(Math.round(pace.avg))}</span> a
+                      day this month
+                      {pace.monthly > 0
+                        ? `. Sticking to ${fmt(money.daily)} a day would save about ${fmt(pace.monthly)} a month.`
+                        : ", within your target."}
+                    </p>
+                  )}
                   {pace.spare !== null && (
                     <p className="text-body-sm">
                       {pace.spare >= 0
                         ? `Keep to it and about ${fmt(Math.floor(pace.spare))} of your budget is left to save this month.`
-                        : `At ${fmt(money.daily)} a day you'd go ${fmt(Math.ceil(-pace.spare))} over budget, so a lower daily target fits better.`}
+                        : `At ${fmt(money.daily)} a day you'd end the month ${fmt(Math.ceil(-pace.spare))} over budget.${
+                            plan.allowance !== null && plan.allowance > 0
+                              ? ` About ${fmt(Math.floor(plan.allowance))} a day keeps you within it.`
+                              : ""
+                          }`}
                     </p>
                   )}
                 </>
@@ -209,7 +217,7 @@ function MoneyPage() {
                   ) : (
                     <>
                       <strong>{g.title}</strong> is past its date with {fmt(g.left)} to go. Pick a
-                      new date to get a daily amount.
+                      new date for it under Saving for to get a daily amount.
                     </>
                   )}
                 </p>
@@ -467,16 +475,19 @@ function AddBill({
 }) {
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
-  const [day, setDay] = useState(1);
+  const [day, setDay] = useState("");
+  const dayN = Number(day);
+  const okDay = Number.isInteger(dayN) && dayN >= 1 && dayN <= 31;
   return (
     <form
       className="mt-3 flex flex-wrap items-end gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!name.trim()) return;
-        onAdd({ name: name.trim(), amount: Number(amount) || 0, day, active: true });
+        if (!name.trim() || !okDay) return;
+        onAdd({ name: name.trim(), amount: Number(amount) || 0, day: dayN, active: true });
         setName("");
         setAmount("");
+        setDay("");
       }}
     >
       <input
@@ -496,19 +507,18 @@ function AddBill({
         aria-label="Bill amount"
         className="field-sm w-24"
       />
-      <select
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={31}
         value={day}
-        onChange={(e) => setDay(Number(e.target.value))}
-        aria-label="Due on day"
-        className="field-sm"
-      >
-        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-          <option key={d} value={d}>
-            Day {d}
-          </option>
-        ))}
-      </select>
-      <DFButton size="sm" variant="outline" type="submit" disabled={!name.trim()}>
+        onChange={(e) => setDay(e.target.value)}
+        placeholder="Due day (1 to 31)"
+        aria-label="Due day of the month"
+        className="field-sm w-40"
+      />
+      <DFButton size="sm" variant="outline" type="submit" disabled={!name.trim() || !okDay}>
         Add bill
       </DFButton>
     </form>
@@ -549,7 +559,7 @@ function LimitEditor({
             else delete next[cat];
             onChange(next);
           }}
-          placeholder="None"
+          placeholder="No limit"
           aria-label={`Monthly limit for ${cat}`}
           className="field w-24"
         />
@@ -581,7 +591,6 @@ function Savings({
               <span className="font-semibold">{s.title}</span>
               <span className="tnum text-inksoft">
                 {fmt(s.saved)} of {fmt(s.target)}
-                {s.by ? ` · by ${longDate(s.by)}` : ""}
               </span>
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
@@ -590,6 +599,33 @@ function Savings({
                 style={{ width: `${Math.min(100, (s.saved / s.target) * 100)}%` }}
               />
             </div>
+            <label className="mt-2 flex items-center gap-2 text-meta text-inksoft">
+              By
+              <input
+                type="date"
+                value={s.by ?? ""}
+                min={isoDate()}
+                onChange={(e) =>
+                  onChange(
+                    money.savings.map((x) =>
+                      x.id === s.id
+                        ? {
+                            id: x.id,
+                            title: x.title,
+                            target: x.target,
+                            saved: x.saved,
+                            // clearing the date leaves the goal with none
+                            ...(e.target.value ? { by: e.target.value } : {}),
+                          }
+                        : x,
+                    ),
+                  )
+                }
+                aria-label={`Date for ${s.title}`}
+                className="field-sm w-40"
+              />
+              {!s.by && <span>No date yet</span>}
+            </label>
             <form
               className="mt-2 flex gap-2"
               onSubmit={(e) => {
@@ -610,7 +646,7 @@ function Savings({
                 type="number"
                 value={adding[s.id] ?? ""}
                 onChange={(e) => setAdding({ ...adding, [s.id]: e.target.value })}
-                placeholder="Add (or take out with a minus)"
+                placeholder="Add, or -100 to take out"
                 aria-label={`Add to ${s.title}`}
                 className="field-sm min-w-0 flex-1"
               />
@@ -667,15 +703,17 @@ function Savings({
           aria-label="Target amount"
           className="field-sm w-28"
         />
-        <input
-          type="date"
-          value={by}
-          min={isoDate()}
-          onChange={(e) => setBy(e.target.value)}
-          aria-label="By when (optional)"
-          title="By when (optional)"
-          className="field-sm"
-        />
+        <label className="flex items-center gap-2 text-meta text-inksoft">
+          By (optional)
+          <input
+            type="date"
+            value={by}
+            min={isoDate()}
+            onChange={(e) => setBy(e.target.value)}
+            aria-label="By when (optional)"
+            className="field-sm w-40"
+          />
+        </label>
         <DFButton
           size="sm"
           variant="outline"
