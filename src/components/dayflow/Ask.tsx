@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, ChevronRight, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -5,7 +6,8 @@ import { toast } from "sonner";
 import { DFButton } from "./Button";
 import { Sheet } from "./Sheet";
 import { useCalendarEvents, useProfile, useTaskMutations, useUi } from "@/lib/api";
-import { askPlanner, type AskResult } from "@/lib/ask.functions";
+import { askAllowance, askPlanner, type AskResult } from "@/lib/ask.functions";
+import { ASK_LIMIT } from "@/lib/ask-limit";
 import { eventsOn } from "@/lib/calendar";
 import { categoryPayload } from "@/lib/categories";
 import { askGreeting, callName } from "@/lib/personal";
@@ -45,11 +47,24 @@ export function AskDayFlow() {
 
   // one question at a time; Stop (or a new sheet) makes any late answer stale
   const [waiting, setWaiting] = useState<{ q: string; since: number } | null>(null);
+  const qc = useQueryClient();
+  const allowanceQ = useQuery({ queryKey: ["ask-allowance"], queryFn: () => askAllowance() });
+  const allowance = allowanceQ.data;
+  const out = allowance?.left === 0;
+  const opensAt = allowance?.resetsAt
+    ? new Date(allowance.resetsAt).toLocaleString("en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
   const [now, setNow] = useState(() => Date.now());
   const asked = useRef(0);
   const send = (q: string) => {
     const text = q.trim();
-    if (!text || waiting) return;
+    if (!text || waiting || out) return;
     const ticket = ++asked.current;
     setError(null);
     setWaiting({ q: text, since: Date.now() });
@@ -92,7 +107,10 @@ export function AskDayFlow() {
         (e: Error) =>
           ticket === asked.current && setError(e.message || "Something went wrong. Try again."),
       )
-      .finally(() => ticket === asked.current && setWaiting(null));
+      .finally(() => {
+        if (ticket === asked.current) setWaiting(null);
+        void qc.invalidateQueries({ queryKey: ["ask-allowance"] });
+      });
   };
   const stop = () => {
     asked.current++;
@@ -248,6 +266,14 @@ export function AskDayFlow() {
         )}
         <div ref={end} />
 
+        {allowance && (
+          <p className="text-meta text-inksoft">
+            {out
+              ? `You've used your ${ASK_LIMIT} messages for now. The next one opens ${opensAt}.`
+              : `${ASK_LIMIT} messages every 3 days. ${allowance.left} left.`}
+          </p>
+        )}
+
         <form
           className="sticky bottom-0 flex items-center gap-2 bg-cream pt-1"
           onSubmit={(e) => {
@@ -259,15 +285,22 @@ export function AskDayFlow() {
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             maxLength={500}
-            placeholder={turns.length ? "Ask a follow-up" : "Ask about your plan"}
+            placeholder={
+              out
+                ? "Messages are paused for now"
+                : turns.length
+                  ? "Ask a follow-up"
+                  : "Ask about your plan"
+            }
             aria-label="Your question"
+            disabled={out}
             className="field min-w-0 flex-1"
           />
           <DFButton
             type="submit"
             size="icon"
             aria-label="Send"
-            disabled={!question.trim() || !!waiting}
+            disabled={!question.trim() || !!waiting || out}
           >
             <ArrowUp size={18} aria-hidden />
           </DFButton>

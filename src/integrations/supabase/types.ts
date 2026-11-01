@@ -372,6 +372,24 @@ export type Database = {
           },
         ]
       }
+      ask_usage: {
+        Row: {
+          asked_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          asked_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          asked_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       food_logs: {
         Row: {
           calories: number
