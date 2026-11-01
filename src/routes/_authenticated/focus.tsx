@@ -50,6 +50,7 @@ function FocusPage() {
 
   const [minutes, setMinutes] = useState(25);
   const [taskId, setTaskId] = useState<string>("");
+  const [what, setWhat] = useState("");
   const [category, setCategory] = useState("study");
   const [, tick] = useState(0);
 
@@ -60,13 +61,14 @@ function FocusPage() {
     return () => clearInterval(id);
   }, [timer]);
 
-  const chosen = (tasks.data ?? []).find((x) => x.id === taskId);
+  const open = (tasks.data ?? []).filter((t) => t.status !== "done");
+  const chosen = open.find((x) => x.id === taskId);
   const left = timer ? secondsLeft(timer) : minutes * 60;
 
   function start() {
     haptic();
     writeFocus({
-      label: chosen?.title ?? "Focus session",
+      label: chosen?.title ?? (what.trim() || "Focus session"),
       taskId: chosen?.id ?? null,
       categoryKey: chosen ? (chosen.category_key ?? chosen.category) : category,
       minutes,
@@ -195,23 +197,35 @@ function FocusPage() {
                       onChange={setMinutes}
                     />
                   </div>
-                  <label className="mx-auto mt-5 block max-w-sm text-left">
+                  <div className="mx-auto mt-5 max-w-sm space-y-2 text-left">
                     <span className="field-label">Working on</span>
-                    <select
-                      value={taskId}
-                      onChange={(e) => setTaskId(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-line bg-paper px-3 text-body"
-                    >
-                      <option value="">Something else</option>
-                      {(tasks.data ?? [])
-                        .filter((t) => t.status !== "done")
-                        .map((t) => (
+                    {/* today's open tasks to pick from; anything else can be typed */}
+                    {open.length > 0 && (
+                      <select
+                        value={taskId}
+                        onChange={(e) => setTaskId(e.target.value)}
+                        aria-label="Working on"
+                        className="h-11 w-full rounded-xl border border-line bg-paper px-3 text-body"
+                      >
+                        {open.map((t) => (
                           <option key={t.id} value={t.id}>
                             {t.title}
                           </option>
                         ))}
-                    </select>
-                  </label>
+                        <option value="">Something else</option>
+                      </select>
+                    )}
+                    {!chosen && (
+                      <input
+                        value={what}
+                        maxLength={80}
+                        onChange={(e) => setWhat(e.target.value)}
+                        placeholder="What are you working on? (optional)"
+                        aria-label="What you're working on"
+                        className="h-11 w-full rounded-xl border border-line bg-paper px-3 text-body"
+                      />
+                    )}
+                  </div>
                   <div className="mx-auto mt-3 max-w-sm text-left">
                     {chosen ? (
                       <p className="text-meta text-inksoft">

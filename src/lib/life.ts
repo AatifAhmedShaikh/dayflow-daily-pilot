@@ -188,23 +188,36 @@ export function dailyPace(
 ) {
   const [y, m, d] = today.split("-").map(Number) as [number, number, number];
   const rest = new Date(y, m, 0).getDate() - d; // days after today
-  const avg = spentThisMonth / d;
+  // a week in before averaging, so one big day early on doesn't read as a habit
+  const avg = d >= 7 ? spentThisMonth / d : null;
+  const over = spentToday - target;
   const projected = spentThisMonth + Math.max(0, target - spentToday) + target * rest;
   return {
     left: target - spentToday,
+    // a day with nothing spent makes up a small overspend, not a big one
+    oneDayFix: over > 0 && over <= target,
     avg,
     // over a 30 day month, at the target instead of the current average
-    monthly: Math.max(0, Math.round((avg - target) * 30)),
-    spare: budget === null ? null : budget - projected,
+    monthly: avg === null ? 0 : Math.max(0, Math.round((avg - target) * 30)),
+    // once the budget is gone there's nothing left to plan with, and that's said already
+    spare: budget === null || spentThisMonth >= budget ? null : budget - projected,
   };
 }
 
 /** A tip when one kind of spending takes a big share: what trimming it by a fifth would free. */
-export function spendingTip(categories: { name: string; spent: number }[]): string | null {
+export function spendingTip(
+  categories: { name: string; spent: number }[],
+  today: string,
+): string | null {
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
   const total = categories.reduce((s, c) => s + c.spent, 0);
   const top = [...categories].sort((a, b) => b.spent - a.spent)[0];
-  if (!top || total <= 0 || top.spent / total < 0.35) return null;
-  return `${top.name} is ${Math.round((top.spent / total) * 100)}% of what you spend. Trimming it by a fifth would free about ${Math.round(top.spent * 0.2)} a month.`;
+  // one kind of spending, or the first few days, isn't a pattern yet
+  const kinds = categories.filter((c) => c.spent > 0).length;
+  if (!top || total <= 0 || kinds < 2 || d < 7 || top.spent / total < 0.35) return null;
+  // the month so far, carried on to the whole month
+  const month = (top.spent / d) * new Date(y, m, 0).getDate();
+  return `${top.name} is ${Math.round((top.spent / total) * 100)}% of what you spend. Trimming it by a fifth would free about ${Math.round(month * 0.2)} a month.`;
 }
 
 /* ---------------- exercise and nutrition suggestions ---------------- */

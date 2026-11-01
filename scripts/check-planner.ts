@@ -2575,6 +2575,17 @@ assert.deepEqual(
   assert.equal(pace.spare, 15000 - (9000 + 200 + 500 * 11));
   assert.equal(dailyPace(300, 9000, 0, "2026-10-20", null).monthly, 4500);
   assert.equal(dailyPace(300, 9000, 0, "2026-10-20", null).spare, null);
+  // the screenshot case: 10000 on the 1st against 10 a day and a 500 budget
+  const big = dailyPace(10, 10000, 10000, "2026-11-01", 500);
+  assert.equal(big.left, -9990);
+  assert.equal(big.oneDayFix, false, "one light day can't make up 9990");
+  assert.equal(big.avg, null, "no average on the first day of the month");
+  assert.equal(big.monthly, 0);
+  assert.equal(big.spare, null, "budget already gone, so no daily target advice");
+  // a small overspend is made up by one light day
+  assert.equal(dailyPace(300, 3000, 450, "2026-11-10", null).oneDayFix, true);
+  // a daily target the remaining budget can't cover
+  assert.equal(dailyPace(400, 2000, 0, "2026-11-10", 8000).spare, 8000 - (2000 + 400 + 400 * 20));
   const plan = savingsPlan(
     {
       budget: 15000,
@@ -2596,20 +2607,43 @@ assert.deepEqual(
   assert.equal(plan.daysLeft, 2, "the 30th and 31st");
   assert.equal(plan.allowance, (15000 - 6000 - 500 * 2) / 2);
   assert.equal(savingsPlan({ budget: null, savings: [] }, 0, "2026-10-30").allowance, null);
+  // 6000 on food by the 30th of a 31 day month comes to 6200 for the month
   assert.match(
-    spendingTip([
-      { name: "Food", spent: 6000 },
-      { name: "Travel", spent: 2000 },
-    ])!,
-    /^Food is 75% of what you spend\. Trimming it by a fifth would free about 1200/,
+    spendingTip(
+      [
+        { name: "Food", spent: 6000 },
+        { name: "Travel", spent: 2000 },
+      ],
+      "2026-10-30",
+    )!,
+    /^Food is 75% of what you spend\. Trimming it by a fifth would free about 1240 a month/,
   );
   assert.equal(
-    spendingTip([
-      { name: "Food", spent: 300 },
-      { name: "Travel", spent: 300 },
-      { name: "Fun", spent: 300 },
-    ]),
+    spendingTip(
+      [
+        { name: "Food", spent: 300 },
+        { name: "Travel", spent: 300 },
+        { name: "Fun", spent: 300 },
+      ],
+      "2026-10-30",
+    ),
     null,
+  );
+  assert.equal(
+    spendingTip([{ name: "Food", spent: 10000 }], "2026-11-20"),
+    null,
+    "one kind of spending is always 100%",
+  );
+  assert.equal(
+    spendingTip(
+      [
+        { name: "Food", spent: 900 },
+        { name: "Travel", spent: 100 },
+      ],
+      "2026-11-03",
+    ),
+    null,
+    "too early in the month",
   );
 
   const lose = exercisePlan({ kind: "lose", weight: 80, target: 72 });
