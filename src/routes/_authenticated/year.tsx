@@ -404,8 +404,9 @@ function YearUpload({
           </p>
           <input
             value={who}
-            onChange={(e) => setWho(e.target.value)}
-            maxLength={120}
+            // plain words only; the server refuses anything else
+            onChange={(e) => setWho(e.target.value.replace(/[^\p{L}\p{M}\p{N} &(),./+-]/gu, ""))}
+            maxLength={60}
             placeholder="Your column, e.g. B Tech year 3 (optional)"
             aria-label="Which program, year or group's dates to use"
             className={`${input} mt-3 h-11 w-full`}

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { EXPENSE_CATEGORIES, WORKOUT_KINDS } from "@/lib/life";
 import { normalizeFood, normalizeReceipt, normalizeWorkout } from "@/lib/ocr-parse";
 
 /**
@@ -38,18 +39,15 @@ const NO_DASHES = "Never use em dashes or en dashes.";
 export const readReceipt = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) =>
-    Photo.extend({
-      today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      categories: z.array(z.string().max(40)).min(1).max(20),
-    }).parse(data),
+    Photo.extend({ today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(data),
   )
   .handler(async ({ data }) => {
     const raw = await look(
-      `You read receipts, bills and payment screenshots (UPI, cards, wallets). Return JSON only: {"amount": the final total paid as a number, "merchant": "who was paid", "date": "YYYY-MM-DD" or null, "category": one of ${JSON.stringify(data.categories)}}. Use the grand total including tax and tip. If you can't read a total, use null. Don't invent anything. ${NO_DASHES}`,
+      `You read receipts, bills and payment screenshots (UPI, cards, wallets). Return JSON only: {"amount": the final total paid as a number, "merchant": "who was paid", "date": "YYYY-MM-DD" or null, "category": one of ${JSON.stringify(EXPENSE_CATEGORIES)}}. Use the grand total including tax and tip. If you can't read a total, use null. Don't invent anything. ${NO_DASHES}`,
       `Today is ${data.today}. Read this.`,
       data.images,
     );
-    return normalizeReceipt(raw, data.categories, data.today);
+    return normalizeReceipt(raw, EXPENSE_CATEGORIES, data.today);
   });
 
 export const readFood = createServerFn({ method: "POST" })
@@ -66,14 +64,12 @@ export const readFood = createServerFn({ method: "POST" })
 
 export const readWorkout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) =>
-    Photo.extend({ kinds: z.array(z.string().max(40)).min(1).max(20) }).parse(data),
-  )
+  .inputValidator((data: unknown) => Photo.parse(data))
   .handler(async ({ data }) => {
     const raw = await look(
-      `You read workout summaries from fitness apps and watches (Strava, Apple Fitness, Google Fit, Garmin, gym apps). Return JSON only: {"kind": the closest of ${JSON.stringify(data.kinds)}, "minutes": total duration in minutes, "effort": "easy" | "moderate" | "hard" | null, "note": one short line with distance, pace, calories or heart rate if shown}. Don't invent numbers that aren't shown. ${NO_DASHES}`,
+      `You read workout summaries from fitness apps and watches (Strava, Apple Fitness, Google Fit, Garmin, gym apps). Return JSON only: {"kind": the closest of ${JSON.stringify(WORKOUT_KINDS)}, "minutes": total duration in minutes, "effort": "easy" | "moderate" | "hard" | null, "note": one short line with distance, pace, calories or heart rate if shown}. Don't invent numbers that aren't shown. ${NO_DASHES}`,
       "Read this workout.",
       data.images,
     );
-    return normalizeWorkout(raw, data.kinds);
+    return normalizeWorkout(raw, WORKOUT_KINDS);
   });

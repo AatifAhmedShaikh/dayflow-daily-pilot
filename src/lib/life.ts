@@ -1,6 +1,31 @@
 import type { Json } from "@/integrations/supabase/types";
 import { daysUntil, isoDate } from "@/lib/time";
 
+/** What an expense can be filed under. The receipt reader picks from these too. */
+export const EXPENSE_CATEGORIES = [
+  "Food",
+  "Groceries",
+  "Travel",
+  "Rent",
+  "Bills",
+  "Shopping",
+  "Health",
+  "Study",
+  "Fun",
+  "Other",
+];
+
+/** The built-in workout types; the workout reader picks from these. */
+export const WORKOUT_KINDS = [
+  "Upper body",
+  "Lower body",
+  "Full body",
+  "Cardio",
+  "Yoga",
+  "Sport",
+  "Walk",
+];
+
 export const AREAS = [
   ["career", "Career"],
   ["education", "Education"],

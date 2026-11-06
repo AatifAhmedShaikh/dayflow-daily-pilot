@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/dayflow/States";
 import { useOwn, useOwnMutations, useUi, useUpdateUi } from "@/lib/api";
 import { billsDue, dailyPace, monthSpending, savingsPlan, spendingTip } from "@/lib/life";
 import { readReceipt } from "@/lib/life-ocr.functions";
+import { EXPENSE_CATEGORIES } from "@/lib/life";
 import { PhotoButton } from "@/components/dayflow/PhotoButton";
 import type { MoneyPrefs } from "@/lib/modes";
 import { addDays, isoDate, longDate, parseISODate } from "@/lib/time";
@@ -18,18 +19,7 @@ export const Route = createFileRoute("/_authenticated/money")({
   component: MoneyPage,
 });
 
-const CATEGORIES = [
-  "Food",
-  "Groceries",
-  "Travel",
-  "Rent",
-  "Bills",
-  "Shopping",
-  "Health",
-  "Study",
-  "Fun",
-  "Other",
-];
+const CATEGORIES = EXPENSE_CATEGORIES;
 const CURRENCIES = ["₹", "$", "€", "£", "¥", "AED", "SGD"];
 
 const monthOf = (iso: string) => `${iso.slice(0, 7)}-01`;
@@ -299,7 +289,7 @@ function MoneyPage() {
           <PhotoButton
             label="Scan a receipt"
             onRead={async (images) => {
-              const r = await readReceipt({ data: { images, today, categories: CATEGORIES } });
+              const r = await readReceipt({ data: { images, today } });
               if (r.amount) setAmount(String(r.amount));
               setCategory(r.category);
               setNote(r.note ?? "");

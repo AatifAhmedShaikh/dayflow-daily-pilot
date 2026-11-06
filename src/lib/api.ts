@@ -6,6 +6,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { useMemo } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { Constants, type Database, type Json } from "@/integrations/supabase/types";
 import { effectiveGoals } from "@/lib/planner-rules";
@@ -17,6 +18,7 @@ import { wellnessPrefs } from "@/lib/wellness";
 import { yearEvents } from "@/lib/year-calendar";
 import type { CalendarEvent } from "@/lib/calendar";
 import { readCalendar } from "@/lib/calendar.functions";
+import { unlockAchievements } from "@/lib/achievements.functions";
 import { detectCountry, holidayCalendarUrl, toHolidays } from "@/lib/holidays";
 
 type Tables = Database["public"]["Tables"];
@@ -994,93 +996,77 @@ export function useAchievementData(enabled: boolean) {
     queryKey: ["achievement-data"],
     enabled,
     staleTime: 60_000,
-    queryFn: async () => {
-      const [
-        tasks,
-        focus,
-        habits,
-        moods,
-        runs,
-        checklists,
-        deadlines,
-        goals,
-        unlocked,
-        lifeGoals,
-        journal,
-        reviews,
-        dates,
-        meals,
-        expenses,
-      ] = await Promise.all([
-        supabase.from("tasks").select("*").order("date", { ascending: false }).limit(1000),
-        supabase
-          .from("focus_sessions")
-          .select("*")
-          .order("started_at", { ascending: false })
-          .limit(1000),
-        supabase.from("habit_logs").select("*").order("date", { ascending: false }).limit(1000),
-        supabase.from("mood_entries").select("*").order("date", { ascending: false }).limit(1000),
-        supabase
-          .from("checklist_runs")
-          .select("checklist_id,date,done")
-          .order("date", { ascending: false })
-          .limit(1000),
-        supabase.from("checklists").select("id,title,items"),
-        supabase.from("exams_deadlines").select("*"),
-        supabase.from("goals").select("*"),
-        supabase.from("achievements").select("*"),
-        supabase.from("life_goals").select("area,milestones,done_at"),
-        supabase
-          .from("journal_entries")
-          .select("date,body,gratitude,photos")
-          .order("date", { ascending: false })
-          .limit(1000),
-        supabase.from("reviews").select("period,answers"),
-        supabase.from("special_dates").select("id"),
-        supabase.from("meals").select("date,slot").order("date", { ascending: false }).limit(1000),
-        supabase
-          .from("expenses")
-          .select("date,amount")
-          .order("date", { ascending: false })
-          .limit(1000),
-      ]);
-      return {
-        tasks: unwrap(tasks),
-        focus: unwrap(focus),
-        habits: unwrap(habits),
-        moods: unwrap(moods),
-        runs: unwrap(runs),
-        checklists: unwrap(checklists),
-        deadlines: unwrap(deadlines),
-        goals: unwrap(goals),
-        unlocked: unwrap(unlocked),
-        lifeGoals: unwrap(lifeGoals),
-        journal: unwrap(journal),
-        reviews: unwrap(reviews),
-        specialDates: unwrap(dates).length,
-        meals: unwrap(meals),
-        expenses: unwrap(expenses),
-      };
-    },
+    queryFn: () => loadAchievementData(supabase),
   });
 }
 
-/** Remembers achievements as earned; ones already stored stay as they were. */
+/** Someone's history for achievements, read through their own client (so only their rows). */
+export async function loadAchievementData(db: SupabaseClient<Database>) {
+  const [
+    tasks,
+    focus,
+    habits,
+    moods,
+    runs,
+    checklists,
+    deadlines,
+    goals,
+    unlocked,
+    lifeGoals,
+    journal,
+    reviews,
+    dates,
+    meals,
+    expenses,
+  ] = await Promise.all([
+    db.from("tasks").select("*").order("date", { ascending: false }).limit(1000),
+    db.from("focus_sessions").select("*").order("started_at", { ascending: false }).limit(1000),
+    db.from("habit_logs").select("*").order("date", { ascending: false }).limit(1000),
+    db.from("mood_entries").select("*").order("date", { ascending: false }).limit(1000),
+    db
+      .from("checklist_runs")
+      .select("checklist_id,date,done")
+      .order("date", { ascending: false })
+      .limit(1000),
+    db.from("checklists").select("id,title,items"),
+    db.from("exams_deadlines").select("*"),
+    db.from("goals").select("*"),
+    db.from("achievements").select("*"),
+    db.from("life_goals").select("area,milestones,done_at"),
+    db
+      .from("journal_entries")
+      .select("date,body,gratitude,photos")
+      .order("date", { ascending: false })
+      .limit(1000),
+    db.from("reviews").select("period,answers"),
+    db.from("special_dates").select("id"),
+    db.from("meals").select("date,slot").order("date", { ascending: false }).limit(1000),
+    db.from("expenses").select("date,amount").order("date", { ascending: false }).limit(1000),
+  ]);
+  return {
+    tasks: unwrap(tasks),
+    focus: unwrap(focus),
+    habits: unwrap(habits),
+    moods: unwrap(moods),
+    runs: unwrap(runs),
+    checklists: unwrap(checklists),
+    deadlines: unwrap(deadlines),
+    goals: unwrap(goals),
+    unlocked: unwrap(unlocked),
+    lifeGoals: unwrap(lifeGoals),
+    journal: unwrap(journal),
+    reviews: unwrap(reviews),
+    specialDates: unwrap(dates).length,
+    meals: unwrap(meals),
+    expenses: unwrap(expenses),
+  };
+}
+
+/** Stores what's newly earned. The server works it out from your own data and sets the XP. */
 export function useUnlockAchievements() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (rows: { key: string; xp: number }[]) => {
-      const uid = await currentUserId();
-      return unwrap(
-        await supabase
-          .from("achievements")
-          .upsert(
-            rows.map((r) => ({ ...r, user_id: uid })),
-            { onConflict: "user_id,key", ignoreDuplicates: true },
-          )
-          .select(),
-      );
-    },
+    mutationFn: () => unlockAchievements({ data: { today: isoDate() } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["achievement-data"] }),
   });
 }

@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/dayflow/States";
 import { useHabits, useLogHabit, useOwn, useOwnMutations, useUi, useUpdateUi } from "@/lib/api";
 import { exercisePlan, recoveryNote } from "@/lib/life";
 import { readWorkout } from "@/lib/life-ocr.functions";
+import { WORKOUT_KINDS } from "@/lib/life";
 import type { FitnessGoal } from "@/lib/modes";
 import { DAY_SHORT } from "@/lib/repeat";
 import { WEEKDAY_FULL, addDays, isoDate, longDate, weekStart, weekdayOf } from "@/lib/time";
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/fitness")({
   component: FitnessPage,
 });
 
-const KINDS = ["Upper body", "Lower body", "Full body", "Cardio", "Yoga", "Sport", "Walk"];
+const KINDS = WORKOUT_KINDS;
 const EFFORT = ["", "Easy", "Moderate", "Hard"];
 const GOALS: [FitnessGoal["kind"], string][] = [
   ["lose", "Lose weight"],
@@ -167,7 +168,7 @@ function FitnessPage() {
           <PhotoButton
             label="Read a workout screenshot"
             onRead={async (images) => {
-              const w = await readWorkout({ data: { images, kinds: KINDS } });
+              const w = await readWorkout({ data: { images } });
               setKind(w.kind);
               if (w.minutes) setMinutes(w.minutes);
               if (w.effort) setEffort(w.effort);

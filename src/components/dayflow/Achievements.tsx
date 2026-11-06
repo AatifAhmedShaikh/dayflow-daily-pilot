@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
 import { useAchievementData, usePrefs, useUi, useUnlockAchievements, useUpdateUi } from "@/lib/api";
-import { computeStats, standing, weeklyChallenges } from "@/lib/achievements";
+import { evaluate } from "@/lib/achievements";
 import { wellnessPrefs } from "@/lib/wellness";
 
 /** Every achievement with progress, plus XP and level. Off when rewards are switched off. */
@@ -14,24 +14,13 @@ export function useAchievements() {
   const waterTarget = wellnessPrefs(prefs.data?.wellness_preferences).water_target_ml ?? 2000;
   const result = useMemo(() => {
     if (!data.data) return null;
-    const unlockedAt = new Map(data.data.unlocked.map((u) => [u.key, u.unlocked_at]));
     const all = {
       ...data.data,
       waterTarget,
       budget: ui.money.budget,
       savings: ui.money.savings,
     };
-    const stats = computeStats(all);
-    // finished weekly challenges are stored like achievements, under wk- keys
-    const challengeXp = data.data.unlocked
-      .filter((u) => u.key.startsWith("wk-"))
-      .reduce((s, u) => s + u.xp, 0);
-    return {
-      stats,
-      unlockedAt,
-      challenges: weeklyChallenges(all),
-      ...standing(stats, new Set(unlockedAt.keys()), challengeXp),
-    };
+    return evaluate(all, data.data.unlocked);
   }, [data.data, waterTarget, ui.money.budget, ui.money.savings]);
   return { on: ui.rewards.on, notify: ui.rewards.notify, isLoading: data.isLoading, result };
 }
@@ -70,10 +59,7 @@ export function AchievementWatcher() {
     );
     if (!fresh.length && !challenges.length) return;
     [...fresh, ...challenges].forEach((a) => sent.current.add(a.key));
-    unlock.mutate([
-      ...fresh.map((a) => ({ key: a.key, xp: a.xp })),
-      ...challenges.map((c) => ({ key: c.key, xp: c.xp })),
-    ]);
+    unlock.mutate();
     if (!notify) return;
     for (const c of challenges)
       toast(`Weekly challenge done: ${c.title}`, { description: `+${c.xp} XP` });

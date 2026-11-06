@@ -812,6 +812,27 @@ export function standing(stats: Stats, kept: Set<string>, challengeXp = 0) {
   return { list, xp, ...levelFor(xp) };
 }
 
+/**
+ * Where someone stands, from their data and what's already stored. The app shows this and
+ * the server stores unlocks from it, so both agree on what's earned and what it's worth.
+ */
+export function evaluate(
+  all: AchievementData,
+  unlocked: { key: string; xp: number; unlocked_at: string }[],
+  today = isoDate(),
+) {
+  const unlockedAt = new Map(unlocked.map((u) => [u.key, u.unlocked_at]));
+  const stats = computeStats(all, today);
+  // finished weekly challenges are stored like achievements, under wk- keys
+  const challengeXp = unlocked.filter((u) => u.key.startsWith("wk-")).reduce((s, u) => s + u.xp, 0);
+  return {
+    stats,
+    unlockedAt,
+    challenges: weeklyChallenges(all, today),
+    ...standing(stats, new Set(unlockedAt.keys()), challengeXp),
+  };
+}
+
 /** Level n starts at 50·n·(n−1) XP: 100 for level 2, 300 for 3, 600 for 4, 4,500 for 10. */
 export function levelFor(xp: number) {
   const level = Math.floor((1 + Math.sqrt(1 + (2 * Math.max(0, xp)) / 25)) / 2);
