@@ -30,7 +30,12 @@ import {
 import { addDays, isoDate, longDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/timeline")({
-  head: () => ({ meta: [{ title: "Timeline | DayFlow" }] }),
+  head: () => ({
+    meta: [
+      { title: "Timeline | DayFlow" },
+      { name: "description", content: "Everything you did, day by day." },
+    ],
+  }),
   component: TimelinePage,
 });
 

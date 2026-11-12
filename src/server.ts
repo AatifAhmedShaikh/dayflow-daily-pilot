@@ -44,12 +44,39 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+/**
+ * Headers every answer carries: no guessing file types, no full addresses passed to other
+ * sites, and no showing DayFlow inside a frame on someone else's page (so a hidden copy
+ * can't be used to trick taps). The editor's own preview is left alone, as it runs in a frame.
+ */
+function withSecurityHeaders(request: Request, response: Response): Response {
+  const host = new URL(request.url).hostname;
+  const preview =
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host.startsWith("id-preview--") ||
+    host.endsWith(".lovableproject.com");
+  try {
+    const out = new Response(response.body, response);
+    out.headers.set("X-Content-Type-Options", "nosniff");
+    out.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (!preview) {
+      out.headers.set("X-Frame-Options", "SAMEORIGIN");
+      out.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
+    }
+    return out;
+  } catch {
+    // some answers (such as a protocol switch) can't be rebuilt: send them as they are
+    return response;
+  }
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return withSecurityHeaders(request, await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

@@ -103,6 +103,7 @@ export function useReminders() {
                 sleepTime: fmtTime(profile.data?.sleep_time) || "23:00",
                 wakeTime: fmtTime(profile.data?.wake_time) || "07:00",
                 name: callName(profile.data),
+                student: profile.data?.role !== "professional",
                 alerts: readUi(prefs.data?.ui_preferences).alerts,
               }),
             ),

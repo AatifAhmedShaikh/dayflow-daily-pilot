@@ -16,7 +16,16 @@ import { DAY_SHORT } from "@/lib/repeat";
 import { WEEKDAY_FULL, addDays, isoDate, longDate, weekStart, weekdayOf } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/fitness")({
-  head: () => ({ meta: [{ title: "Fitness | DayFlow" }] }),
+  head: () => ({
+    meta: [
+      { title: "Fitness | DayFlow" },
+      {
+        name: "description",
+        content:
+          "A weekly workout plan with rest days, a log of what you did, and a goal to train towards.",
+      },
+    ],
+  }),
   component: FitnessPage,
 });
 
@@ -69,7 +78,7 @@ function FitnessPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Life"
+          eyebrow="Track"
           title="Fitness"
           subtitle="A weekly plan with rest days, a log of what you did, and a word when it's time to recover."
         />

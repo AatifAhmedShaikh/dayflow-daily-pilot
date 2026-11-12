@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { expandEvents, icalUrl, providerOf } from "@/lib/calendar";
 
 const DAY = 86_400_000;
@@ -18,6 +19,7 @@ const Input = z.object({
  * never touches DayFlow's own data.
  */
 export const readCalendar = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => Input.parse(data))
   .handler(async ({ data }) => {
     let url = icalUrl(data.url);

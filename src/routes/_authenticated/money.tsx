@@ -15,7 +15,15 @@ import type { MoneyPrefs } from "@/lib/modes";
 import { addDays, isoDate, longDate, parseISODate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/money")({
-  head: () => ({ meta: [{ title: "Money | DayFlow" }] }),
+  head: () => ({
+    meta: [
+      { title: "Money | DayFlow" },
+      {
+        name: "description",
+        content: "Track spending against a budget, remember bills and save towards goals.",
+      },
+    ],
+  }),
   component: MoneyPage,
 });
 
@@ -86,7 +94,7 @@ function MoneyPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Life"
+          eyebrow="Track"
           title="Money"
           subtitle="What you spend, the bills that come round, and what you're saving for."
         />

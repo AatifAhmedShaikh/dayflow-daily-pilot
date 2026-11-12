@@ -51,6 +51,14 @@ async function imageToJpeg(file: Blob): Promise<string> {
   );
 }
 
+/**
+ * A photo made small enough to store and load quickly: at most 2000 px on its long edge,
+ * as a JPEG, turned the right way up.
+ */
+export async function shrinkPhoto(file: Blob): Promise<Blob> {
+  return (await fetch(await imageToJpeg(file))).blob();
+}
+
 async function readPdf(
   file: File,
   render: "always" | "if-scanned",

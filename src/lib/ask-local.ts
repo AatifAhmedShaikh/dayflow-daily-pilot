@@ -18,6 +18,23 @@ export type AskDay = {
   free_slots: { from: string; to: string; minutes: number }[];
 };
 
+const CRISIS =
+  /\b(kill(ing)? myself|suicid\w*|end(ing)? my life|take my (own )?life|want(ed)? to die|wanna die|self[- ]?harm\w*|hurt(ing)? myself|cut(ting)? myself|don'?t want to (live|be alive|be here any ?more)|no reason to live|better off dead|better off without me)\b/i;
+
+/**
+ * When someone tells a planner they're thinking of harming themselves, the plan can wait.
+ * This is answered by DayFlow itself, never left to the AI, and never counts as a message.
+ */
+export function crisisAnswer(question: string): string | null {
+  if (!CRISIS.test(question.replace(/[\u2018\u2019]/g, "'"))) return null;
+  return [
+    "I'm really sorry you're feeling this way, and I'm glad you said it. I'm only a planner, so I'm not the right help for this, but you don't have to carry it alone.",
+    "- If you might act on these thoughts, or you're in danger, call your local emergency number now.",
+    "- Talk to someone you trust today, or a crisis line. In India, Tele-MANAS is free at any hour on 14416. Elsewhere, findahelpline.com lists lines near you.",
+    "Your plans can wait. I'm here for them whenever you're ready.",
+  ].join("\n");
+}
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**

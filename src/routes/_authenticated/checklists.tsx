@@ -27,12 +27,12 @@ import { ListChecks } from "lucide-react";
 export const Route = createFileRoute("/_authenticated/checklists")({
   head: () => ({
     meta: [
-      { title: "Checklists | DayFlow" },
+      { title: "Routines | DayFlow" },
       {
         name: "description",
         content: "Reusable checklists and routines, with every version kept.",
       },
-      { property: "og:title", content: "Checklists | DayFlow" },
+      { property: "og:title", content: "Routines | DayFlow" },
       {
         property: "og:description",
         content: "Reusable checklists and routines, with every version kept.",
@@ -207,8 +207,8 @@ function ChecklistsPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Routines"
-          title="Checklists"
+          eyebrow="Track"
+          title="Routines"
           subtitle="Tick through them each day. Change one and save it as a new version, so you can always go back."
         />
 

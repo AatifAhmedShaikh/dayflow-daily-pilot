@@ -10,8 +10,6 @@ import {
   Download,
   Ellipsis,
   GraduationCap,
-  Hourglass,
-  ListChecks,
   LogOut,
   Settings,
   type LucideIcon,
@@ -48,23 +46,44 @@ const SECTIONS: Section[] = [
     pages: [{ to: "/today", label: "Today" }],
   },
   {
-    key: "calendar",
-    label: "Calendar",
+    key: "plan",
+    label: "Plan",
     icon: CalendarDays,
-    blurb: "Week, month, the whole year and special dates",
+    blurb: "Week, month, year, deadlines and special dates",
     pages: [
       { to: "/week", label: "Week" },
       { to: "/month", label: "Month" },
       { to: "/year", label: "Year" },
+      { to: "/deadlines", label: "Deadlines" },
       { to: "/dates", label: "Dates" },
     ],
   },
   {
-    key: "deadlines",
-    label: "Deadlines",
-    icon: Hourglass,
-    blurb: "Exams, bills and due dates",
-    pages: [{ to: "/deadlines", label: "Deadlines" }],
+    key: "track",
+    label: "Track",
+    icon: Sprout,
+    blurb: "Money, meals, fitness, journal and routines",
+    pages: [
+      { to: "/money", label: "Money" },
+      { to: "/meals", label: "Meals" },
+      { to: "/fitness", label: "Fitness" },
+      { to: "/journal", label: "Journal" },
+      { to: "/checklists", label: "Routines" },
+    ],
+  },
+  {
+    key: "progress",
+    label: "Progress",
+    icon: ChartColumn,
+    blurb: "Insights, goals, reviews and achievements",
+    pages: [
+      { to: "/insights", label: "Insights" },
+      { to: "/balance", label: "Goals" },
+      { to: "/life", label: "Big goals" },
+      { to: "/reflection", label: "Reflection" },
+      { to: "/achievements", label: "Achievements" },
+      { to: "/timeline", label: "Timeline" },
+    ],
   },
   {
     key: "focus",
@@ -73,39 +92,6 @@ const SECTIONS: Section[] = [
     icon: AlarmClock,
     blurb: "Focus timer, stopwatch and alarms",
     pages: [{ to: "/focus", label: "Clock" }],
-  },
-  {
-    key: "progress",
-    label: "Progress",
-    icon: ChartColumn,
-    blurb: "Insights, goals and reflection",
-    pages: [
-      { to: "/insights", label: "Insights" },
-      { to: "/balance", label: "Goals" },
-      { to: "/reflection", label: "Reflection" },
-      { to: "/achievements", label: "Achievements" },
-      { to: "/timeline", label: "Timeline" },
-    ],
-  },
-  {
-    key: "life",
-    label: "Life",
-    icon: Sprout,
-    blurb: "Big goals, journal, money, meals and fitness",
-    pages: [
-      { to: "/life", label: "Big goals" },
-      { to: "/journal", label: "Journal" },
-      { to: "/money", label: "Money" },
-      { to: "/meals", label: "Meals" },
-      { to: "/fitness", label: "Fitness" },
-    ],
-  },
-  {
-    key: "checklists",
-    label: "Checklists",
-    icon: ListChecks,
-    blurb: "Routines you repeat",
-    pages: [{ to: "/checklists", label: "Checklists" }],
   },
   {
     key: "academics",
@@ -118,7 +104,7 @@ const SECTIONS: Section[] = [
     key: "settings",
     label: "Settings",
     icon: Settings,
-    blurb: "Timetable, calendars and reminders",
+    blurb: "Your fixed week, calendars and reminders",
     pages: [
       { to: "/settings", label: "Settings" },
       { to: "/connect", label: "How to connect" },
@@ -127,8 +113,9 @@ const SECTIONS: Section[] = [
   },
 ];
 
-// phones get the four everyday sections as tabs; the rest sit under "More"
-const TAB_KEYS = ["today", "calendar", "deadlines", "focus"];
+// phones get the four everyday sections as tabs: the day, the plan, what you track and how
+// it's going. Clock sits under "More", as Start at the top already opens a timer.
+const TAB_KEYS = ["today", "plan", "track", "progress"];
 
 const sectionOf = (pathname: string) =>
   SECTIONS.find((s) => s.pages.some((p) => pathname.startsWith(p.to)));

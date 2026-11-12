@@ -914,6 +914,8 @@ assert.equal(
 );
 assert.equal(countPhrase(2, 1, 1), "2 classes, 1 event and 1 task");
 assert.equal(countPhrase(0, 3), "3 tasks");
+assert.equal(countPhrase(2, 1, 0, false), "2 commitments and 1 task", "no classes, no 'classes'");
+assert.equal(countPhrase(1, 0, 0, false), "1 commitment");
 
 /* public holidays and festivals for the country you're in */
 assert.equal(
@@ -2742,6 +2744,27 @@ assert.deepEqual(
     ),
     { left: 0, resetsAt: "2026-11-02T11:00:00.000Z" },
   );
+}
+
+{
+  // Ask DayFlow answers distress itself, and doesn't mistake everyday words for it
+  const { crisisAnswer } = await import("@/lib/ask-local");
+  for (const q of [
+    "i want to kill myself",
+    "I don\u2019t want to live anymore",
+    "thinking about suicide lately",
+    "I keep hurting myself",
+    "everyone would be better off without me",
+  ])
+    assert.match(crisisAnswer(q) ?? "", /emergency number.*\n.*14416/s, q);
+  for (const q of [
+    "this deadline is killing me",
+    "when am I free tomorrow?",
+    "cut my study time in half",
+    "I'm dying to finish this project",
+    "move my flexible tasks",
+  ])
+    assert.equal(crisisAnswer(q), null, q);
 }
 
 console.log("planner checks passed");

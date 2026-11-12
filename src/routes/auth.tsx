@@ -2,6 +2,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { LEGAL_READY } from "@/lib/site";
 import { lovable } from "@/integrations/lovable/index";
 import { DFButton } from "@/components/dayflow/Button";
 import { DayPreview } from "@/components/dayflow/DayPreview";
@@ -313,6 +314,27 @@ function AuthPage() {
             No email needed. Your progress is saved on this device, and you can add an email later.
           </p>
         </>
+      )}
+
+      {mode !== "forgot" && (
+        <p className="mt-5 text-meta leading-relaxed text-inksoft">
+          By continuing you confirm you're 13 or older
+          {LEGAL_READY ? (
+            <>
+              {" "}
+              and agree to the{" "}
+              <Link to="/terms" className="underline">
+                Terms
+              </Link>{" "}
+              and{" "}
+              <Link to="/privacy" className="underline">
+                Privacy
+              </Link>{" "}
+              page
+            </>
+          ) : null}
+          .
+        </p>
       )}
 
       <div className="mt-7 space-y-2 text-body-sm">

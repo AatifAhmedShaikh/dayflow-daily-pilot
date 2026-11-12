@@ -19,21 +19,44 @@ import { DayPreview } from "@/components/dayflow/DayPreview";
 import { REMEMBERED_NAME } from "@/lib/personal";
 import { continueAsGuest, guestError, hasSavedGuest } from "@/lib/guest";
 import { useAuth } from "@/hooks/useAuth";
+import { LEGAL_READY, SITE_URL } from "@/lib/site";
+
+const TITLE = "DayFlow: your day, planned around what's fixed";
+const DESCRIPTION =
+  "Give DayFlow your fixed hours once. It plans work, study, fitness, rest and personal time around them, and keeps your tasks, deadlines and routines in one calm place.";
+
+/** Sign-in tokens this browser holds mean a returning person, who gets the opening screen. */
+const SIGNED_IN = "/^sb-.*-auth-token$/";
+const RETURNING_SCRIPT = `try{if(Object.keys(localStorage).some(function(k){return ${SIGNED_IN}.test(k)})||document.cookie.indexOf("dayflow_guest=")>-1)document.documentElement.classList.add("returning")}catch(e){}`;
 
 export const Route = createFileRoute("/")({
-  ssr: false,
+  // rendered on the server, so search engines and link previews get the page itself
   head: () => ({
     meta: [
-      { title: "DayFlow: your day, planned around what's fixed" },
+      { title: TITLE },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: TITLE },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:url", content: SITE_URL },
+      { name: "twitter:title", content: TITLE },
+      { name: "twitter:description", content: DESCRIPTION },
+    ],
+    links: [{ rel: "canonical", href: SITE_URL }],
+    scripts: [
+      // someone already signed in here is on their way to Today: don't flash this page at them
+      { children: RETURNING_SCRIPT },
       {
-        name: "description",
-        content:
-          "Give DayFlow your timetable once. It plans study, fitness, rest and personal time around it.",
-      },
-      { property: "og:title", content: "DayFlow: your day, planned around what's fixed" },
-      {
-        property: "og:description",
-        content: "A calm daily planner for students and early-career professionals.",
+        type: "application/ld+json",
+        children: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "WebApplication",
+          name: "DayFlow",
+          url: SITE_URL,
+          description: DESCRIPTION,
+          applicationCategory: "ProductivityApplication",
+          operatingSystem: "Any",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+        }),
       },
     ],
   }),
@@ -44,8 +67,11 @@ function Entry() {
   const { session, loading } = useAuth();
   const navigate = useNavigate();
   const [name, setName] = useState("");
+  // set by the script in the head before anything is drawn
+  const [returning, setReturning] = useState(false);
 
   useEffect(() => {
+    setReturning(document.documentElement.classList.contains("returning"));
     try {
       setName(localStorage.getItem(REMEMBERED_NAME) ?? "");
     } catch {
@@ -53,13 +79,20 @@ function Entry() {
     }
   }, []);
 
+  // not signed in after all (an expired sign-in, say): show the page
+  useEffect(() => {
+    if (loading || session) return;
+    document.documentElement.classList.remove("returning");
+    setReturning(false);
+  }, [loading, session]);
+
   useEffect(() => {
     if (!loading && session) navigate({ to: "/today", replace: true });
   }, [loading, session, navigate]);
 
-  if (loading || session) {
+  if (session || (returning && loading)) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-paper">
+      <div data-opening className="flex min-h-screen items-center justify-center bg-paper">
         <div className="text-center">
           <img
             src="/logo.png"
@@ -84,12 +117,12 @@ const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Camera,
     title: "Snap your timetable",
-    body: "A photo or screenshot of your college or office week. DayFlow reads it, or you type it in.",
+    body: "A photo or screenshot of your class, work or shift week. DayFlow reads it, or you type it in.",
   },
   {
     icon: CalendarDays,
     title: "See every free hour",
-    body: "The gaps between classes and meetings show up on one timeline, with your calendars beside them.",
+    body: "The gaps between your fixed times show up on one timeline, with your calendars beside them.",
   },
   {
     icon: Sparkles,
@@ -121,7 +154,7 @@ function Landing({ known }: { known: string }) {
   const tryLabel = savedGuest ? "Pick up where you left off" : "Try it without an account";
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-paper text-ink">
+    <div data-landing className="min-h-screen overflow-x-clip bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-line/70 bg-paper/80 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between gap-3 px-4 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5">
@@ -166,7 +199,7 @@ function Landing({ known }: { known: string }) {
                 style={delay(0)}
               >
                 <span className="size-1.5 rounded-full bg-olive" />
-                For students and early-career professionals
+                For anyone with a fixed week and a life around it
               </p>
               <h1
                 className="mt-5 text-[42px] font-extrabold leading-[0.98] tracking-[-0.035em] animate-rise sm:text-[60px] lg:text-[68px]"
@@ -185,8 +218,9 @@ function Landing({ known }: { known: string }) {
                 className="mt-6 max-w-[34rem] text-[17px] leading-relaxed text-inksoft animate-rise sm:text-[19px]"
                 style={delay(160)}
               >
-                Give DayFlow your classes or office hours once. It finds the free time around them
-                and fills it with study, workouts, friends and real rest, and tells you why.
+                Give DayFlow your classes, work hours or shifts once. It finds the free time around
+                them and fills it with focused work, workouts, friends and real rest, and tells you
+                why.
               </p>
               <div
                 className="mt-8 flex flex-col gap-3 animate-rise sm:flex-row sm:items-center"
@@ -303,7 +337,7 @@ function Landing({ known }: { known: string }) {
                 icon={Scale}
                 tone="sky"
                 title="Weekly balance"
-                body="Set targets for study, fitness, friends and rest, then see where the week actually went."
+                body="Set targets for work, study, fitness, friends and rest, then see where the week actually went."
               >
                 <div className="mt-5 space-y-2">
                   {[
@@ -350,7 +384,7 @@ function Landing({ known }: { known: string }) {
                 icon={Check}
                 tone="olive"
                 title="Built for real weeks"
-                body="Attendance and grades for students, checklists for routines, reminders on your phone, and a calendar from week to year."
+                body="Money, meals, fitness and a journal, routines you repeat, reminders on your phone, a calendar from week to year, and attendance and grades if you study."
               />
             </div>
           </div>
@@ -395,9 +429,21 @@ function Landing({ known }: { known: string }) {
             <img src="/logo.png" alt="" width={20} height={20} className="size-5" />
             DayFlow · your day, planned
           </span>
-          <Link to="/auth" search={{ mode: "signin" }} className="hover:text-ink">
-            Sign in
-          </Link>
+          <span className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {LEGAL_READY && (
+              <>
+                <Link to="/privacy" className="hover:text-ink">
+                  Privacy
+                </Link>
+                <Link to="/terms" className="hover:text-ink">
+                  Terms
+                </Link>
+              </>
+            )}
+            <Link to="/auth" search={{ mode: "signin" }} className="hover:text-ink">
+              Sign in
+            </Link>
+          </span>
         </div>
       </footer>
     </div>

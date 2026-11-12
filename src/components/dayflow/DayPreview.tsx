@@ -1,4 +1,4 @@
-import { Check, GraduationCap, Sparkles, Timer } from "lucide-react";
+import { Check, Flag, Sparkles, Timer } from "lucide-react";
 
 /**
  * A static, animated picture of the Today screen for signed-out visitors.
@@ -12,14 +12,14 @@ export function DayPreview({ className = "" }: { className?: string }) {
         <p className="mt-0.5 font-display text-[22px] font-extrabold leading-tight tracking-tight">
           Good morning, Sam
         </p>
-        <p className="mt-1 text-[13px] text-inksoft">2 classes and 3 tasks left today.</p>
+        <p className="mt-1 text-[13px] text-inksoft">2 commitments and 3 tasks left today.</p>
 
         <div className="mt-4 rounded-2xl border border-olive/25 bg-olive/10 p-4">
           <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-olive">
             <span className="size-2 rounded-full bg-olive animate-pulse-ring" />
             Right now
           </p>
-          <p className="mt-1 text-[17px] font-extrabold leading-snug">Data Structures lecture</p>
+          <p className="mt-1 text-[17px] font-extrabold leading-snug">Weekly team meeting</p>
           <p className="text-[12px] text-inksoft tnum">Until 11:00 · 35m left</p>
           <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-olive/15">
             <div
@@ -61,17 +61,17 @@ export function DayPreview({ className = "" }: { className?: string }) {
             </div>
           </li>
           <Row time="14:00" end="15:30">
-            <Block colour="olive" title="DBMS lab" tag="Fixed" />
+            <Block colour="olive" title="Client call" tag="Fixed" />
           </Row>
           <Row time="16:00" end="17:00">
-            <Block colour="sky" title="Revise normalisation" tag="Revision" />
+            <Block colour="sky" title="Finish the report" tag="Deep work" />
           </Row>
           <Row time="Any">
             <div className="flex flex-1 items-center gap-2 py-1">
               <span className="grid size-4 place-items-center rounded-full bg-olive text-cream">
                 <Check size={11} strokeWidth={3} />
               </span>
-              <span className="text-inksoft line-through">Submit OS assignment</span>
+              <span className="text-inksoft line-through">Pay the phone bill</span>
             </div>
           </Row>
         </ol>
@@ -97,11 +97,11 @@ export function DayPreview({ className = "" }: { className?: string }) {
         style={{ "--d": "1500ms" } as React.CSSProperties}
       >
         <span className="grid size-8 place-items-center rounded-xl bg-rose/15 text-rose">
-          <GraduationCap size={16} />
+          <Flag size={16} />
         </span>
         <span className="leading-tight">
-          <span className="block text-[13px] font-bold">DBMS exam in 4 days</span>
-          <span className="block text-[11px] text-inksoft">3 of 5 revision sessions done</span>
+          <span className="block text-[13px] font-bold">Presentation in 4 days</span>
+          <span className="block text-[11px] text-inksoft">3 of 5 prep sessions done</span>
         </span>
       </div>
     </div>

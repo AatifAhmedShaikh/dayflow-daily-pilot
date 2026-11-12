@@ -7,6 +7,16 @@ import { readYearCalendars, type YearCalendar } from "@/lib/year-calendar";
 export type Mode = "general" | "study" | "builder" | "training" | "planning";
 export type ThemeName = "light" | "calm" | "dark" | "contrast";
 
+/** What a week can be built around. Someone can pick several, or none. */
+export const WEEK_FILLS: { key: string; label: string }[] = [
+  { key: "classes", label: "Classes" },
+  { key: "job", label: "A job" },
+  { key: "shifts", label: "Shifts" },
+  { key: "home", label: "Running a home" },
+  { key: "business", label: "My own business" },
+  { key: "own", label: "My own time" },
+];
+
 export const MODES: { key: Mode; label: string; blurb: string }[] = [
   { key: "general", label: "Everything", blurb: "The whole day at once." },
   { key: "study", label: "Study", blurb: "Syllabus, deadlines and revision." },
@@ -63,6 +73,8 @@ export type UiPrefs = {
   intention: { date: string; text: string } | null;
   /** things to do one day, with no date yet */
   someday: { id: string; title: string }[];
+  /** what fills their week, from setup (keys of WEEK_FILLS) */
+  fills: string[];
   /** checklists that show up on Today at a part of the day, by checklist title */
   routines: Routine[];
   /** achievements and XP: shown at all, and whether unlocking one pops up a note */
@@ -121,6 +133,7 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     holidays: typeof r.holidays?.country === "string" ? r.holidays : null,
     alarms: readAlarms(r.alarms),
     alerts: Array.isArray(r.alerts) ? r.alerts.filter((k) => typeof k === "string") : [],
+    fills: Array.isArray(r.fills) ? r.fills.filter((k) => WEEK_FILLS.some((f) => f.key === k)) : [],
     someday: Array.isArray(r.someday)
       ? r.someday.filter((x) => typeof x?.id === "string" && typeof x?.title === "string")
       : [],

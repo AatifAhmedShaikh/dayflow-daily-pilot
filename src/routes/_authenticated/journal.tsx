@@ -9,10 +9,16 @@ import { DFButton } from "@/components/dayflow/Button";
 import { EmptyState } from "@/components/dayflow/States";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserId, useOwn, useOwnMutations, type Row } from "@/lib/api";
+import { shrinkPhoto } from "@/lib/file-reader";
 import { addDays, daysUntil, isoDate, longDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/journal")({
-  head: () => ({ meta: [{ title: "Journal | DayFlow" }] }),
+  head: () => ({
+    meta: [
+      { title: "Journal | DayFlow" },
+      { name: "description", content: "A private daily journal with gratitude, notes and photos." },
+    ],
+  }),
   component: JournalPage,
 });
 
@@ -50,7 +56,7 @@ function JournalPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Life"
+          eyebrow="Track"
           title="Journal"
           subtitle="A few lines a day, a moment of thanks, and photos you want to keep. Only you can see it."
         />
@@ -146,8 +152,8 @@ function EntryEditor({ date, entry }: { date: string; entry: Entry | undefined }
   const addPhotos = async (files: FileList | null) => {
     const list = [...(files ?? [])].slice(0, MAX_PHOTOS - photos.length);
     if (!list.length) return;
-    if (list.some((f) => f.size > 5 * 1024 * 1024)) {
-      toast.error("Photos need to be under 5 MB each.");
+    if (list.some((f) => f.size > 25 * 1024 * 1024)) {
+      toast.error("Photos need to be under 25 MB each.");
       return;
     }
     setUploading(true);
@@ -155,12 +161,18 @@ function EntryEditor({ date, entry }: { date: string; entry: Entry | undefined }
       const uid = await currentUserId();
       const paths: string[] = [];
       for (const f of list) {
-        const ext =
-          (f.name.split(".").pop() ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        // stored small, so entries open quickly on mobile data; a format this browser
+        // can't redraw goes up as it is
+        const small = await shrinkPhoto(f).catch(() => null);
+        const body = small ?? f;
+        if (body.size > 5 * 1024 * 1024) throw new Error("That photo is too big. Try a JPG.");
+        const ext = small
+          ? "jpg"
+          : (f.name.split(".").pop() ?? "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
         const path = `${uid}/${date}/${crypto.randomUUID()}.${ext}`;
         const { error } = await supabase.storage
           .from("journal")
-          .upload(path, f, { contentType: f.type });
+          .upload(path, body, { contentType: small ? "image/jpeg" : f.type });
         if (error) throw new Error(error.message);
         paths.push(path);
       }
