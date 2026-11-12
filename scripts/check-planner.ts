@@ -914,6 +914,8 @@ assert.equal(
 );
 assert.equal(countPhrase(2, 1, 1), "2 classes, 1 event and 1 task");
 assert.equal(countPhrase(0, 3), "3 tasks");
+assert.equal(countPhrase(2, 1, 0, false), "2 commitments and 1 task", "no classes, no 'classes'");
+assert.equal(countPhrase(1, 0, 0, false), "1 commitment");
 
 /* public holidays and festivals for the country you're in */
 assert.equal(

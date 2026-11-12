@@ -664,6 +664,17 @@ function TodayPage() {
     !closed &&
     (tasks.data ?? []).some((t) => t.status !== "skipped");
 
+  // Today stays calm: of the cards that need an answer, only the most pressing shows until asked
+  const needs = [
+    overrun && "overrun",
+    finishedYet.length > 0 && "finished",
+    showLoad && "load",
+    risks.length > 0 && "risks",
+    wrapUp && "wrap",
+  ].filter(Boolean);
+  const [allNeeds, setAllNeeds] = useState(false);
+  const needShown = (key: string) => allNeeds || needs[0] === key;
+
   return (
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
@@ -672,7 +683,13 @@ function TodayPage() {
           title={isToday ? greetingLine(now ?? 9 * 60, name) : longDate(date)}
           subtitle={
             isToday && now !== null && !tasks.isLoading && !blocks.isLoading
-              ? daySummary({ entries, now, date, deadlines: deadlines.data ?? [] })
+              ? daySummary({
+                  entries,
+                  now,
+                  date,
+                  deadlines: deadlines.data ?? [],
+                  student: profile.data?.role !== "professional",
+                })
               : undefined
           }
         />
@@ -830,7 +847,8 @@ function TodayPage() {
               </section>
             )}
 
-            {overrun && (
+            {/* the cards that need an answer: one at a time, most pressing first */}
+            {overrun && needShown("overrun") && (
               <section
                 aria-label="Running over"
                 className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-5"
@@ -847,29 +865,7 @@ function TodayPage() {
               </section>
             )}
 
-            {risks.length > 0 && (
-              <section
-                aria-label="Deadlines at risk"
-                className="rounded-2xl border border-rose/30 bg-rose/8 p-5"
-              >
-                <p className="caps text-rose">At risk</p>
-                <ul className="mt-2 space-y-1.5">
-                  {risks.slice(0, 3).map((r) => (
-                    <li key={r.deadline.id} className="text-body-sm">
-                      <span className="font-semibold">{r.deadline.title}</span>: {r.reason}.
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  to="/deadlines"
-                  className="mt-3 inline-block text-meta font-semibold underline"
-                >
-                  Open Deadlines
-                </Link>
-              </section>
-            )}
-
-            {finishedYet.length > 0 && (
+            {finishedYet.length > 0 && needShown("finished") && (
               <section aria-label="Did you finish these?" className="card p-5">
                 <p className="caps text-olive">Quick check-in</p>
                 <ul className="mt-2 divide-y divide-line">
@@ -907,11 +903,54 @@ function TodayPage() {
               </section>
             )}
 
-            {isToday && now !== null && (
-              <TodayRoutines date={date} minute={now} wake={wake} sleep={sleep} />
+            {showLoad && needShown("load") && (
+              <section
+                aria-label="Too much planned"
+                className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-5"
+              >
+                <span className="min-w-[14rem] flex-1">
+                  <span className="block text-lead font-bold">
+                    {isToday ? "The rest of today is overfull" : "This day is overfull"}
+                  </span>
+                  <span className="block text-body-sm text-inksoft">
+                    About {fmtDuration(load.need)} planned, {fmtDuration(load.free)} free
+                    {tired ? " for a low-energy day" : ""}.
+                    {load.movable.length === 0 &&
+                      " Nothing here is flexible, so moving something with a set time would help."}
+                  </span>
+                </span>
+                {load.movable.length > 0 && (
+                  <DFButton size="sm" onClick={moveFlexible}>
+                    Move {load.movable.length} flexible{" "}
+                    {load.movable.length === 1 ? "task" : "tasks"} to tomorrow
+                  </DFButton>
+                )}
+              </section>
             )}
 
-            {wrapUp && (
+            {risks.length > 0 && needShown("risks") && (
+              <section
+                aria-label="Deadlines at risk"
+                className="rounded-2xl border border-rose/30 bg-rose/8 p-5"
+              >
+                <p className="caps text-rose">At risk</p>
+                <ul className="mt-2 space-y-1.5">
+                  {risks.slice(0, 3).map((r) => (
+                    <li key={r.deadline.id} className="text-body-sm">
+                      <span className="font-semibold">{r.deadline.title}</span>: {r.reason}.
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  to="/deadlines"
+                  className="mt-3 inline-block text-meta font-semibold underline"
+                >
+                  Open Deadlines
+                </Link>
+              </section>
+            )}
+
+            {wrapUp && needShown("wrap") && (
               <section
                 aria-label="Evening wrap-up"
                 className="flex flex-wrap items-center gap-3 rounded-2xl border border-sky/30 bg-sky/10 p-5"
@@ -932,6 +971,21 @@ function TodayPage() {
                 </span>
                 <DFButton onClick={() => setShutdownOpen(true)}>Close the day</DFButton>
               </section>
+            )}
+            {needs.length > 1 && !allNeeds && (
+              <button
+                type="button"
+                onClick={() => setAllNeeds(true)}
+                className="-mt-2 text-left text-body-sm font-semibold text-olive underline"
+              >
+                {needs.length - 1 === 1
+                  ? "1 more thing needs a look"
+                  : `${needs.length - 1} more things need a look`}
+              </button>
+            )}
+
+            {isToday && now !== null && (
+              <TodayRoutines date={date} minute={now} wake={wake} sleep={sleep} />
             )}
 
             {briefing && !tasks.isLoading && !blocks.isLoading && (
@@ -962,31 +1016,6 @@ function TodayPage() {
               balance={balance}
               onToggleDone={toggleDone}
             />
-
-            {showLoad && (
-              <section
-                aria-label="Too much planned"
-                className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber/40 bg-amber/10 p-5"
-              >
-                <span className="min-w-[14rem] flex-1">
-                  <span className="block text-lead font-bold">
-                    {isToday ? "The rest of today is overfull" : "This day is overfull"}
-                  </span>
-                  <span className="block text-body-sm text-inksoft">
-                    About {fmtDuration(load.need)} planned, {fmtDuration(load.free)} free
-                    {tired ? " for a low-energy day" : ""}.
-                    {load.movable.length === 0 &&
-                      " Nothing here is flexible, so moving something with a set time would help."}
-                  </span>
-                </span>
-                {load.movable.length > 0 && (
-                  <DFButton size="sm" onClick={moveFlexible}>
-                    Move {load.movable.length} flexible{" "}
-                    {load.movable.length === 1 ? "task" : "tasks"} to tomorrow
-                  </DFButton>
-                )}
-              </section>
-            )}
 
             <section
               onTouchStart={(e) => {

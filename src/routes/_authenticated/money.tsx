@@ -94,7 +94,7 @@ function MoneyPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Life"
+          eyebrow="Track"
           title="Money"
           subtitle="What you spend, the bills that come round, and what you're saving for."
         />

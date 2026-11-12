@@ -73,7 +73,7 @@ function MealsPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Life"
+          eyebrow="Track"
           title="Meals"
           subtitle="Track calories and protein, and plan the week's meals so what to eat is already answered."
         />

@@ -37,7 +37,7 @@ function BigGoalsPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Life"
+          eyebrow="Progress"
           title="Big goals"
           subtitle="Goals for each part of your life, broken into milestones you can actually plan."
         />

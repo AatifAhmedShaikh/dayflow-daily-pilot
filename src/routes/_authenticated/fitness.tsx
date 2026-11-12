@@ -78,7 +78,7 @@ function FitnessPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Life"
+          eyebrow="Track"
           title="Fitness"
           subtitle="A weekly plan with rest days, a log of what you did, and a word when it's time to recover."
         />

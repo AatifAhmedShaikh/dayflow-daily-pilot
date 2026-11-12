@@ -49,10 +49,13 @@ export type Pronouns = "he" | "she" | "they";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** "2 classes, 1 event and 1 task" */
-export function countPhrase(classes: number, tasks: number, events = 0): string {
+/**
+ * "2 classes, 1 event and 1 task". Fixed times are "classes" for someone who has classes
+ * and "commitments" for everyone else.
+ */
+export function countPhrase(classes: number, tasks: number, events = 0, student = true): string {
   const parts = [
-    classes && plural(classes, "class", "classes"),
+    classes && (student ? plural(classes, "class", "classes") : plural(classes, "commitment")),
     events && plural(events, "event"),
     tasks && plural(tasks, "task"),
   ].filter(Boolean);
@@ -67,7 +70,10 @@ export function daySummary(args: {
   now: number;
   date: string;
   deadlines: Deadline[];
+  /** false for someone with no classes, so their fixed times aren't called classes */
+  student?: boolean;
 }): string {
+  const student = args.student ?? true;
   const solid = args.entries.filter((e) => e.kind === "fixed" || e.kind === "task");
   const tasks = solid.filter((e) => e.kind === "task");
   const done = tasks.filter((e) => e.status === "done").length;
@@ -80,7 +86,7 @@ export function daySummary(args: {
   if (!solid.length) {
     parts.push(
       weekday === 0 || weekday === 6
-        ? `No classes today. Enjoy your ${WEEKDAY_FULL[weekday]}.`
+        ? `${student ? "No classes" : "Nothing fixed"} today. Enjoy your ${WEEKDAY_FULL[weekday]}.`
         : "Nothing's fixed today, so the day is yours to shape.",
     );
   } else if (!ahead.length) {
@@ -93,7 +99,9 @@ export function daySummary(args: {
     const events = ahead.filter((e) => e.block && isCalendarBlock(e.block)).length;
     const classes = ahead.filter((e) => e.kind === "fixed").length - events;
     const next = ahead.find((e) => !e.anytime && e.start > args.now);
-    parts.push(`${countPhrase(classes, ahead.length - classes - events, events)} left today.`);
+    parts.push(
+      `${countPhrase(classes, ahead.length - classes - events, events, student)} left today.`,
+    );
     if (next) parts.push(`Next up: ${next.title} at ${fromMinutes(next.start)}.`);
     if (done) parts.push(`You've already finished ${plural(done, "thing")}.`);
   }

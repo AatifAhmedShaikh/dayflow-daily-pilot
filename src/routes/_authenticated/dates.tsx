@@ -45,7 +45,7 @@ function DatesPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Calendar"
+          eyebrow="Plan"
           title="Special dates"
           subtitle="Birthdays, anniversaries and other days that come round every year, with a reminder before each."
         />

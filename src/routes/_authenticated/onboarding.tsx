@@ -16,9 +16,12 @@ import {
   useGoalMutations,
   useGoals,
   useProfile,
+  useUi,
   useUpdateProfile,
+  useUpdateUi,
   type Category,
 } from "@/lib/api";
+import { WEEK_FILLS } from "@/lib/modes";
 import { fmtTime, isoDate, weekStart } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
@@ -40,8 +43,8 @@ export const Route = createFileRoute("/_authenticated/onboarding")({
 
 const PRIORITY_OPTIONS: { key: Category; label: string }[] = [
   { key: "study", label: "Studying" },
+  { key: "career", label: "Work and career" },
   { key: "coding", label: "Coding / side projects" },
-  { key: "career", label: "Career & applications" },
   { key: "fitness", label: "Fitness" },
   { key: "friends", label: "Friends" },
   { key: "family", label: "Family" },
@@ -63,6 +66,9 @@ const DEFAULT_TARGETS: Record<string, { value: number; unit: string }> = {
 function Onboarding() {
   const navigate = useNavigate();
   const profile = useProfile();
+  const prefs = useUi();
+  const { ui } = prefs;
+  const updateUi = useUpdateUi();
   const updateProfile = useUpdateProfile();
   const blockM = useBlockMutations();
   const goalM = useGoalMutations(weekStart(isoDate()));
@@ -70,7 +76,10 @@ function Onboarding() {
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
-  const [role, setRole] = useState<"student" | "professional">("student");
+  const [fills, setFills] = useState<string[]>([]);
+  // grades and attendance are for people with classes; everyone else skips them
+  const role = fills.includes("classes") ? "student" : "professional";
+  const touchedPriorities = useRef(false);
   const [wake, setWake] = useState("07:00");
   const [sleep, setSleep] = useState("23:00");
   const [blocks, setBlocks] = useState<BlockDraft[]>([]);
@@ -82,11 +91,14 @@ function Onboarding() {
   // redoing setup starts from what you already have, not a blank page
   const filled = useRef(false);
   useEffect(() => {
-    if (filled.current || !profile.data || !existing.data) return;
+    if (filled.current || !profile.data || !existing.data || prefs.isLoading) return;
     filled.current = true;
     const p = profile.data;
     setName(p.name ?? "");
-    if (p.role === "student" || p.role === "professional") setRole(p.role);
+    // someone who set up before this question existed keeps what they chose then
+    setFills(
+      ui.fills.length ? ui.fills : p.onboarded ? [p.role === "student" ? "classes" : "job"] : [],
+    );
     if (p.wake_time) setWake(fmtTime(p.wake_time));
     if (p.sleep_time) setSleep(fmtTime(p.sleep_time));
     if (p.priorities?.length) setPriorities(p.priorities);
@@ -101,7 +113,7 @@ function Onboarding() {
         type: b.type,
       })),
     );
-  }, [profile.data, existing.data]);
+  }, [profile.data, existing.data, prefs.isLoading, ui.fills]);
 
   const displayName = name;
   const firstName = displayName.trim().split(/\s+/)[0] ?? "";
@@ -138,6 +150,7 @@ function Onboarding() {
           target_unit: target.unit,
         });
       }
+      updateUi.save({ fills });
       await updateProfile.mutateAsync({
         name: displayName.trim(),
         role,
@@ -209,20 +222,28 @@ function Onboarding() {
                   </label>
 
                   <fieldset>
-                    <legend className={labelClass}>You're currently</legend>
-                    <div className="flex gap-2">
-                      {(["student", "professional"] as const).map((r) => (
-                        <button
-                          key={r}
-                          onClick={() => setRole(r)}
-                          aria-pressed={role === r}
-                          className={`flex-1 rounded-xl border px-4 py-3 text-body font-semibold ${
-                            role === r ? "border-ink bg-ink text-cream" : "border-line bg-cream"
-                          }`}
-                        >
-                          {r === "student" ? "A student" : "Working"}
-                        </button>
-                      ))}
+                    <legend className={labelClass}>What fills your week? Pick any that fit.</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {WEEK_FILLS.map((f) => {
+                        const on = fills.includes(f.key);
+                        return (
+                          <button
+                            key={f.key}
+                            type="button"
+                            onClick={() =>
+                              setFills((prev) =>
+                                on ? prev.filter((k) => k !== f.key) : [...prev, f.key],
+                              )
+                            }
+                            aria-pressed={on}
+                            className={`rounded-xl border px-3.5 py-2.5 text-body font-semibold ${
+                              on ? "border-ink bg-ink text-cream" : "border-line bg-cream"
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   </fieldset>
 
@@ -248,7 +269,19 @@ function Onboarding() {
                   </div>
                 </div>
 
-                <DFButton className="mt-7 w-full" onClick={() => setStep(1)}>
+                <DFButton
+                  className="mt-7 w-full"
+                  onClick={() => {
+                    // a first guess at what matters, unless they've already chosen
+                    if (!redoing && !touchedPriorities.current)
+                      setPriorities(
+                        fills.includes("classes")
+                          ? ["study", "fitness", "friends"]
+                          : ["career", "fitness", "family"],
+                      );
+                    setStep(1);
+                  }}
+                >
                   Next
                 </DFButton>
               </section>
@@ -265,8 +298,10 @@ function Onboarding() {
                   Now the parts you can't move.
                 </h1>
                 <p className="mt-3 text-lead text-inksoft">
-                  Classes, lectures, shifts, standing meetings. Upload a photo, screenshot or PDF of
-                  your timetable, or type it in. You only do this once.
+                  {fills.includes("classes") ? "Classes, lectures, " : "Work hours, "}
+                  shifts, standing meetings, school runs: anything at the same time each week.
+                  Upload a photo, screenshot or PDF of your schedule, or type it in. You only do
+                  this once, and you can skip it for now.
                 </p>
 
                 <div className="mt-6">
@@ -315,11 +350,12 @@ function Onboarding() {
                     return (
                       <button
                         key={p.key}
-                        onClick={() =>
+                        onClick={() => {
+                          touchedPriorities.current = true;
                           setPriorities((prev) =>
                             on ? prev.filter((x) => x !== p.key) : [...prev, p.key],
-                          )
-                        }
+                          );
+                        }}
                         aria-pressed={on}
                         className={`rounded-xl border px-3.5 py-2.5 text-body font-semibold ${
                           on ? "border-ink bg-ink text-cream" : "border-line bg-cream"

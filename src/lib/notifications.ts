@@ -83,6 +83,8 @@ export function planReminders(args: {
   /** for the good-morning summary */
   wakeTime?: string;
   name?: string;
+  /** false for someone with no classes, so the morning note doesn't call their day "classes" */
+  student?: boolean;
   /** fixed blocks you asked to be told about the moment they start ("block:<id>") */
   alerts?: string[];
 }): PlannedReminder[] {
@@ -181,7 +183,7 @@ export function planReminders(args: {
       name: args.name,
       funFact: s.fun_facts,
       firstUp: first
-        ? `${countPhrase(args.blocks.length, planned.length)} today, first up ${first.title} at ${fromMinutes(first.at)}.`
+        ? `${countPhrase(args.blocks.length, planned.length, 0, args.student ?? true)} today, first up ${first.title} at ${fromMinutes(first.at)}.`
         : null,
     }),
   );

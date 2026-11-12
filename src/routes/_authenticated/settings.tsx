@@ -218,7 +218,7 @@ function SettingsPage() {
       original.type !== d.type ||
       original.weekday !== d.weekday;
     if (!changed) return;
-    if (!d.title.trim()) return void toast.error("A class needs a name.");
+    if (!d.title.trim()) return void toast.error("This needs a name.");
     if (d.start_time >= d.end_time) return void toast.error(`"${d.title}" ends before it starts.`);
     blockM.update.mutate(
       {
@@ -432,7 +432,7 @@ function SettingsPage() {
               <div className="mt-3 space-y-2">
                 {(
                   [
-                    ["classes", "Before classes and fixed blocks"],
+                    ["classes", "Before your fixed times"],
                     ["tasks", "Before things you planned"],
                     ["deadlines", "The evening before and the morning of a deadline"],
                     ["focus", "When a focus session or timed task ends"],
@@ -775,7 +775,7 @@ function SampleNotifications() {
     },
     {
       key: "class",
-      label: "Class starting",
+      label: "Fixed time starting",
       title: cls?.title ?? "Computer Networks",
       body: cls?.location ? `Starting now · ${cls.location}` : "Starting now",
     },
@@ -1593,7 +1593,7 @@ function NotificationSetup() {
             : permission === "default"
               ? [
                   "Get reminders as phone or desktop notifications.",
-                  "Before classes, planned tasks, deadlines and bedtime, even when DayFlow is closed.",
+                  "Before fixed times, planned tasks, deadlines and bedtime, even when DayFlow is closed.",
                 ]
               : push
                 ? [

@@ -117,12 +117,12 @@ const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Camera,
     title: "Snap your timetable",
-    body: "A photo or screenshot of your college or office week. DayFlow reads it, or you type it in.",
+    body: "A photo or screenshot of your class, work or shift week. DayFlow reads it, or you type it in.",
   },
   {
     icon: CalendarDays,
     title: "See every free hour",
-    body: "The gaps between classes and meetings show up on one timeline, with your calendars beside them.",
+    body: "The gaps between your fixed times show up on one timeline, with your calendars beside them.",
   },
   {
     icon: Sparkles,
@@ -199,7 +199,7 @@ function Landing({ known }: { known: string }) {
                 style={delay(0)}
               >
                 <span className="size-1.5 rounded-full bg-olive" />
-                For students and early-career professionals
+                For anyone with a fixed week and a life around it
               </p>
               <h1
                 className="mt-5 text-[42px] font-extrabold leading-[0.98] tracking-[-0.035em] animate-rise sm:text-[60px] lg:text-[68px]"
@@ -218,8 +218,9 @@ function Landing({ known }: { known: string }) {
                 className="mt-6 max-w-[34rem] text-[17px] leading-relaxed text-inksoft animate-rise sm:text-[19px]"
                 style={delay(160)}
               >
-                Give DayFlow your classes or office hours once. It finds the free time around them
-                and fills it with study, workouts, friends and real rest, and tells you why.
+                Give DayFlow your classes, work hours or shifts once. It finds the free time around
+                them and fills it with focused work, workouts, friends and real rest, and tells you
+                why.
               </p>
               <div
                 className="mt-8 flex flex-col gap-3 animate-rise sm:flex-row sm:items-center"
@@ -336,7 +337,7 @@ function Landing({ known }: { known: string }) {
                 icon={Scale}
                 tone="sky"
                 title="Weekly balance"
-                body="Set targets for study, fitness, friends and rest, then see where the week actually went."
+                body="Set targets for work, study, fitness, friends and rest, then see where the week actually went."
               >
                 <div className="mt-5 space-y-2">
                   {[
@@ -383,7 +384,7 @@ function Landing({ known }: { known: string }) {
                 icon={Check}
                 tone="olive"
                 title="Built for real weeks"
-                body="Attendance and grades for students, checklists for routines, reminders on your phone, and a calendar from week to year."
+                body="Money, meals, fitness and a journal, routines you repeat, reminders on your phone, a calendar from week to year, and attendance and grades if you study."
               />
             </div>
           </div>

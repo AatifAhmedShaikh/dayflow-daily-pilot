@@ -56,7 +56,7 @@ function JournalPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Life"
+          eyebrow="Track"
           title="Journal"
           subtitle="A few lines a day, a moment of thanks, and photos you want to keep. Only you can see it."
         />

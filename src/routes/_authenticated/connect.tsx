@@ -133,7 +133,7 @@ const GUIDES: Record<Service, Guide> = {
     ],
     help: [
       "Make sure the due dates are visible in the screenshot. The To-do page shows them beside each assignment.",
-      "Lots of classes? Take a few screenshots as you scroll. You can choose up to 8 at once.",
+      "A long list? Take a few screenshots as you scroll. You can choose up to 8 at once.",
       "Do it again whenever new work is posted. Anything already on your Deadlines board is skipped.",
     ],
     privacy:
