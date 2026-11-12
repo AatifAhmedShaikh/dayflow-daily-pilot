@@ -9,7 +9,15 @@ import { useTrash, useTrashMutations, type Task } from "@/lib/api";
 import { fmtTime, isoDate, longDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/trash")({
-  head: () => ({ meta: [{ title: "Recently deleted | DayFlow" }] }),
+  head: () => ({
+    meta: [
+      { title: "Recently deleted | DayFlow" },
+      {
+        name: "description",
+        content: "Tasks you deleted in the last 30 days, ready to bring back.",
+      },
+    ],
+  }),
   component: TrashPage,
 });
 

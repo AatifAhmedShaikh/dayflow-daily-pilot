@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, lazy, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
+import { SITE_URL } from "@/lib/site";
 import { supabase } from "@/integrations/supabase/client";
 
 import appCss from "../styles.css?url";
@@ -51,19 +52,25 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         name: "description",
         content:
-          "DayFlow takes your fixed timetable once, then helps you plan study, fitness, rest and personal time around it.",
+          "DayFlow takes your fixed hours once, then helps you plan work, study, fitness, rest and personal time around them.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "DayFlow" },
+      { property: "og:title", content: "DayFlow: plan the day around what's already fixed" },
+      {
+        property: "og:description",
+        content:
+          "A calm daily planner that fits your tasks, goals and rest around your fixed hours.",
+      },
+      { property: "og:image", content: `${SITE_URL}/og.png` },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: "DayFlow: your day, planned around what's fixed" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: `${SITE_URL}/og.png` },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400;500;600;700&display=swap",
-      },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
@@ -77,7 +84,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // the home page's head script may mark a returning person on this tag before React starts
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>

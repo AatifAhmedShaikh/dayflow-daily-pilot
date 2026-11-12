@@ -11,7 +11,15 @@ import { dateLabel, nextOccurrence } from "@/lib/life";
 import { daysUntil, isoDate, longDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/dates")({
-  head: () => ({ meta: [{ title: "Special dates | DayFlow" }] }),
+  head: () => ({
+    meta: [
+      { title: "Special dates | DayFlow" },
+      {
+        name: "description",
+        content: "Birthdays, anniversaries and other dates that come round each year.",
+      },
+    ],
+  }),
   component: DatesPage,
 });
 

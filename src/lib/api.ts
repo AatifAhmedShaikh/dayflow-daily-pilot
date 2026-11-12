@@ -1367,6 +1367,14 @@ export function useResetAccount() {
   return useMutation({
     mutationFn: async () => {
       const uid = await currentUserId();
+      // journal photos are files, so they go before the entries that point to them
+      const entries = await supabase.from("journal_entries").select("photos").eq("user_id", uid);
+      if (entries.error) throw new Error(entries.error.message);
+      const photos = entries.data.flatMap((e) => (Array.isArray(e.photos) ? e.photos : []));
+      if (photos.length) {
+        const gone = await supabase.storage.from("journal").remove(photos as string[]);
+        if (gone.error) throw new Error(gone.error.message);
+      }
       for (const table of MY_TABLES) {
         const { error } = await supabase.from(table).delete().eq("user_id", uid);
         if (error) throw new Error(error.message);

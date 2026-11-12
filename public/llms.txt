@@ -1,0 +1,22 @@
+# DayFlow
+
+> DayFlow is a calm daily planner. You give it your fixed hours once (classes, work, shifts, standing meetings) and it plans tasks, goals and rest around them.
+
+DayFlow runs in the browser and installs to a phone's home screen. It is free to use, with or without an account.
+
+## What it does
+
+- Day, week, month and year views, with free time shown between fixed commitments
+- Tasks with steps, repeats, deadlines and reminders, and a countdown for big days
+- Suggestions for free time, each with a reason, that you accept or dismiss
+- Ask DayFlow: questions about your own plan in plain words
+- Routines and checklists, a focus timer, a stopwatch and alarms
+- Weekly goals, reviews, achievements and a timeline of what you did
+- Life tracking: money and bills, meals with calories and protein, fitness, journal and special dates
+- Reads a photo of a timetable, syllabus, deadline list, receipt, meal or workout
+- Shows Google and Outlook calendars beside the plan
+
+## Pages
+
+- [Home](https://dayflow-daily-pilot.lovable.app/): what DayFlow is and how it works
+- [Sign in or sign up](https://dayflow-daily-pilot.lovable.app/auth): create an account, or try it as a guest

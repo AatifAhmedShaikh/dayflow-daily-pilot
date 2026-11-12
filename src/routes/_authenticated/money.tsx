@@ -15,7 +15,15 @@ import type { MoneyPrefs } from "@/lib/modes";
 import { addDays, isoDate, longDate, parseISODate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/money")({
-  head: () => ({ meta: [{ title: "Money | DayFlow" }] }),
+  head: () => ({
+    meta: [
+      { title: "Money | DayFlow" },
+      {
+        name: "description",
+        content: "Track spending against a budget, remember bills and save towards goals.",
+      },
+    ],
+  }),
   component: MoneyPage,
 });
 

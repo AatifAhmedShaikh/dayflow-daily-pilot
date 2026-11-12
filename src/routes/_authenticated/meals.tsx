@@ -22,7 +22,15 @@ import {
 } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/meals")({
-  head: () => ({ meta: [{ title: "Meals | DayFlow" }] }),
+  head: () => ({
+    meta: [
+      { title: "Meals | DayFlow" },
+      {
+        name: "description",
+        content: "Plan the week's meals and track calories and protein against your targets.",
+      },
+    ],
+  }),
   component: MealsPage,
 });
 

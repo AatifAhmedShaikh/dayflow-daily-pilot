@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { spendAiOrStop } from "@/lib/ai-limit";
 import type { ParsedYearItem } from "@/lib/year-calendar";
 import {
   normalizeBlocks,

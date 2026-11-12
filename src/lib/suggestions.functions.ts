@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { spendAi } from "@/lib/ai-limit";
 import { computeBalance } from "@/lib/balance";
 import { analyzeMood, energyLevel } from "@/lib/mood";
 import { callName } from "@/lib/personal";
@@ -245,7 +246,8 @@ export const planDay = createServerFn({ method: "POST" })
       let chosen = ruleDrafts;
       let source: "ai" | "rules" = "rules";
       let note: string | null = null;
-      if (gaps.length) {
+      // past the day's AI cap, the plain rules still fill the gaps
+      if (gaps.length && (await spendAi(db, uid))) {
         try {
           const { aiJson } = await import("@/lib/ai.server");
           const raw = await aiJson(

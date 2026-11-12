@@ -16,7 +16,16 @@ import { DAY_SHORT } from "@/lib/repeat";
 import { WEEKDAY_FULL, addDays, isoDate, longDate, weekStart, weekdayOf } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/fitness")({
-  head: () => ({ meta: [{ title: "Fitness | DayFlow" }] }),
+  head: () => ({
+    meta: [
+      { title: "Fitness | DayFlow" },
+      {
+        name: "description",
+        content:
+          "A weekly workout plan with rest days, a log of what you did, and a goal to train towards.",
+      },
+    ],
+  }),
   component: FitnessPage,
 });
 

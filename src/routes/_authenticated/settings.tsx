@@ -43,6 +43,8 @@ import {
 } from "@/lib/notify";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserId } from "@/lib/api";
+import { deleteAccount } from "@/lib/account.functions";
+import { forgetGuest } from "@/lib/guest";
 import { icalUrl, type CalendarProvider } from "@/lib/calendar";
 import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readCalendar } from "@/lib/calendar.functions";
@@ -570,6 +572,7 @@ function SettingsPage() {
               </DFButton>
               <DownloadData />
               <ResetAccount />
+              <DeleteAccount />
               <PasswordButton />
               <DFButton
                 variant="quiet"
@@ -1062,6 +1065,76 @@ function ResetAccount() {
             }
           >
             {reset.isPending ? "Resetting…" : "Delete everything"}
+          </DFButton>
+          <DFButton variant="quiet" onClick={() => setOpen(false)}>
+            Cancel
+          </DFButton>
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+/** Deletes the account and everything in it, after typing DELETE. */
+function DeleteAccount() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const confirmed = typed.trim().toUpperCase() === "DELETE";
+  return (
+    <>
+      <DFButton
+        variant="danger"
+        size="sm"
+        onClick={() => {
+          setTyped("");
+          setOpen(true);
+        }}
+      >
+        Delete my account
+      </DFButton>
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        size="sm"
+        title="Delete your account for good?"
+        description="This deletes your account and everything in it: your timetable, tasks, goals, journal and its photos, money, meals, fitness and settings. You can download your data first. This can't be undone."
+      >
+        <label className="field-label">
+          Type DELETE to confirm
+          <input
+            value={typed}
+            autoCapitalize="characters"
+            autoComplete="off"
+            onChange={(e) => setTyped(e.target.value)}
+            className={`${input} mt-1.5`}
+          />
+        </label>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <DFButton
+            variant="destructive"
+            className="flex-1"
+            disabled={!confirmed || busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const { data } = await supabase.auth.getSession();
+                await deleteAccount();
+                // a guest's saved way back in goes too, so it can't be reopened
+                if (data.session?.user.is_anonymous) forgetGuest();
+                await supabase.auth.signOut({ scope: "local" });
+                qc.clear();
+                toast.success("Your account and everything in it has been deleted.");
+                navigate({ to: "/", replace: true });
+              } catch (e) {
+                toast.error(e instanceof Error ? e.message : "That didn't work. Try again.");
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? "Deleting…" : "Delete my account"}
           </DFButton>
           <DFButton variant="quiet" onClick={() => setOpen(false)}>
             Cancel
@@ -1727,6 +1800,17 @@ const EXPORT_TABLES = [
   "habit_logs",
   "focus_sessions",
   "custom_categories",
+  "journal_entries",
+  "special_dates",
+  "meals",
+  "food_logs",
+  "workouts",
+  "expenses",
+  "bills",
+  "life_goals",
+  "reviews",
+  "achievements",
+  "trash",
 ] as const;
 
 /** Everything DayFlow holds for you, as one file you keep. */

@@ -9,7 +9,7 @@ import { callName } from "@/lib/personal";
 import { BUILTIN_KEYS, categoryName } from "@/lib/planner-rules";
 import { blocksForDate, freeGaps, taskSpan, withTravel, type Gap } from "@/lib/scheduler";
 import { readUi } from "@/lib/modes";
-import { localAnswer } from "@/lib/ask-local";
+import { crisisAnswer, localAnswer } from "@/lib/ask-local";
 import { ASK_LIMIT, ASK_WINDOW_MS, allowanceFrom } from "@/lib/ask-limit";
 import { readSteps } from "@/lib/steps";
 import {
@@ -61,6 +61,7 @@ Answering:
 - When you rank or prioritise, say why in a few words (deadline in 2 days, high priority, postponed 3 times).
 - If the question isn't about their time or plans, answer in one line and offer to help plan.
 - Never judge, never give medical advice. Never use em dashes or en dashes.
+- If they sound overwhelmed or very low, be kind first, suggest a lighter day, and encourage them to talk to someone they trust. Never make light of it.
 Proposing changes (only when they ask you to plan, schedule, add, move, reschedule or free up time; otherwise leave add and move empty):
 - add: new tasks. "start" must sit inside that date's free_slots and start + minutes must end by that slot's "to". Use null for start when no particular time is needed.
 - move: existing tasks by their id, to a date and optionally a start inside that date's free_slots. Only tasks listed with an id can move. Classes and calendar events never move.
@@ -107,6 +108,9 @@ export const askPlanner = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<AskResult> => {
     const db = context.supabase;
     const { today, now } = data;
+    // someone in distress gets a caring answer straight away, whatever their allowance
+    const care = crisisAnswer(data.question);
+    if (care) return { answer: care, add: [], move: [], dropped: 0 };
     // counted before the answer is worked out, so a slow one still uses a message. The
     // database holds the limit (migration 0016) and makes two at once wait for each other.
     const inserted = await db.from("ask_usage").insert({ user_id: context.userId });

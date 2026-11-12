@@ -11,7 +11,15 @@ import { AREAS, areaName, readMilestones, stalled, type Area, type Milestone } f
 import { addDays, daysUntil, isoDate, longDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/life")({
-  head: () => ({ meta: [{ title: "Big goals | DayFlow" }] }),
+  head: () => ({
+    meta: [
+      { title: "Big goals | DayFlow" },
+      {
+        name: "description",
+        content: "Big goals broken into milestones you can plan into your week.",
+      },
+    ],
+  }),
   component: BigGoalsPage,
 });
 
