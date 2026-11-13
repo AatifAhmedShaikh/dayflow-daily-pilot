@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Wallet, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Wallet, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { Columns, Donut, Stat, seriesColour } from "@/components/dayflow/Charts";
 import { EmptyState } from "@/components/dayflow/States";
 import { useOwn, useOwnMutations, useUi, useUpdateUi } from "@/lib/api";
 import { billsDue, dailyPace, monthSpending, savingsPlan, spendingTip } from "@/lib/life";
@@ -12,7 +13,7 @@ import { readReceipt } from "@/lib/life-ocr.functions";
 import { EXPENSE_CATEGORIES } from "@/lib/life";
 import { PhotoButton } from "@/components/dayflow/PhotoButton";
 import type { MoneyPrefs } from "@/lib/modes";
-import { addDays, isoDate, longDate, parseISODate } from "@/lib/time";
+import { addDays, isoDate, longDate, parseISODate, shortDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/money")({
   head: () => ({
@@ -29,6 +30,11 @@ export const Route = createFileRoute("/_authenticated/money")({
 
 const CATEGORIES = EXPENSE_CATEGORIES;
 const CURRENCIES = ["₹", "$", "€", "£", "¥", "AED", "SGD"];
+
+// each category keeps its colour from month to month; the rest share grey
+const SLOTS = ["Food", "Groceries", "Travel", "Fun", "Shopping", "Bills", "Rent", "Study"];
+const slotOf = (name: string) => (SLOTS.includes(name) ? SLOTS.indexOf(name) + 1 : null);
+const RECENT = 6;
 
 const monthOf = (iso: string) => `${iso.slice(0, 7)}-01`;
 const shiftMonth = (month: string, by: number) => {
@@ -84,6 +90,48 @@ function MoneyPage() {
     30,
   );
 
+  const isThisMonth = month === monthOf(today);
+  const lastDay = new Date(
+    parseISODate(month).getFullYear(),
+    parseISODate(month).getMonth() + 1,
+    0,
+  ).getDate();
+  const daysSoFar = isThisMonth ? Number(today.slice(8, 10)) : lastDay;
+  const days = Array.from({ length: lastDay }, (_, i) => {
+    const date = `${month.slice(0, 8)}${String(i + 1).padStart(2, "0")}`;
+    return {
+      key: date,
+      label: shortDate(date),
+      value: inMonth.filter((e) => e.date === date).reduce((s, e) => s + Number(e.amount), 0),
+      tick: i === 0 || (i + 1) % 7 === 0 ? String(i + 1) : undefined,
+    };
+  });
+  const biggest = days.reduce<(typeof days)[number] | null>(
+    (b, d) => (d.value > (b?.value ?? 0) ? d : b),
+    null,
+  );
+  // the dashed line: your own daily target, or the budget spread evenly over the month
+  const pacePerDay = money.daily ?? (money.budget !== null ? money.budget / lastDay : null);
+  // categories without a colour of their own share the grey "everything else" slice
+  const slices = useMemo(() => {
+    const own = spend.categories.filter((x) => x.spent > 0 && slotOf(x.name) !== null);
+    const rest = spend.categories
+      .filter((x) => x.spent > 0 && slotOf(x.name) === null)
+      .reduce((s, x) => s + x.spent, 0);
+    return [
+      ...own.map((x) => ({
+        key: x.name,
+        label: x.name,
+        value: x.spent,
+        colour: seriesColour(slotOf(x.name)),
+      })),
+      ...(rest > 0
+        ? [{ key: "rest", label: "Everything else", value: rest, colour: seriesColour(null) }]
+        : []),
+    ];
+  }, [spend.categories]);
+  const [allRecent, setAllRecent] = useState(false);
+
   // add an expense
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Food");
@@ -94,52 +142,341 @@ function MoneyPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Track"
+          eyebrow={monthName(month)}
           title="Money"
           subtitle="What you spend, the bills that come round, and what you're saving for."
+          action={
+            <div className="flex shrink-0 items-center gap-1.5">
+              <DFButton
+                variant="quiet"
+                size="icon"
+                aria-label="Earlier month"
+                onClick={() => setMonth(shiftMonth(month, -1))}
+              >
+                <ChevronLeft size={18} aria-hidden />
+              </DFButton>
+              <DFButton
+                variant="quiet"
+                size="icon"
+                aria-label="Later month"
+                disabled={month >= monthOf(today)}
+                onClick={() => setMonth(shiftMonth(month, 1))}
+              >
+                <ChevronRight size={18} aria-hidden />
+              </DFButton>
+            </div>
+          }
         />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <DFButton variant="quiet" size="sm" onClick={() => setMonth(shiftMonth(month, -1))}>
-            ← Earlier
-          </DFButton>
-          <span className="text-lead font-bold">{monthName(month)}</span>
-          {month < monthOf(today) && (
-            <DFButton variant="quiet" size="sm" onClick={() => setMonth(shiftMonth(month, 1))}>
-              Later →
-            </DFButton>
-          )}
-        </div>
-
-        <section className="hero p-6 sm:p-7" aria-label="This month">
-          <p className="caps text-olive">Spent</p>
-          <p className="mt-1 font-display text-display font-extrabold tnum">{fmt(spend.total)}</p>
-          <p className="text-body-sm text-inksoft tnum">
-            {before > 0
-              ? `${spend.total > before ? "More" : "Less"} than ${monthName(shiftMonth(month, -1))} (${fmt(before)}).`
-              : "Nothing logged the month before to compare with."}
-          </p>
-          {money.budget !== null && (
-            <>
-              <div className="mt-4 h-2 overflow-hidden rounded-full bg-ink/8">
+        <section className="hero p-5 sm:p-6" aria-label="This month">
+          <div className="grid grid-cols-2 gap-x-5 gap-y-6 lg:grid-cols-4">
+            <Stat
+              label="Spent"
+              value={fmt(spend.total)}
+              note={
+                before > 0
+                  ? `${fmt(Math.abs(spend.total - before))} ${spend.total > before ? "more" : "less"} than ${monthName(shiftMonth(month, -1)).split(" ")[0]}`
+                  : "Nothing the month before"
+              }
+            />
+            <Stat
+              label="Budget"
+              value={
+                spend.left === null
+                  ? "Not set"
+                  : spend.left >= 0
+                    ? `${fmt(spend.left)} left`
+                    : `${fmt(-spend.left)} over`
+              }
+              tone={spend.left !== null && spend.left < 0 ? "bad" : undefined}
+              note={
+                money.budget === null
+                  ? "Set one below"
+                  : spend.left !== null && spend.left >= 0
+                    ? `${fmt(spend.left)} left of ${fmt(money.budget)}`
+                    : `${fmt(-(spend.left ?? 0))} over your ${fmt(money.budget)} budget`
+              }
+            >
+              {money.budget !== null && (
                 <div
-                  className={`h-full rounded-full ${spend.left !== null && spend.left < 0 ? "bg-rose" : "bg-olive"}`}
-                  style={{ width: `${Math.min(100, (spend.total / money.budget) * 100)}%` }}
-                />
-              </div>
-              <p className="mt-1 text-meta text-inksoft tnum">
-                {spend.left !== null && spend.left >= 0
-                  ? `${fmt(spend.left)} left of ${fmt(money.budget)}`
-                  : `${fmt(-(spend.left ?? 0))} over your ${fmt(money.budget)} budget`}
-              </p>
-            </>
-          )}
+                  className="meter mt-2"
+                  role="progressbar"
+                  aria-label="Budget used"
+                  aria-valuenow={Math.round((spend.total / money.budget) * 100)}
+                >
+                  <div
+                    className={spend.left !== null && spend.left < 0 ? "bg-rose" : "bg-olive"}
+                    style={{ width: `${Math.min(100, (spend.total / money.budget) * 100)}%` }}
+                  />
+                </div>
+              )}
+            </Stat>
+            <Stat
+              label="A day, on average"
+              value={fmt(Math.round(spend.total / daysSoFar))}
+              note={isThisMonth ? `${fmt(spentToday)} today` : `Over ${daysSoFar} days`}
+            />
+            <Stat
+              label="Bills, next 30 days"
+              value={fmt(upcoming.reduce((s, u) => s + u.bill.amount, 0))}
+              note={
+                upcoming[0]
+                  ? `${upcoming[0].bill.name} on ${shortDate(upcoming[0].date)}`
+                  : "None coming up"
+              }
+            />
+          </div>
           {spend.over.length > 0 && (
-            <p className="mt-2 text-body-sm font-semibold text-rose">
+            <p className="mt-5 text-body-sm font-semibold text-rose">
               Over the limit on {spend.over.join(", ")}.
             </p>
           )}
         </section>
+
+        <form
+          className="card flex flex-wrap items-end gap-2 p-4"
+          aria-label="Add spending"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const n = Number(amount);
+            if (!(n > 0)) return;
+            em.save.mutate(
+              { date: on, amount: n, category, note: note.trim() || null },
+              {
+                onSuccess: () => {
+                  toast.success(`${fmt(n)} on ${category} added.`);
+                  setAmount("");
+                  setNote("");
+                },
+              },
+            );
+          }}
+        >
+          <label>
+            <span className="field-label">Amount ({c})</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0.01}
+              step="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="field w-32"
+            />
+          </label>
+          <label>
+            <span className="field-label">On</span>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="field"
+            >
+              {CATEGORIES.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-[10rem] flex-1">
+            <span className="field-label">Note (optional)</span>
+            <input
+              value={note}
+              maxLength={200}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Lunch with Ria"
+              className="field w-full"
+            />
+          </label>
+          <label>
+            <span className="field-label">Date</span>
+            <input
+              type="date"
+              value={on}
+              max={today}
+              onChange={(e) => setOn(e.target.value)}
+              className="field"
+            />
+          </label>
+          <DFButton type="submit" disabled={!(Number(amount) > 0)}>
+            Add
+          </DFButton>
+          <PhotoButton
+            label="Scan a receipt"
+            onRead={async (images) => {
+              const r = await readReceipt({ data: { images, today } });
+              if (r.amount) setAmount(String(r.amount));
+              setCategory(r.category);
+              setNote(r.note ?? "");
+              setOn(r.date);
+              toast(
+                r.amount
+                  ? "Read it. Check the details, then Add."
+                  : "Couldn't find a total, so check the amount.",
+              );
+            }}
+          />
+        </form>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <section className="card p-5" aria-label="By category">
+            <h2 className="text-lead font-bold">Where it went</h2>
+            {spend.categories.some((x) => x.spent > 0) ? (
+              <div className="mt-4 grid grid-cols-1 items-center gap-5 sm:grid-cols-[160px_minmax(0,1fr)] lg:grid-cols-1 xl:grid-cols-[160px_minmax(0,1fr)]">
+                <Donut
+                  label={`Spending by category in ${monthName(month)}`}
+                  total={fmt(spend.total)}
+                  format={fmt}
+                  slices={slices}
+                />
+                <ul className="space-y-2.5">
+                  {spend.categories.map((x) => (
+                    <li key={x.name}>
+                      <div className="flex items-center gap-2 text-body-sm">
+                        <span
+                          aria-hidden
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ background: seriesColour(slotOf(x.name)) }}
+                        />
+                        <span className="min-w-0 flex-1 truncate font-semibold">{x.name}</span>
+                        <span className="tnum text-inksoft">
+                          {spend.total > 0 ? `${Math.round((x.spent / spend.total) * 100)}%` : ""}
+                        </span>
+                        <span className="shrink-0 text-right tnum">
+                          {fmt(x.spent)}
+                          {x.limit !== null && (
+                            <span className="text-inksoft"> / {fmt(x.limit)}</span>
+                          )}
+                        </span>
+                      </div>
+                      {x.limit !== null && (
+                        <div className="meter mt-1 ml-[18px] !h-1.5">
+                          <div
+                            className={x.spent > x.limit ? "bg-rose" : "bg-olive"}
+                            style={{ width: `${Math.min(100, (x.spent / x.limit) * 100)}%` }}
+                          />
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="mt-2 text-body-sm text-inksoft">Nothing spent this month yet.</p>
+            )}
+          </section>
+
+          <section className="card p-5" aria-label="Day by day">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lead font-bold">Day by day</h2>
+              {biggest && (
+                <p className="text-meta text-inksoft tnum">
+                  Biggest: {fmt(biggest.value)} on {biggest.label}
+                </p>
+              )}
+            </div>
+            <div className="mt-6">
+              <Columns
+                label={`Spending each day in ${monthName(month)}`}
+                columns={days}
+                format={fmt}
+                highlight={isThisMonth ? today : undefined}
+                target={pacePerDay}
+                targetLabel={
+                  pacePerDay
+                    ? `${money.daily !== null ? "Daily target" : "Even pace"} ${fmt(Math.round(pacePerDay))}`
+                    : undefined
+                }
+              />
+            </div>
+          </section>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <section className="card p-5" aria-label="Spending this month">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-lead font-bold">Recent</h2>
+              {inMonth.length > RECENT && (
+                <button
+                  type="button"
+                  onClick={() => setAllRecent(!allRecent)}
+                  className="text-meta font-semibold text-inksoft hover:text-ink"
+                >
+                  {allRecent ? "Show less" : `All ${inMonth.length}`}
+                </button>
+              )}
+            </div>
+            {inMonth.length ? (
+              <ul className="mt-2 divide-y divide-line">
+                {(allRecent ? inMonth : inMonth.slice(0, RECENT)).map((x) => (
+                  <li key={x.id} className="flex items-center gap-3 py-2 text-body-sm">
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ background: seriesColour(slotOf(x.category)) }}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{x.note || x.category}</span>
+                      <span className="block truncate text-meta text-inksoft">
+                        {x.note ? `${x.category} · ` : ""}
+                        {shortDate(x.date)}
+                      </span>
+                    </span>
+                    <span className="font-semibold tnum">{fmt(Number(x.amount))}</span>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${fmt(Number(x.amount))} on ${x.category}`}
+                      onClick={() => em.remove.mutate(x.id)}
+                      className="grid size-8 place-items-center rounded-full text-inksoft hover:bg-ink/5"
+                    >
+                      <X size={15} aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState icon={Wallet} title="Nothing logged this month">
+                Add what you spend above and the month adds itself up.
+              </EmptyState>
+            )}
+          </section>
+
+          <section className="card p-5" aria-label="Bills">
+            <h2 className="text-lead font-bold">Bills</h2>
+            <p className="text-meta text-inksoft">
+              You'll get a reminder the evening before each one.
+            </p>
+            <ul className="mt-3 divide-y divide-line">
+              {(bills.data ?? []).map((b) => {
+                const next = upcoming.find((u) => u.bill.id === b.id);
+                return (
+                  <li key={b.id} className="flex items-center gap-2 py-2 text-body-sm">
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">
+                        {b.name} · {fmt(Number(b.amount))}
+                      </span>
+                      <span className="block text-meta text-inksoft">
+                        Day {b.day} each month{next ? ` · next ${longDate(next.date)}` : ""}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${b.name}`}
+                      onClick={() => bm.remove.mutate(b.id)}
+                      className="grid size-8 place-items-center rounded-full text-inksoft hover:bg-ink/5"
+                    >
+                      <X size={15} aria-hidden />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <AddBill
+              currency={c}
+              onAdd={(row) =>
+                bm.save.mutate(row, { onSuccess: () => toast.success(`${row.name} added.`) })
+              }
+            />
+          </section>
+        </div>
 
         {month === monthOf(today) &&
           (plan.goals.length > 0 || plan.allowance !== null || tip || pace) && (
@@ -228,192 +565,7 @@ function MoneyPage() {
             </section>
           )}
 
-        <form
-          className="card flex flex-wrap items-end gap-2 p-4"
-          aria-label="Add spending"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const n = Number(amount);
-            if (!(n > 0)) return;
-            em.save.mutate(
-              { date: on, amount: n, category, note: note.trim() || null },
-              {
-                onSuccess: () => {
-                  toast.success(`${fmt(n)} on ${category} added.`);
-                  setAmount("");
-                  setNote("");
-                },
-              },
-            );
-          }}
-        >
-          <label>
-            <span className="field-label">Amount ({c})</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0.01}
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="field w-32"
-            />
-          </label>
-          <label>
-            <span className="field-label">On</span>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="field"
-            >
-              {CATEGORIES.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-[10rem] flex-1">
-            <span className="field-label">Note (optional)</span>
-            <input
-              value={note}
-              maxLength={200}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Lunch with Ria"
-              className="field w-full"
-            />
-          </label>
-          <label>
-            <span className="field-label">Date</span>
-            <input
-              type="date"
-              value={on}
-              max={today}
-              onChange={(e) => setOn(e.target.value)}
-              className="field"
-            />
-          </label>
-          <DFButton type="submit" disabled={!(Number(amount) > 0)}>
-            Add
-          </DFButton>
-          <PhotoButton
-            label="Scan a receipt"
-            onRead={async (images) => {
-              const r = await readReceipt({ data: { images, today } });
-              if (r.amount) setAmount(String(r.amount));
-              setCategory(r.category);
-              setNote(r.note ?? "");
-              setOn(r.date);
-              toast(
-                r.amount
-                  ? "Read it. Check the details, then Add."
-                  : "Couldn't find a total, so check the amount.",
-              );
-            }}
-          />
-        </form>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <section className="card p-5" aria-label="By category">
-            <h2 className="text-lead font-bold">By category</h2>
-            {spend.categories.length ? (
-              <ul className="mt-3 space-y-3">
-                {spend.categories.map((x) => (
-                  <li key={x.name}>
-                    <div className="flex items-center justify-between gap-2 text-body-sm">
-                      <span className="font-semibold">{x.name}</span>
-                      <span className="tnum text-inksoft">
-                        {fmt(x.spent)}
-                        {x.limit !== null && ` of ${fmt(x.limit)}`}
-                      </span>
-                    </div>
-                    {x.limit !== null && (
-                      <div className="mt-1 h-2 overflow-hidden rounded-full bg-ink/8">
-                        <div
-                          className={`h-full rounded-full ${x.spent > x.limit ? "bg-rose" : "bg-olive"}`}
-                          style={{ width: `${Math.min(100, (x.spent / x.limit) * 100)}%` }}
-                        />
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-body-sm text-inksoft">Nothing spent this month yet.</p>
-            )}
-          </section>
-
-          <section className="card p-5" aria-label="Bills">
-            <h2 className="text-lead font-bold">Bills</h2>
-            <p className="text-meta text-inksoft">
-              You'll get a reminder the evening before each one.
-            </p>
-            <ul className="mt-3 divide-y divide-line">
-              {(bills.data ?? []).map((b) => {
-                const next = upcoming.find((u) => u.bill.id === b.id);
-                return (
-                  <li key={b.id} className="flex items-center gap-2 py-2 text-body-sm">
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-semibold">
-                        {b.name} · {fmt(Number(b.amount))}
-                      </span>
-                      <span className="block text-meta text-inksoft">
-                        Day {b.day} each month{next ? ` · next ${longDate(next.date)}` : ""}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${b.name}`}
-                      onClick={() => bm.remove.mutate(b.id)}
-                      className="grid size-8 place-items-center rounded-full text-inksoft hover:bg-ink/5"
-                    >
-                      <X size={15} aria-hidden />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            <AddBill
-              currency={c}
-              onAdd={(row) =>
-                bm.save.mutate(row, { onSuccess: () => toast.success(`${row.name} added.`) })
-              }
-            />
-          </section>
-        </div>
-
         <Savings money={money} fmt={fmt} onChange={(savings) => setMoney({ savings })} />
-
-        <section className="card p-5" aria-label="Spending this month">
-          <h2 className="text-lead font-bold">Spending in {monthName(month)}</h2>
-          {inMonth.length ? (
-            <ul className="mt-2 divide-y divide-line">
-              {inMonth.map((x) => (
-                <li key={x.id} className="flex items-center gap-2 py-2 text-body-sm">
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">
-                      {fmt(Number(x.amount))} · {x.category}
-                    </span>
-                    <span className="block truncate text-meta text-inksoft">
-                      {longDate(x.date)}
-                      {x.note ? ` · ${x.note}` : ""}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Delete ${fmt(Number(x.amount))} on ${x.category}`}
-                    onClick={() => em.remove.mutate(x.id)}
-                    className="grid size-8 place-items-center rounded-full text-inksoft hover:bg-ink/5"
-                  >
-                    <X size={15} aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState icon={Wallet} title="Nothing logged this month">
-              Add what you spend above and the month adds itself up.
-            </EmptyState>
-          )}
-        </section>
 
         <section
           className="card grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4"

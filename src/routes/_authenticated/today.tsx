@@ -70,6 +70,7 @@ import {
   dayLoad,
   freeGaps,
   shiftLater,
+  spillOver,
   withTravel,
   nextFreeSlot,
   type Gap,
@@ -87,7 +88,6 @@ import {
 import { haptic } from "@/lib/haptics";
 import { removeWithUndo, toastUndo } from "@/lib/undo";
 import { TodayRoutines } from "@/components/dayflow/Routines";
-import { AskBar } from "@/components/dayflow/Ask";
 import { WeatherLine } from "@/components/dayflow/Weather";
 import { dateLabel, nextOccurrence } from "@/lib/life";
 import { LoadingRows } from "@/components/dayflow/States";
@@ -434,26 +434,84 @@ function TodayPage() {
     laterToday > 0
       ? { title: running.title, by: Math.ceil((now - toMinutes(running.end_time)) / 5) * 5 }
       : null;
-  function pushBack(by: number) {
-    if (now === null) return;
-    const changes = shiftLater(tasks.data ?? [], dayBlocks, by, now, sleep);
-    const was = new Map((tasks.data ?? []).map((t) => [t.id, t]));
+  /**
+   * Re-plans the rest of the day: timed tasks after `from` move back by `by` minutes around
+   * fixed commitments, and whatever no longer fits before bed goes into tomorrow's free time.
+   * When a running task went over, its own end moves to now so it isn't counted twice.
+   */
+  function pushBack(by: number, from = now, overran?: Task) {
+    if (now === null || from === null) return;
+    const list = tasks.data ?? [];
+    const shifted = shiftLater(list, dayBlocks, by, from, sleep);
+    const tomorrow = addDays(date, 1);
+    const spilled = spillOver(
+      shifted
+        .filter((c) => c.start_time === null)
+        .map((c) => list.find((t) => t.id === c.id)!)
+        .filter(Boolean),
+      tomorrow,
+      withTravel(blocksForDate(blocks.data ?? [], tomorrow), ui.commute),
+      tomorrowTasks.data ?? [],
+      wake,
+      sleep,
+    );
+    const changes: {
+      id: string;
+      date?: string;
+      start_time: string | null;
+      end_time: string | null;
+    }[] = [
+      ...shifted.filter((c) => c.start_time !== null),
+      ...spilled,
+      ...(overran
+        ? [
+            {
+              id: overran.id,
+              start_time: overran.start_time,
+              end_time: fromMinutes(Math.ceil(now / 5) * 5),
+            },
+          ]
+        : []),
+    ];
+    if (!changes.length) return;
+    const was = new Map(list.map((t) => [t.id, t]));
+    const moved = shifted.length - spilled.length;
     Promise.all(changes.map((c) => taskM.update.mutateAsync(c)))
       .then(() =>
-        toastUndo(`Pushed ${changes.length} ${changes.length === 1 ? "task" : "tasks"} back.`, () =>
-          Promise.all(
-            changes.map((c) =>
-              taskM.update.mutateAsync({
-                id: c.id,
-                start_time: was.get(c.id)?.start_time ?? null,
-                end_time: was.get(c.id)?.end_time ?? null,
-              }),
+        toastUndo(
+          [
+            moved > 0 && `Moved ${moved} ${moved === 1 ? "task" : "tasks"} later`,
+            spilled.length > 0 &&
+              `${spilled.length} ${spilled.length === 1 ? "didn't fit, so it's" : "didn't fit, so they're"} on tomorrow`,
+          ]
+            .filter(Boolean)
+            .join(". ") + ".",
+          () =>
+            Promise.all(
+              changes.map((c) =>
+                taskM.update.mutateAsync({
+                  id: c.id,
+                  date: was.get(c.id)?.date ?? date,
+                  start_time: was.get(c.id)?.start_time ?? null,
+                  end_time: was.get(c.id)?.end_time ?? null,
+                }),
+              ),
             ),
-          ),
         ),
       )
       .catch((e: Error) => toast.error(e.message));
   }
+
+  // with automatic re-planning on, an overrun moves the day by itself, once per overrun
+  const autoDone = useRef("");
+  useEffect(() => {
+    if (!ui.autoReplan || !overrun || !running || taskM.update.isPending) return;
+    const key = `${running.id}:${running.end_time}`;
+    if (autoDone.current === key) return;
+    autoDone.current = key;
+    pushBack(overrun.by, toMinutes(running.end_time), running);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ui.autoReplan, overrun?.by, running?.id, running?.end_time]);
 
   // timed tasks whose time is up but still open: ask rather than guess
   const finishedYet =
@@ -695,44 +753,28 @@ function TodayPage() {
           }
         />
 
-        <div className="space-y-3">
-          {isToday && <Intention date={date} name={name} />}
-          {date >= today && (
-            <WeatherLine
-              date={date}
-              tasks={tasks.data ?? []}
-              hour={isToday && now !== null ? Math.floor(now / 60) : 7}
+        {(isToday ||
+          holidaysToday.length > 0 ||
+          (specialDates.data ?? []).length > 0 ||
+          calendarToday.length > 0) && (
+          <div className="space-y-3">
+            {isToday && <Intention date={date} name={name} />}
+            <DayChips
+              holidays={holidaysToday}
+              allDay={[
+                ...(specialDates.data ?? [])
+                  .filter((d) => nextOccurrence(d.month, d.day, date) === date)
+                  .map((d) => ({
+                    id: `date:${d.id}`,
+                    title: dateLabel(d, date),
+                    location: null,
+                    start: null,
+                    end: null,
+                  })),
+                ...calendarToday.filter((e) => e.start === null),
+              ]}
             />
-          )}
-          <DayChips
-            holidays={holidaysToday}
-            allDay={[
-              ...(specialDates.data ?? [])
-                .filter((d) => nextOccurrence(d.month, d.day, date) === date)
-                .map((d) => ({
-                  id: `date:${d.id}`,
-                  title: dateLabel(d, date),
-                  location: null,
-                  start: null,
-                  end: null,
-                })),
-              ...calendarToday.filter((e) => e.start === null),
-            ]}
-          />
-        </div>
-
-        {isToday && <AskBar />}
-        {isToday && <NotificationNudge name={name} />}
-        {isToday && <GuestNudge />}
-        {isToday && !blocks.isLoading && !recentTasks.isLoading && (
-          <GettingStarted
-            hasTimetable={(blocks.data ?? []).length > 0}
-            hasTask={(recentTasks.data ?? []).length > 0 || (tomorrowTasks.data ?? []).length > 0}
-            hasCalendar={!!ui.calendar || !!ui.outlook}
-            onAddTask={() =>
-              document.querySelector<HTMLInputElement>('input[aria-label="Add a task"]')?.focus()
-            }
-          />
+          </div>
         )}
         {calendar.error && (
           <p className="rounded-xl bg-rose/10 px-3 py-2 text-meta">
@@ -849,6 +891,25 @@ function TodayPage() {
               </section>
             )}
 
+            {briefing && !tasks.isLoading && !blocks.isLoading && (
+              <Launchpad
+                briefing={briefing}
+                date={date}
+                name={name}
+                onToggleDone={toggleDone}
+                onPlanMission={planMission}
+                onStart={(t) =>
+                  live.mutate(
+                    { task: t, action: "start" },
+                    {
+                      onSuccess: () => toast.success(`Started ${t.title}.`),
+                      onError: (e) => toast.error(e.message),
+                    },
+                  )
+                }
+              />
+            )}
+
             {/* the cards that need an answer: one at a time, most pressing first */}
             {overrun && needShown("overrun") && (
               <section
@@ -859,11 +920,26 @@ function TodayPage() {
                   <span className="block text-lead font-bold">
                     {overrun.title} is {fmtDuration(overrun.by)} over
                   </span>
-                  Push the rest of today back so nothing gets squeezed?
+                  Move the rest of today back so nothing gets squeezed? Anything that no longer fits
+                  goes into tomorrow's free time.
                 </span>
-                <DFButton size="sm" onClick={() => pushBack(overrun.by)}>
+                <DFButton
+                  size="sm"
+                  onClick={() =>
+                    running && pushBack(overrun.by, toMinutes(running.end_time), running)
+                  }
+                >
                   Push back {fmtDuration(overrun.by)}
                 </DFButton>
+                <label className="flex w-full items-center gap-2 text-meta text-inksoft">
+                  <input
+                    type="checkbox"
+                    checked={ui.autoReplan}
+                    onChange={(e) => updateUi.save({ autoReplan: e.target.checked })}
+                    className="size-4 accent-[var(--olive)]"
+                  />
+                  Do this by itself whenever something runs over
+                </label>
               </section>
             )}
 
@@ -990,21 +1066,19 @@ function TodayPage() {
               <TodayRoutines date={date} minute={now} wake={wake} sleep={sleep} />
             )}
 
-            {briefing && !tasks.isLoading && !blocks.isLoading && (
-              <Launchpad
-                briefing={briefing}
-                date={date}
-                name={name}
-                onToggleDone={toggleDone}
-                onPlanMission={planMission}
-                onStart={(t) =>
-                  live.mutate(
-                    { task: t, action: "start" },
-                    {
-                      onSuccess: () => toast.success(`Started ${t.title}.`),
-                      onError: (e) => toast.error(e.message),
-                    },
-                  )
+            {isToday && <NotificationNudge name={name} />}
+            {isToday && <GuestNudge />}
+            {isToday && !blocks.isLoading && !recentTasks.isLoading && (
+              <GettingStarted
+                hasTimetable={(blocks.data ?? []).length > 0}
+                hasTask={
+                  (recentTasks.data ?? []).length > 0 || (tomorrowTasks.data ?? []).length > 0
+                }
+                hasCalendar={!!ui.calendar || !!ui.outlook}
+                onAddTask={() =>
+                  document
+                    .querySelector<HTMLInputElement>('input[aria-label="Add a task"]')
+                    ?.focus()
                 }
               />
             )}
@@ -1157,6 +1231,13 @@ function TodayPage() {
           </div>
 
           <aside className="min-w-0 space-y-6" aria-label="Check in">
+            {date >= today && (
+              <WeatherLine
+                date={date}
+                tasks={tasks.data ?? []}
+                hour={isToday && now !== null ? Math.floor(now / 60) : 7}
+              />
+            )}
             {exam && shows(mode, "exam") && (
               <section className="card p-5" aria-label="Exam mode">
                 <p className="caps text-rose">Exam mode</p>

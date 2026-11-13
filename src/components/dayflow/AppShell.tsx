@@ -117,6 +117,9 @@ const SECTIONS: Section[] = [
 // it's going. Clock sits under "More", as Start at the top already opens a timer.
 const TAB_KEYS = ["today", "plan", "track", "progress"];
 
+// one stroke for every navigation icon, so none looks bolder than its neighbours
+const ICON_STROKE = 1.75;
+
 const sectionOf = (pathname: string) =>
   SECTIONS.find((s) => s.pages.some((p) => pathname.startsWith(p.to)));
 
@@ -195,50 +198,37 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[260px_minmax(0,1fr)]">
       {/* phones: a frosted bar. Wider screens: a panel that floats on the page */}
-      <aside className="sticky top-0 z-30 border-b border-line/70 bg-cream/85 px-4 py-2.5 backdrop-blur-md min-[900px]:top-3 min-[900px]:my-3 min-[900px]:ml-3 min-[900px]:flex min-[900px]:h-[calc(100dvh-1.5rem)] min-[900px]:flex-col min-[900px]:overflow-y-auto min-[900px]:rounded-[28px] min-[900px]:border min-[900px]:border-line/70 min-[900px]:bg-cream min-[900px]:px-4 min-[900px]:py-6 min-[900px]:shadow-card min-[900px]:backdrop-blur-none">
+      <aside className="sticky top-0 z-30 border-b border-line/70 bg-cream/85 px-4 py-2.5 backdrop-blur-md min-[900px]:top-3 min-[900px]:my-3 min-[900px]:ml-3 min-[900px]:flex min-[900px]:h-[calc(100dvh-1.5rem)] min-[900px]:flex-col min-[900px]:overflow-hidden min-[900px]:rounded-[28px] min-[900px]:border min-[900px]:border-line/70 min-[900px]:bg-cream min-[900px]:px-4 min-[900px]:py-6 min-[900px]:shadow-card min-[900px]:backdrop-blur-none">
         <div className="flex items-center justify-between gap-2 min-[900px]:block">
           <Link to="/today" className="flex items-center gap-2.5 min-[900px]:px-2">
             <img src="/logo.png" alt="" width={36} height={36} className="size-8 shrink-0" />
-            <span className="text-title font-bold tracking-tight max-[379px]:sr-only">DayFlow</span>
+            <span className="text-title font-bold tracking-tight max-[439px]:sr-only">DayFlow</span>
           </Link>
-          <div className="flex gap-2 min-[900px]:mt-6 min-[900px]:grid min-[900px]:grid-cols-[1fr_auto] min-[900px]:px-1">
+          <div className="flex gap-2 min-[900px]:mt-6 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:px-1">
             <SearchButton />
-            <StartNowButton compact />
             <QuickAddButton compact />
+            <StartNowButton compact />
             <AskSideButton />
           </div>
         </div>
 
-        <nav aria-label="Main" className="mt-6 hidden space-y-1 min-[900px]:block">
-          {sections.map((s) => {
-            const on = s === active;
-            return (
-              <Link
-                key={s.key}
-                to={s.pages[0]!.to}
-                aria-current={on ? "page" : undefined}
-                className={`relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-body-sm transition-colors ${
-                  on
-                    ? "bg-ink font-semibold text-cream shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_8px_16px_-10px_rgb(0_0_0/0.5)]"
-                    : "text-inksoft hover:bg-ink/5 hover:text-ink"
-                }`}
-              >
-                <s.icon size={18} aria-hidden />
-                <span className="flex-1">{s.label}</span>
-                {s.key === "today" && pending > 0 && (
-                  <span
-                    className="rounded-full bg-amber px-2 py-0.5 text-label font-semibold text-onamber"
-                    aria-label={`${pending} suggestions`}
-                  >
-                    {pending}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
+        <nav
+          aria-label="Main"
+          className="-mx-1 mt-5 hidden min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1 pb-2 min-[900px]:block"
+        >
+          {sections.map((s) => (
+            <NavGroup
+              key={s.key}
+              section={s}
+              on={s === active}
+              pathname={pathname}
+              badge={s.key === "today" ? pending : 0}
+            />
+          ))}
         </nav>
 
-        <div className="mt-auto hidden border-t border-line pt-4 min-[900px]:block">
+        {/* stays put at the bottom however long the list above gets */}
+        <div className="hidden shrink-0 border-t border-line pt-4 min-[900px]:block">
           <div className="flex items-center gap-3 px-2">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-amber text-meta font-bold text-onamber">
               {initials}
@@ -290,7 +280,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 }`}
               >
                 <TabIcon active={on}>
-                  <s.icon size={20} aria-hidden />
+                  <s.icon size={20} strokeWidth={ICON_STROKE} aria-hidden />
                 </TabIcon>
                 {s.label}
                 {s.key === "today" && pending > 0 && (
@@ -315,7 +305,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               }`}
             >
               <TabIcon active={inMore}>
-                <Ellipsis size={20} aria-hidden />
+                <Ellipsis size={20} strokeWidth={ICON_STROKE} aria-hidden />
               </TabIcon>
               More
             </button>
@@ -331,7 +321,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       }`}
                     >
                       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-paper">
-                        <s.icon size={19} aria-hidden />
+                        <s.icon size={19} strokeWidth={ICON_STROKE} aria-hidden />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-body font-semibold">{s.label}</span>
@@ -351,7 +341,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className="mt-1 flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-ink/5"
                 >
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-paper">
-                    <Download size={19} aria-hidden />
+                    <Download size={19} strokeWidth={ICON_STROKE} aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-body font-semibold">Install the app</span>
@@ -384,12 +374,111 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+// groups opened or closed by hand stay that way from page to page
+const folded = new Map<string, boolean>();
+
+/**
+ * One sidebar row. A section with several pages can fold open to show them; the one
+ * you're in starts open.
+ */
+function NavGroup({
+  section: s,
+  on,
+  pathname,
+  badge,
+}: {
+  section: Section;
+  on: boolean;
+  pathname: string;
+  badge: number;
+}) {
+  const [open, setOpen] = useState(folded.get(s.key) ?? on);
+  const toggle = () => {
+    folded.set(s.key, !open);
+    setOpen(!open);
+  };
+  const many = s.pages.length > 1;
+  return (
+    <div>
+      <div className="group relative flex items-center">
+        <Link
+          to={s.pages[0]!.to}
+          // a group marks the section you're in; the page itself is marked in the list below
+          aria-current={on ? (many ? "true" : "page") : undefined}
+          className={`flex h-10 flex-1 items-center gap-3 rounded-xl pl-3 text-body-sm transition-colors ${
+            many ? "pr-10" : "pr-3"
+          } ${on ? "bg-ink/[0.06] font-semibold text-ink" : "text-inksoft hover:bg-ink/[0.04] hover:text-ink"}`}
+        >
+          {on && (
+            <span
+              aria-hidden
+              className="absolute inset-y-2.5 left-0 w-[3px] rounded-full bg-olive"
+            />
+          )}
+          <s.icon
+            size={18}
+            strokeWidth={ICON_STROKE}
+            className={on ? "text-olive" : ""}
+            aria-hidden
+          />
+          <span className="flex-1">{s.label}</span>
+          {badge > 0 && (
+            <span
+              className="rounded-full bg-amber px-2 py-0.5 text-label font-semibold text-onamber"
+              aria-label={`${badge} suggestions`}
+            >
+              {badge}
+            </span>
+          )}
+        </Link>
+        {many && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${open ? "Hide" : "Show"} ${s.label} pages`}
+            onClick={toggle}
+            className="absolute right-1 grid size-8 place-items-center rounded-lg text-inksoft hover:bg-ink/[0.06] hover:text-ink"
+          >
+            <ChevronRight
+              size={15}
+              strokeWidth={ICON_STROKE}
+              className={`transition-transform ${open ? "rotate-90" : ""}`}
+              aria-hidden
+            />
+          </button>
+        )}
+      </div>
+      {many && open && (
+        <ul className="mb-1.5 ml-[21px] mt-0.5 space-y-0.5 border-l border-line pl-3">
+          {s.pages.map((p) => {
+            const here = pathname.startsWith(p.to);
+            return (
+              <li key={p.to}>
+                <Link
+                  to={p.to}
+                  className={`flex h-8 items-center rounded-lg px-2.5 text-meta transition-colors ${
+                    here
+                      ? "font-semibold text-ink"
+                      : "text-inksoft hover:bg-ink/[0.04] hover:text-ink"
+                  }`}
+                >
+                  {p.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Week, Month and Year (and the other grouped pages) switch with one tap from the top. */
 function SectionTabs({ section }: { section: Section }) {
   return (
     <nav
       aria-label={section.label}
-      className="mb-6 flex w-full gap-1 overflow-x-auto rounded-full border border-line/70 bg-cream p-1 shadow-card [scrollbar-width:none] sm:w-fit"
+      className="mb-6 flex w-full gap-1 overflow-x-auto rounded-full min-[900px]:hidden border border-line/70 bg-cream p-1 shadow-card [scrollbar-width:none] sm:w-fit"
     >
       {section.pages.map((p) => (
         <Link

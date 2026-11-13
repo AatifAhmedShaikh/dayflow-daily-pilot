@@ -86,6 +86,8 @@ export type UiPrefs = {
   pronouns: Pronouns | null;
   /** minutes of travel before the first class and after the last one */
   commute: number;
+  /** when something runs over, move the rest of the day without asking first */
+  autoReplan: boolean;
   /** rough location for the weather on Today, when switched on */
   weather: { lat: number; lon: number } | null;
   money: MoneyPrefs;
@@ -171,6 +173,7 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       typeof r.commute === "number" && r.commute >= 0 && r.commute <= 180
         ? Math.round(r.commute)
         : 0,
+    autoReplan: r.autoReplan === true,
     pronouns:
       r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
     vacation:

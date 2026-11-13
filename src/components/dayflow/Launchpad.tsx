@@ -1,4 +1,4 @@
-import { Check, Sunrise } from "lucide-react";
+import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -12,8 +12,8 @@ const KIND_LABEL = { fixed: "fixed", task: "planned", proposed: "suggested" } as
 const heading = "caps";
 
 /**
- * The morning briefing. Folded to one line so Today stays calm; it remembers
- * if you open it for the day.
+ * Today's top three, always in view. The rest of the briefing (what to watch, move or
+ * drop, and a suggested schedule) folds away and remembers if you open it for the day.
  */
 export function Launchpad({
   briefing,
@@ -89,94 +89,91 @@ export function Launchpad({
 
   const missionIds = new Set(briefing.missions.map((m) => m.task?.id));
   const leftovers = briefing.carryOver.filter((t) => !missionIds.has(t.id));
-  const summary = [
-    briefing.missions.length && `top ${briefing.missions.length} for today`,
+  const moving = briefing.postpone.length + briefing.drop.length;
+  const more = [
     briefing.attention.length && `${briefing.attention.length} to watch`,
+    moving && `${moving} to move`,
     leftovers.length && `${leftovers.length} left over`,
+    briefing.plan.length && "a suggested schedule",
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
   return (
-    <section aria-label="Morning launchpad" className="card">
-      <button
-        onClick={toggle}
-        aria-expanded={open}
-        className="flex w-full items-center gap-3 p-5 text-left"
-      >
-        <Sunrise size={22} className="shrink-0 text-amber" aria-hidden />
-        <span className="min-w-0 flex-1">
-          <span className="block text-lead font-bold">Morning launchpad</span>
-          <span className="block text-meta text-inksoft">
-            {summary || "A clear day. Nothing needs you yet."}
-          </span>
-        </span>
-        <span className="text-meta font-semibold text-inksoft">{open ? "Hide" : "Show"}</span>
-      </button>
+    <section aria-label="Today's priorities" className="card p-5 sm:p-6">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-heading font-bold">Today's priorities</h2>
+        {more && (
+          <button
+            onClick={toggle}
+            aria-expanded={open}
+            className="shrink-0 text-meta font-semibold text-inksoft hover:text-ink"
+          >
+            {open ? "Show less" : "Show more"}
+          </button>
+        )}
+      </div>
+      {briefing.missions.length ? (
+        <ol className="mt-3 space-y-3">
+          {briefing.missions.map((m, i) => (
+            <li key={m.key} className="flex items-center gap-3">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-meta font-bold text-cream">
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-lead font-semibold leading-snug">{m.title}</span>
+                <span className="block text-caption text-inksoft">{m.why}</span>
+              </span>
+              {!m.task ? (
+                <DFButton size="sm" variant="outline" onClick={() => onPlanMission(m)}>
+                  Plan it
+                </DFButton>
+              ) : m.task.date < date ? (
+                <DFButton
+                  size="sm"
+                  variant="outline"
+                  onClick={() => move(m.task!, date, "Brought into today.")}
+                >
+                  Today
+                </DFButton>
+              ) : (
+                onStart &&
+                m.task.status === "planned" && (
+                  <DFButton
+                    size="sm"
+                    variant="olive"
+                    onClick={() => {
+                      haptic();
+                      onStart(m.task!);
+                    }}
+                  >
+                    Start
+                  </DFButton>
+                )
+              )}
+              {m.task && (
+                <DFButton
+                  size="icon"
+                  variant="quiet"
+                  aria-label={`Mark ${m.title} done`}
+                  title="Done"
+                  onClick={() => onToggleDone(m.task!)}
+                >
+                  <Check size={16} aria-hidden />
+                </DFButton>
+              )}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="mt-1.5 text-body-sm text-inksoft">
+          Nothing pressing. Add a task, or enjoy the room.
+        </p>
+      )}
+      {more && !open && <p className="mt-3 text-caption text-inksoft">Also: {more}.</p>}
 
       {open && (
-        <div className="space-y-6 border-t border-line px-5 pb-5 pt-4">
-          <div>
-            <p className={`${heading} text-olive`}>Today's top 3</p>
-            {briefing.missions.length ? (
-              <ol className="mt-2 space-y-2.5">
-                {briefing.missions.map((m, i) => (
-                  <li key={m.key} className="flex items-center gap-3">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-meta font-bold text-cream">
-                      {i + 1}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-body font-semibold leading-snug">{m.title}</span>
-                      <span className="block text-caption text-inksoft">{m.why}</span>
-                    </span>
-                    {!m.task ? (
-                      <DFButton size="sm" variant="outline" onClick={() => onPlanMission(m)}>
-                        Plan it
-                      </DFButton>
-                    ) : m.task.date < date ? (
-                      <DFButton
-                        size="sm"
-                        variant="outline"
-                        onClick={() => move(m.task!, date, "Brought into today.")}
-                      >
-                        Today
-                      </DFButton>
-                    ) : (
-                      onStart &&
-                      m.task.status === "planned" && (
-                        <DFButton
-                          size="sm"
-                          variant="olive"
-                          onClick={() => {
-                            haptic();
-                            onStart(m.task!);
-                          }}
-                        >
-                          Start
-                        </DFButton>
-                      )
-                    )}
-                    {m.task && (
-                      <DFButton
-                        size="icon"
-                        variant="quiet"
-                        aria-label={`Mark ${m.title} done`}
-                        title="Done"
-                        onClick={() => onToggleDone(m.task!)}
-                      >
-                        <Check size={16} aria-hidden />
-                      </DFButton>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="mt-1 text-body-sm text-inksoft">
-                Nothing pressing. Add a task, or enjoy the room.
-              </p>
-            )}
-          </div>
-
+        <div className="mt-5 space-y-6 border-t border-line pt-4">
           {briefing.attention.length > 0 && (
             <div>
               <p className={`${heading} text-rose`}>What deserves attention</p>

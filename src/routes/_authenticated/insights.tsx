@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { Columns, Stat } from "@/components/dayflow/Charts";
 import { useGoals, useHistory, usePostponedTasks, useProfile, useUi, useUpdateUi } from "@/lib/api";
 import {
   activitySeries,
@@ -122,7 +123,6 @@ function InsightsPage() {
   const goalWeeks = trend.filter((w) =>
     goalKeys.some((k) => w.rows.some((r) => r.categoryKey === k)),
   );
-  const peakHour = Math.max(1, ...rhythm.byHour);
   const peakPva = Math.max(1, ...pva.flatMap((r) => [r.planned, r.actual]));
   const name = callName(profile.data);
   const loading = history.isLoading;
@@ -156,7 +156,43 @@ function InsightsPage() {
           <p className="text-body-sm text-inksoft">Crunching your history…</p>
         ) : (
           <>
-            <section className="space-y-2 rounded-2xl border border-amber/50 bg-amber/15 p-5">
+            <section className="hero p-5 sm:p-6" aria-label="At a glance">
+              <div className="grid grid-cols-2 gap-x-5 gap-y-6 lg:grid-cols-4">
+                <Stat
+                  label="Finished"
+                  value={`${rate.pct}%`}
+                  note={`${rate.done} of ${rate.planned} planned tasks`}
+                />
+                <Stat
+                  label="Best time"
+                  value={best ? best.start : "Learning"}
+                  note={
+                    best ? `${best.share}% of finished work` : "Needs about two hours of timed work"
+                  }
+                />
+                <Stat
+                  label="Strongest day"
+                  value={
+                    Math.max(...rhythm.byWeekday) > 0
+                      ? WEEKDAY_LABELS[rhythm.byWeekday.indexOf(Math.max(...rhythm.byWeekday))]
+                      : "None yet"
+                  }
+                  note={
+                    Math.max(...rhythm.byWeekday) > 0
+                      ? `${fmtDuration(Math.round(Math.max(...rhythm.byWeekday)))} of work`
+                      : "Finish some timed work"
+                  }
+                />
+                <Stat
+                  label="Keeps slipping"
+                  value={String((postponed.data ?? []).length)}
+                  tone={(postponed.data ?? []).length > 3 ? "bad" : undefined}
+                  note="Tasks moved twice or more"
+                />
+              </div>
+            </section>
+
+            <section className="card space-y-2 p-5" aria-label="What to change">
               <h2 className="text-lead font-bold">What to change</h2>
               {advice.length ? (
                 advice.map((a) => (
@@ -183,25 +219,26 @@ function InsightsPage() {
                     ? `${best.share}% of finished work happens here.`
                     : "It needs about two hours of finished, timed work."}
                 </p>
-                <div
-                  className="mt-3 flex h-24 items-end gap-[2px]"
-                  aria-label="Work by hour of day"
-                >
-                  {rhythm.byHour.map((m, h) => (
-                    <div
-                      key={h}
-                      title={`${String(h).padStart(2, "0")}:00 · ${Math.round(m)} min`}
-                      className={`flex-1 rounded-t ${best && (h === Number(best.start.slice(0, 2)) || h === (Number(best.start.slice(0, 2)) + 1) % 24) ? "bg-olive" : "bg-ink/25"}`}
-                      style={{ height: `${Math.max(2, (m / peakHour) * 100)}%` }}
-                    />
-                  ))}
-                </div>
-                <div className="mt-1 flex justify-between text-[10px] text-inksoft tnum">
-                  <span>00</span>
-                  <span>06</span>
-                  <span>12</span>
-                  <span>18</span>
-                  <span>23</span>
+                <div className="mt-4">
+                  <Columns
+                    label="Work by hour of day"
+                    height="h-24"
+                    format={(m) => fmtDuration(Math.round(m))}
+                    highlight={
+                      best
+                        ? [
+                            best.start.slice(0, 2),
+                            String((Number(best.start.slice(0, 2)) + 1) % 24).padStart(2, "0"),
+                          ]
+                        : undefined
+                    }
+                    columns={rhythm.byHour.map((m, h) => ({
+                      key: String(h).padStart(2, "0"),
+                      label: `${String(h).padStart(2, "0")}:00`,
+                      value: m,
+                      tick: h % 6 === 0 ? String(h).padStart(2, "0") : undefined,
+                    }))}
+                  />
                 </div>
                 <div className="mt-4 grid grid-cols-7 gap-1 text-center text-label">
                   {[1, 2, 3, 4, 5, 6, 0].map((d) => (

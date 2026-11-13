@@ -817,3 +817,27 @@ export function shiftLater(
   }
   return out;
 }
+
+/**
+ * What no longer fits today goes into the next day's free time, in the same order and
+ * lengths, around that day's fixed commitments and plans. Anything that can't find a slot
+ * there still moves to that day, without a time.
+ */
+export function spillOver(
+  tasks: Task[],
+  nextDate: string,
+  nextBlocks: Block[],
+  nextTasks: Task[],
+  wake: string,
+  sleep: string,
+): { id: string; date: string; start_time: string | null; end_time: string | null }[] {
+  const taken: Gap[] = [];
+  return tasks.map((t) => {
+    const span = taskSpan(t);
+    const length = span ? span.end - span.start : 30;
+    const slot = nextFreeSlot(nextBlocks, nextTasks, wake, sleep, length, null, taken);
+    if (!slot) return { id: t.id, date: nextDate, start_time: null, end_time: null };
+    taken.push({ start: toMinutes(slot.start), end: toMinutes(slot.end) });
+    return { id: t.id, date: nextDate, start_time: slot.start, end_time: slot.end };
+  });
+}

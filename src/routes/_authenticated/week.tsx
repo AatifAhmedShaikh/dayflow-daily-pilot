@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -11,7 +12,6 @@ import {
   emptyDraft,
   type TaskDraft,
 } from "@/components/dayflow/TaskDialog";
-import { CategoryLabel } from "@/components/dayflow/Categories";
 import { useCategories } from "@/lib/categories";
 import {
   useBlocks,
@@ -20,6 +20,8 @@ import {
   useProfile,
   useTaskMutations,
   useTasks,
+  type Block,
+  type Task,
 } from "@/lib/api";
 import { AlertBell } from "@/components/dayflow/AlertBell";
 import { DayChips } from "@/components/dayflow/DayChips";
@@ -31,6 +33,7 @@ import {
   addDays,
   fmtDuration,
   fmtTime,
+  fromMinutes,
   longDate,
   parseISODate,
   toMinutes,
@@ -57,8 +60,54 @@ export const Route = createFileRoute("/_authenticated/week")({
   component: WeekPage,
 });
 
+type Item = {
+  key: string;
+  start: number;
+  end: number;
+  title: string;
+  kind: "fixed" | "calendar" | "task";
+  colour?: string | undefined;
+  done?: boolean;
+  block?: Block;
+  task?: Task;
+};
+
+const HOUR = 44;
+
+/** Side-by-side lanes for things that overlap, so nothing in the grid hides another. */
+function lanes(items: Item[]) {
+  const sorted = [...items].sort((a, b) => a.start - b.start || b.end - a.end);
+  const out = new Map<string, { lane: number; of: number }>();
+  let cluster: Item[] = [];
+  let clusterEnd = -1;
+  let laneEnds: number[] = [];
+  const close = () => {
+    for (const it of cluster) out.set(it.key, { ...out.get(it.key)!, of: laneEnds.length });
+    cluster = [];
+    laneEnds = [];
+  };
+  for (const it of sorted) {
+    if (it.start >= clusterEnd) close();
+    let lane = laneEnds.findIndex((e) => e <= it.start);
+    if (lane === -1) lane = laneEnds.push(0) - 1;
+    laneEnds[lane] = it.end;
+    out.set(it.key, { lane, of: 1 });
+    cluster.push(it);
+    clusterEnd = Math.max(clusterEnd, it.end);
+  }
+  close();
+  return out;
+}
+
+// one look for each kind of thing, the same here as on Today
+const LOOK = {
+  fixed: "border-ink/55 bg-ink/[0.06]",
+  calendar: "border-sky bg-sky/15",
+  task: "category-chip",
+} as const;
+
 function WeekPage() {
-  const { today } = useClock();
+  const { today, now } = useClock();
   const [start, setStart] = useFollowing(weekStart(today));
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const days = useMemo(() => weekDates(start), [start]);
@@ -81,10 +130,43 @@ function WeekPage() {
     const dayTasks = (tasks.data ?? []).filter((t) => t.date === date);
     const gaps = freeGaps(dayBlocks, dayTasks, wake, sleep, 40);
     const freeMinutes = gaps.reduce((s, g) => s + (g.end - g.start), 0);
-    return { date, dayBlocks, dayTasks, freeMinutes, allDay };
+    const timed: Item[] = [
+      ...dayBlocks.map((b) => ({
+        key: b.id,
+        start: toMinutes(b.start_time),
+        end: Math.max(toMinutes(b.end_time), toMinutes(b.start_time) + 15),
+        title: b.title,
+        kind: isCalendarBlock(b) ? ("calendar" as const) : ("fixed" as const),
+        block: b,
+      })),
+      ...dayTasks
+        .filter((t) => t.start_time)
+        .map((t) => ({
+          key: t.id,
+          start: toMinutes(t.start_time!),
+          end: t.end_time
+            ? Math.max(toMinutes(t.end_time), toMinutes(t.start_time!) + 15)
+            : toMinutes(t.start_time!) + 30,
+          title: t.title,
+          kind: "task" as const,
+          colour: categories.find(t.category_key ?? t.category)?.colour,
+          done: t.status === "done",
+          task: t,
+        })),
+    ];
+    const anyTime = dayTasks.filter((t) => !t.start_time);
+    return { date, timed, anyTime, freeMinutes, allDay, busy: dayBlocks.length + dayTasks.length };
   });
 
   const busiest = [...columns].sort((a, b) => a.freeMinutes - b.freeMinutes)[0];
+
+  // the grid runs from waking to bed, stretched for anything earlier or later
+  const all = columns.flatMap((c) => c.timed);
+  const sleepAt = toMinutes(sleep) > toMinutes(wake) ? toMinutes(sleep) : 24 * 60;
+  const from = Math.floor(Math.min(toMinutes(wake), ...all.map((i) => i.start)) / 60) * 60;
+  const to = Math.min(24 * 60, Math.ceil(Math.max(sleepAt, ...all.map((i) => i.end)) / 60) * 60);
+  const hours = Array.from({ length: (to - from) / 60 }, (_, i) => from / 60 + i);
+  const thisWeek = days.includes(today);
 
   function saveDraft(d: TaskDraft) {
     const payload = draftPayload(d);
@@ -94,125 +176,313 @@ function WeekPage() {
     setDraft(null);
   }
 
+  const dayName = (date: string) => WEEKDAY_LABELS[parseISODate(date).getDay()];
+
   return (
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
-        <PageHeader eyebrow="This week" title={weekRange(start)} />
-
-        <div className="flex flex-wrap items-center gap-2">
-          <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, -7))}>
-            ← Last week
-          </DFButton>
-          <DFButton variant="quiet" size="sm" onClick={() => setStart(weekStart(today))}>
-            This week
-          </DFButton>
-          <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, 7))}>
-            Next week →
-          </DFButton>
-        </div>
+        <PageHeader
+          eyebrow={thisWeek ? "This week" : start < weekStart(today) ? "Earlier" : "Coming up"}
+          title={weekRange(start)}
+          action={
+            <div className="flex shrink-0 items-center gap-1.5">
+              <DFButton
+                variant="quiet"
+                size="icon"
+                aria-label="Last week"
+                onClick={() => setStart(addDays(start, -7))}
+              >
+                <ChevronLeft size={18} aria-hidden />
+              </DFButton>
+              {!thisWeek && (
+                <DFButton variant="quiet" size="sm" onClick={() => setStart(weekStart(today))}>
+                  This week
+                </DFButton>
+              )}
+              <DFButton
+                variant="quiet"
+                size="icon"
+                aria-label="Next week"
+                onClick={() => setStart(addDays(start, 7))}
+              >
+                <ChevronRight size={18} aria-hidden />
+              </DFButton>
+            </div>
+          }
+        />
 
         {busiest && busiest.freeMinutes < 120 && (
-          <p className="card p-4 text-body">
-            <span className="font-semibold">
-              {WEEKDAY_LABELS[parseISODate(busiest.date).getDay()]}
-            </span>{" "}
-            is your tightest day, with only {fmtDuration(busiest.freeMinutes)} free. Worth keeping
-            it light.
+          <p className="text-body text-inksoft">
+            <span className="font-semibold text-ink">{dayName(busiest.date)}</span> is your tightest
+            day, with only {fmtDuration(busiest.freeMinutes)} free. Worth keeping it light.
           </p>
         )}
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {columns.map(({ date, dayBlocks, dayTasks, freeMinutes, allDay }) => (
-            <section
-              key={date}
-              className={`rounded-2xl border p-4 ${
-                date === today ? "border border-olive/30 bg-olive/8" : "border-line bg-cream"
-              }`}
-            >
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-lead font-bold">
-                  <Link to="/today" search={{ date }} className="hover:underline">
-                    {WEEKDAY_LABELS[parseISODate(date).getDay()]}{" "}
-                    <span className="text-inksoft">{parseISODate(date).getDate()}</span>
-                    <span className="ml-1 text-meta font-semibold text-olive">View day →</span>
-                  </Link>
-                </h2>
-                {/* a free day is obvious; the hours only help once something is planned */}
-                {(dayBlocks.length > 0 || dayTasks.length > 0) && (
-                  <span className="text-caption text-inksoft tnum">
-                    {fmtDuration(freeMinutes)} free
-                  </span>
-                )}
-              </div>
+        <Legend />
 
-              <div className="mt-2">
-                <DayChips holidays={holidaysOn(holidays.holidays, date)} allDay={allDay} />
+        {/* wide screens: a real week grid */}
+        <section aria-label="Week calendar" className="card hidden overflow-hidden xl:block">
+          <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-line">
+            <span />
+            {columns.map(({ date, freeMinutes, busy }) => {
+              const isToday = date === today;
+              return (
+                <div
+                  key={date}
+                  className={`border-l border-line px-2 py-3 text-center ${isToday ? "bg-olive/[0.07]" : ""}`}
+                >
+                  <Link
+                    to="/today"
+                    search={{ date }}
+                    aria-label={`Open ${longDate(date)}`}
+                    aria-current={isToday ? "date" : undefined}
+                    className="group inline-flex flex-col items-center"
+                  >
+                    <span
+                      className={`caps ${isToday ? "text-olive" : "text-inksoft"} group-hover:text-ink`}
+                    >
+                      {dayName(date)}
+                    </span>
+                    <span
+                      className={`mt-1 grid size-9 place-items-center rounded-full font-display text-title font-extrabold tnum ${
+                        isToday ? "bg-olive text-cream" : "group-hover:bg-ink/5"
+                      }`}
+                    >
+                      {parseISODate(date).getDate()}
+                    </span>
+                  </Link>
+                  <p className="mt-1 text-label text-inksoft tnum">
+                    {busy ? `${fmtDuration(freeMinutes)} free` : "Open"}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* the all-day row: holidays, all-day events and tasks without a time */}
+          {columns.some((c) => c.anyTime.length || c.allDay.length) ||
+          days.some((d) => holidaysOn(holidays.holidays, d).length) ? (
+            <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-line">
+              <span className="self-center pr-2 text-right text-label text-inksoft">Any time</span>
+              {columns.map(({ date, anyTime, allDay }) => (
+                <div
+                  key={date}
+                  className={`min-w-0 space-y-1 border-l border-line p-1.5 ${date === today ? "bg-olive/[0.07]" : ""}`}
+                >
+                  <DayChips holidays={holidaysOn(holidays.holidays, date)} allDay={allDay} />
+                  {anyTime.map((t) => (
+                    <button
+                      key={t.id}
+                      data-colour={categories.find(t.category_key ?? t.category)?.colour}
+                      onClick={() => setDraft(draftFromTask(t))}
+                      className={`category-chip block w-full truncate rounded-md px-1.5 py-1 text-left text-caption font-semibold ${t.status === "done" ? "settled line-through" : ""}`}
+                    >
+                      {t.title}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="max-h-[70vh] overflow-y-auto">
+            <div className="relative grid grid-cols-[52px_repeat(7,minmax(0,1fr))]">
+              <div>
+                {hours.map((h) => (
+                  <div
+                    key={h}
+                    className="relative pr-2 text-right text-label text-inksoft tnum"
+                    style={{ height: HOUR }}
+                  >
+                    <span className="relative -top-2">
+                      {h > from / 60 ? fromMinutes(h * 60) : ""}
+                    </span>
+                  </div>
+                ))}
               </div>
-              <ul className="mt-3 space-y-2">
-                {[
-                  ...dayBlocks.map((b) => ({ at: toMinutes(b.start_time), block: b, task: null })),
-                  ...dayTasks.map((t) => ({
-                    at: t.start_time ? toMinutes(t.start_time) : -1,
-                    block: null,
-                    task: t,
-                  })),
-                ]
-                  .sort((a, b) => a.at - b.at)
-                  .map(({ block: b, task: t }) =>
-                    b ? (
-                      <li
-                        key={b.id}
-                        className={`flex items-center gap-2 border-l-2 pl-2.5 ${isCalendarBlock(b) ? "border-sky" : "border-ink"}`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="text-caption font-semibold text-inksoft tnum">
-                            {fmtTime(b.start_time)} - {fmtTime(b.end_time)}
-                            {isCalendarBlock(b) ? " · Google" : ""}
-                          </p>
-                          <p className="text-body-sm font-semibold leading-snug">{b.title}</p>
+              {columns.map(({ date, timed }) => {
+                const placed = lanes(timed);
+                const isToday = date === today;
+                return (
+                  <div
+                    key={date}
+                    className={`relative border-l border-line ${isToday ? "bg-olive/[0.05]" : ""}`}
+                    style={{ height: hours.length * HOUR }}
+                  >
+                    {hours.map((h, i) => (
+                      <div
+                        key={h}
+                        aria-hidden
+                        className={`absolute inset-x-0 ${i ? "border-t border-line/60" : ""}`}
+                        style={{ top: i * HOUR }}
+                      />
+                    ))}
+                    <button
+                      type="button"
+                      aria-label={`Add to ${longDate(date)}`}
+                      onClick={() => setDraft(emptyDraft(date))}
+                      className="absolute inset-0 cursor-copy"
+                      tabIndex={-1}
+                    />
+                    {timed.map((it) => {
+                      const lane = placed.get(it.key)!;
+                      const top = ((it.start - from) / 60) * HOUR;
+                      const height = Math.max(20, ((it.end - it.start) / 60) * HOUR - 2);
+                      const roomy = height >= 40;
+                      // the start time only shows when there's room under a two-line title
+                      const tall = height >= 64;
+                      return (
+                        <div
+                          key={it.key}
+                          data-colour={it.colour}
+                          className={`group absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 ${LOOK[it.kind]} ${it.done ? "settled" : ""}`}
+                          style={{
+                            top: top + 1,
+                            height,
+                            left: `calc(${(lane.lane / lane.of) * 100}% + 2px)`,
+                            width: `calc(${100 / lane.of}% - 4px)`,
+                          }}
+                        >
+                          {it.task ? (
+                            <button
+                              onClick={() => setDraft(draftFromTask(it.task!))}
+                              className={`block w-full text-left text-caption font-semibold leading-tight ${roomy ? "line-clamp-2" : "truncate"} ${it.done ? "line-through" : ""}`}
+                            >
+                              {it.title}
+                            </button>
+                          ) : (
+                            <p
+                              className={`text-caption font-semibold leading-tight ${roomy ? "line-clamp-2" : "truncate"}`}
+                            >
+                              {it.title}
+                            </p>
+                          )}
+                          {tall && (
+                            <p className="truncate text-label text-inksoft tnum">
+                              {fromMinutes(it.start)}
+                            </p>
+                          )}
+                          {tall && (it.block || (it.task && !it.done)) && (
+                            <span className="absolute bottom-0.5 right-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                              <AlertBell block={it.block} task={it.task} />
+                            </span>
+                          )}
                         </div>
-                        <AlertBell block={b} />
-                      </li>
-                    ) : t ? (
+                      );
+                    })}
+                    {isToday && now >= from && now <= to && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-olive"
+                        style={{ top: ((now - from) / 60) * HOUR }}
+                      >
+                        <span className="absolute -left-1 -top-[5px] size-2 rounded-full bg-olive" />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* phones and tablets: one compact list per day */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
+          {columns.map(({ date, timed, anyTime, allDay, freeMinutes, busy }) => {
+            const isToday = date === today;
+            return (
+              <section
+                key={date}
+                aria-label={longDate(date)}
+                aria-current={isToday ? "date" : undefined}
+                className={`rounded-2xl border p-4 ${isToday ? "border-olive/50 bg-cream shadow-card ring-1 ring-olive/30" : "border-line/70 bg-cream/70"}`}
+              >
+                <div className="flex items-center gap-3">
+                  <Link
+                    to="/today"
+                    search={{ date }}
+                    className="flex min-w-0 flex-1 items-center gap-2.5"
+                  >
+                    <span
+                      className={`grid size-9 shrink-0 place-items-center rounded-full font-display text-title font-extrabold tnum ${isToday ? "bg-olive text-cream" : "bg-ink/[0.06]"}`}
+                    >
+                      {parseISODate(date).getDate()}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-lead font-bold leading-tight">
+                        {dayName(date)}
+                        {isToday && <span className="ml-1.5 text-meta text-olive">Today</span>}
+                      </span>
+                      <span className="block text-caption text-inksoft tnum">
+                        {busy ? `${fmtDuration(freeMinutes)} free` : "Nothing planned"}
+                      </span>
+                    </span>
+                  </Link>
+                  <DFButton
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Add to ${longDate(date)}`}
+                    onClick={() => setDraft(emptyDraft(date))}
+                  >
+                    <Plus size={18} aria-hidden />
+                  </DFButton>
+                </div>
+
+                {(allDay.length > 0 || holidaysOn(holidays.holidays, date).length > 0) && (
+                  <div className="mt-2">
+                    <DayChips holidays={holidaysOn(holidays.holidays, date)} allDay={allDay} />
+                  </div>
+                )}
+                {(timed.length > 0 || anyTime.length > 0) && (
+                  <ul className="mt-3 space-y-1">
+                    {anyTime.map((t) => (
                       <li
                         key={t.id}
                         data-colour={categories.find(t.category_key ?? t.category)?.colour}
-                        className={`category-chip flex items-center gap-2 rounded pl-2.5 ${t.status === "done" ? "settled border-line" : "border-olive"}`}
+                        className={`category-chip flex items-center gap-3 rounded-md py-1.5 pl-2.5 pr-1 ${t.status === "done" ? "settled" : ""}`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <p className="text-caption font-semibold text-inksoft tnum">
-                            {t.start_time
-                              ? `${fmtTime(t.start_time)} - ${fmtTime(t.end_time)}`
-                              : "Any time"}
-                            {t.status === "done" ? " · done" : ""}
-                          </p>
-                          <button
-                            onClick={() => setDraft(draftFromTask(t))}
-                            className="text-left text-body-sm font-semibold leading-snug underline decoration-transparent hover:decoration-inherit"
-                          >
-                            {t.title}
-                          </button>
-                          <div className="text-caption text-inksoft">
-                            <CategoryLabel categoryKey={t.category_key ?? t.category} />
-                          </div>
-                        </div>
-                        {t.start_time && t.status === "planned" && <AlertBell task={t} />}
+                        <span className="w-11 shrink-0 text-caption text-inksoft">Any</span>
+                        <button
+                          onClick={() => setDraft(draftFromTask(t))}
+                          className={`min-w-0 flex-1 truncate text-left text-body-sm font-semibold ${t.status === "done" ? "line-through" : ""}`}
+                        >
+                          {t.title}
+                        </button>
                       </li>
-                    ) : null,
-                  )}
-                {!dayBlocks.length && !dayTasks.length && (
-                  <li className="text-meta text-inksoft">Nothing planned yet.</li>
+                    ))}
+                    {[...timed]
+                      .sort((a, b) => a.start - b.start)
+                      .map((it) => (
+                        <li
+                          key={it.key}
+                          data-colour={it.colour}
+                          className={`flex items-center gap-3 rounded-md border-l-[3px] py-1.5 pl-2.5 pr-1 ${LOOK[it.kind]} ${it.done ? "settled" : ""}`}
+                        >
+                          <span className="w-11 shrink-0 text-caption font-semibold text-inksoft tnum">
+                            {fromMinutes(it.start)}
+                          </span>
+                          {it.task ? (
+                            <button
+                              onClick={() => setDraft(draftFromTask(it.task!))}
+                              className={`min-w-0 flex-1 truncate text-left text-body-sm font-semibold ${it.done ? "line-through" : ""}`}
+                            >
+                              {it.title}
+                            </button>
+                          ) : (
+                            <span className="min-w-0 flex-1 truncate text-body-sm font-semibold">
+                              {it.title}
+                            </span>
+                          )}
+                          {(it.block || (it.task && !it.done)) && (
+                            <AlertBell block={it.block} task={it.task} />
+                          )}
+                        </li>
+                      ))}
+                  </ul>
                 )}
-              </ul>
-
-              <button
-                onClick={() => setDraft(emptyDraft(date))}
-                className="mt-3 text-meta font-semibold text-olive underline"
-              >
-                Add to this day
-              </button>
-            </section>
-          ))}
+              </section>
+            );
+          })}
         </div>
       </div>
 
@@ -226,6 +496,30 @@ function WeekPage() {
         }}
       />
     </AppShell>
+  );
+}
+
+/** What the colours mean, once, above the week. */
+function Legend() {
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-inksoft" aria-label="Key">
+      <li className="flex items-center gap-1.5">
+        <span aria-hidden className="h-3 w-1 rounded-full bg-ink/55" />
+        Timetable
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span aria-hidden className="h-3 w-1 rounded-full bg-sky" />
+        Calendar
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span aria-hidden className="flex gap-0.5">
+          <span className="h-3 w-1 rounded-full bg-olive" />
+          <span className="h-3 w-1 rounded-full bg-amber" />
+          <span className="h-3 w-1 rounded-full bg-rose" />
+        </span>
+        Tasks, in their category colour
+      </li>
+    </ul>
   );
 }
 

@@ -24,21 +24,54 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-paper bg-glow px-6">
-      <div className="max-w-sm">
-        <p className="caps text-inksoft">Nothing here</p>
-        <h1 className="mt-2 text-display font-extrabold leading-tight">
-          That page isn't part of your day
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-paper px-6 py-16">
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-glow opacity-90" />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-dots opacity-50 [mask-image:radial-gradient(closest-side,black,transparent)]"
+      />
+      <div className="relative w-full max-w-md text-center">
+        <Link to="/" className="inline-flex items-center gap-2">
+          <img src="/logo.png" alt="" width={32} height={32} className="size-8" />
+          <span className="text-title font-bold tracking-tight">DayFlow</span>
+        </Link>
+        <p
+          aria-hidden
+          className="mt-10 font-display text-[7.5rem] font-extrabold leading-none tracking-[-0.06em] text-ink/10 tnum"
+        >
+          404
+        </p>
+        <h1 className="-mt-7 text-display font-extrabold leading-tight">
+          This page isn't on the schedule
         </h1>
-        <p className="mt-2 text-body text-inksoft">The link may be old, or the page has moved.</p>
+        <p className="mt-3 text-body text-inksoft">
+          The link may be old, or the page has moved. Everything you've planned is safe.
+        </p>
         <Link
           to="/"
-          className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-5 text-body-sm font-bold text-cream"
+          className="mt-7 inline-flex h-11 items-center rounded-full bg-ink px-6 text-body-sm font-bold text-cream shadow-soft"
         >
           Back to today
         </Link>
+        <nav
+          aria-label="Other pages"
+          className="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-2 text-body-sm font-semibold text-inksoft"
+        >
+          {(
+            [
+              ["/week", "Week"],
+              ["/money", "Money"],
+              ["/insights", "Insights"],
+              ["/settings", "Settings"],
+            ] as const
+          ).map(([to, label]) => (
+            <Link key={to} to={to} className="hover:text-ink hover:underline">
+              {label}
+            </Link>
+          ))}
+        </nav>
       </div>
-    </div>
+    </main>
   );
 }
 

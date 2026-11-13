@@ -2843,4 +2843,35 @@ assert.deepEqual(
   assert.equal(readRotation("nonsense"), null);
 }
 
+// what no longer fits today goes into tomorrow's free time, around its classes and plans
+{
+  const { spillOver } = await import("@/lib/scheduler");
+  const TUE = "2026-11-10";
+  const moved = spillOver(
+    [
+      task(MON, "22:00:00", "22:45:00", { id: "late" }),
+      task(MON, "22:30:00", "23:30:00", { id: "later" }),
+    ],
+    TUE,
+    [block(2, "07:00", "09:00")],
+    [task(TUE, "09:05:00", "09:50:00", { id: "planned" })],
+    "07:00",
+    "23:00",
+  );
+  assert.deepEqual(moved, [
+    { id: "late", date: TUE, start_time: "09:55", end_time: "10:40" },
+    { id: "later", date: TUE, start_time: "10:45", end_time: "11:45" },
+  ]);
+  // a full next day still takes them, just without a time
+  const full = spillOver(
+    [task(MON, "22:00:00", "23:00:00", { id: "x" })],
+    TUE,
+    [block(2, "07:00", "23:00")],
+    [],
+    "07:00",
+    "23:00",
+  );
+  assert.deepEqual(full, [{ id: "x", date: TUE, start_time: null, end_time: null }]);
+}
+
 console.log("planner checks passed");
