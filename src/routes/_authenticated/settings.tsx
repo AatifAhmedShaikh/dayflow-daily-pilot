@@ -16,6 +16,7 @@ import {
   TimetableUpload,
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
+import { ShareDay } from "@/components/dayflow/ShareDay";
 import { signOut, useAuth } from "@/hooks/useAuth";
 import {
   useBlockMutations,
@@ -368,10 +369,15 @@ function SettingsPage() {
 
         {tab === "timetable" && (
           <section className="card px-5 pb-5 pt-5">
-            <h2 className="text-title font-bold">Your fixed week</h2>
-            <p className="mt-1 text-body-sm text-inksoft">
-              Everything here is treated as unmovable. DayFlow plans around it.
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-title font-bold">Your fixed week</h2>
+                <p className="mt-1 text-body-sm text-inksoft">
+                  Everything here is treated as unmovable. DayFlow plans around it.
+                </p>
+              </div>
+              {drafts.some((b) => b.id) && <ShareDay />}
+            </div>
             <TimetableEditor
               blocks={drafts}
               onChange={(i, patch) =>
@@ -1818,6 +1824,7 @@ const EXPORT_TABLES = [
   "achievements",
   "trash",
   "shared_days",
+  "shared_timetables",
 ] as const;
 
 /** Everything DayFlow holds for you, as one file you keep. */

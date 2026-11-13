@@ -459,3 +459,36 @@ export function asBlocks(items: DayEvent[], date: string): Block[] {
         ],
   );
 }
+
+// course sites people use for coursework, and the feed paths they give out when self-hosted
+const SCHOOL_HOSTS = [
+  ".instructure.com",
+  ".blackboard.com",
+  ".moodlecloud.com",
+  ".brightspace.com",
+];
+const SCHOOL_PATHS = [
+  /^\/feeds\/calendars\/[\w.-]+\.ics$/i, // Canvas
+  /^\/calendar\/export_execute\.php$/i, // Moodle
+  /^\/d2l\/le\/calendar\/feed\/user\/feed\.ics$/i, // Brightspace
+  /^\/webapps\/calendar\/calendarFeed\/[\w.-]+\/learn\.ics$/i, // Blackboard Learn
+];
+
+/**
+ * A course site's calendar feed (Canvas, Moodle, Blackboard, Brightspace), or null.
+ * Only https, only public names (no addresses, no local or internal names), and only
+ * those systems' hosts or their feed paths, so the server can't be sent anywhere else.
+ */
+export function schoolFeedUrl(raw: string): string | null {
+  try {
+    const url = new URL(raw.trim().replace(/^webcals?:\/\//i, "https://"));
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || /^[\d.]+$/.test(host)) return null;
+    if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp)$/.test(host)) return null;
+    const known = SCHOOL_HOSTS.some((h) => host.endsWith(h));
+    return known || SCHOOL_PATHS.some((p) => p.test(url.pathname)) ? url.href : null;
+  } catch {
+    return null;
+  }
+}

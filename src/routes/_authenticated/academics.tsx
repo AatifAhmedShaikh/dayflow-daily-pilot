@@ -11,11 +11,18 @@ import {
   useBlocks,
   useCourseMutations,
   useCourses,
+  useUi,
+  useUpdateUi,
   type Course,
 } from "@/lib/api";
 import {
+  GRADE_SCALES,
   attendance,
+  gradePointAverage,
   gradeScenario,
+  letterFor,
+  readMark,
+  type GradeScale,
   neededOnRemaining,
   workloadWeeks,
   type Assessment,
@@ -177,11 +184,14 @@ function AcademicsPage() {
             would need.
           </EmptyState>
         ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {(courses.data ?? []).map((c) => (
-              <CourseCard key={c.id} course={c} />
-            ))}
-          </div>
+          <>
+            <GpaCard courses={courses.data ?? []} />
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {(courses.data ?? []).map((c) => (
+                <CourseCard key={c.id} course={c} />
+              ))}
+            </div>
+          </>
         )}
 
         <section>
@@ -334,6 +344,9 @@ function CourseCard({ course }: { course: Course }) {
   const [rows, setRows] = useState<Assessment[]>(() => readAssessments(course.assessments));
   const [rest, setRest] = useState(70);
   const [goal, setGoal] = useState(70);
+  // a mark being typed, which may be a letter until it's read on leaving the box
+  const [marks, setMarks] = useState<Record<number, string | undefined>>({});
+  const scale = useUi().ui.gradeScale;
 
   useEffect(() => setRows(readAssessments(course.assessments)), [course.assessments]);
 
@@ -351,6 +364,15 @@ function CourseCard({ course }: { course: Course }) {
     <section className="card p-5">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-title font-bold">{course.name}</h2>
+        <span className="ml-auto">
+          <NumberField
+            label="Credits"
+            value={Number(course.credits ?? 0)}
+            min={0}
+            max={60}
+            onCommit={(v) => save({ credits: v || null })}
+          />
+        </span>
         <button
           className="text-meta text-rose underline"
           onClick={() =>
@@ -455,15 +477,26 @@ function CourseCard({ course }: { course: Course }) {
                   className={`${input} h-9 px-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
                 />
                 <input
-                  type="number"
-                  min={0}
-                  value={r.score ?? ""}
+                  inputMode="decimal"
+                  value={marks[i] ?? r.score ?? ""}
                   placeholder="-"
-                  aria-label="Score"
-                  onChange={(e) =>
-                    set({ score: e.target.value === "" ? null : Number(e.target.value) })
-                  }
-                  onBlur={commit}
+                  aria-label="Score, or a letter grade"
+                  title="A number, or a letter such as B+"
+                  onChange={(e) => setMarks({ ...marks, [i]: e.target.value })}
+                  onBlur={() => {
+                    const typed = marks[i];
+                    setMarks({ ...marks, [i]: undefined });
+                    if (typed === undefined) return;
+                    // a number is the score; a letter is the lowest mark it stands for
+                    const score = /^\s*\d+(\.\d+)?\s*$/.test(typed)
+                      ? Number(typed)
+                      : readMark(typed, scale) === null
+                        ? typed.trim()
+                          ? r.score
+                          : null
+                        : Math.round(((readMark(typed, scale) ?? 0) / 100) * r.max * 10) / 10;
+                    saveRows(rows.map((x, j) => (j === i ? { ...x, score } : x)));
+                  }}
                   className={`${input} h-9 px-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`}
                 />
                 <input
@@ -528,7 +561,8 @@ function CourseCard({ course }: { course: Course }) {
           )}
           {scenario.sofar !== null && (
             <p className="text-meta text-inksoft">
-              {scenario.sofar}% on the {scenario.gradedWeight}% marked so far.
+              {scenario.sofar}% on the {scenario.gradedWeight}% marked so far, a{" "}
+              <strong className="text-ink">{letterFor(scenario.sofar, scale).letter}</strong>.
             </p>
           )}
           {needed !== null && (
@@ -555,6 +589,63 @@ function CourseCard({ course }: { course: Course }) {
           )}
         </div>
       )}
+    </section>
+  );
+}
+
+/** The grade point average so far, across every course with something marked. */
+function GpaCard({ courses }: { courses: Course[] }) {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const scale = ui.gradeScale;
+  const graded = courses.map((c) => ({
+    name: c.name,
+    pct: gradeScenario(readAssessments(c.assessments), 0).sofar,
+    credits: c.credits === null ? null : Number(c.credits),
+  }));
+  const avg = gradePointAverage(graded, scale);
+  return (
+    <section
+      className="hero flex flex-wrap items-end gap-x-8 gap-y-4 p-5 sm:p-6"
+      aria-label="Grade point average"
+    >
+      <div>
+        <p className="caps text-inksoft">Grade point average</p>
+        <p className="mt-1 font-display text-display font-extrabold tnum">
+          {avg ? avg.gpa.toFixed(2) : "None yet"}
+          {avg && (
+            <span className="text-title text-inksoft"> / {scale === "4" ? "4.0" : "10"}</span>
+          )}
+        </p>
+        <p className="text-meta text-inksoft">
+          {avg
+            ? `Across ${avg.credits} credit${avg.credits === 1 ? "" : "s"}, weighted by credits.`
+            : "Add a mark to any course to see it."}
+        </p>
+      </div>
+      <ul className="flex flex-wrap gap-2">
+        {graded
+          .filter((g) => g.pct !== null)
+          .map((g) => (
+            <li key={g.name} className="rounded-full bg-cream/80 px-3 py-1 text-meta">
+              {g.name}: <strong>{letterFor(g.pct!, scale).letter}</strong>
+            </li>
+          ))}
+      </ul>
+      <label className="ml-auto text-meta">
+        <span className="mr-2 text-inksoft">Scale</span>
+        <select
+          value={scale}
+          onChange={(e) => updateUi.save({ gradeScale: e.target.value as GradeScale })}
+          className={`${input} h-9`}
+        >
+          {(Object.keys(GRADE_SCALES) as GradeScale[]).map((k) => (
+            <option key={k} value={k}>
+              {GRADE_SCALES[k].name}
+            </option>
+          ))}
+        </select>
+      </label>
     </section>
   );
 }

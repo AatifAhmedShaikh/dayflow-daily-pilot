@@ -291,7 +291,10 @@ export function TodayRoutines({
   const part = partOfDay(minute, wake, sleep);
   const kind = kindOf(date);
   const due = ui.routines
-    .filter((r) => r.when === part && runsOn(r, date, kind))
+    // a routine moved for today shows in the part of the day it was moved to
+    .filter(
+      (r) => (r.moved?.date === date ? r.moved.when : r.when) === part && runsOn(r, date, kind),
+    )
     .flatMap((r) => {
       const list = (lists.data ?? []).find((c) => c.title === r.title && c.active);
       return list ? [{ r, list }] : [];
@@ -386,6 +389,16 @@ function RoutineCard({ routine, list, date }: { routine: Routine; list: Checklis
     updateUi.save((cur) => ({
       routines: cur.routines.map((r) => (r.title === routine.title ? { ...r, skip: date } : r)),
     }));
+  // just today, the routine waits for the next part of the day; the routine itself is unchanged
+  const showing = routine.moved?.date === date ? routine.moved.when : routine.when;
+  const later = showing === "morning" ? "afternoon" : showing === "afternoon" ? "evening" : null;
+  const moveLater = () =>
+    later &&
+    updateUi.save((cur) => ({
+      routines: cur.routines.map((r) =>
+        r.title === routine.title ? { ...r, moved: { date, when: later } } : r,
+      ),
+    }));
 
   return (
     <section aria-label={`${label}: ${list.title}`} className="card p-5">
@@ -399,6 +412,15 @@ function RoutineCard({ routine, list, date }: { routine: Routine; list: Checklis
         </span>
         {!finished && !guide && (
           <div className="flex items-center gap-2">
+            {later && (
+              <button
+                type="button"
+                onClick={moveLater}
+                className="h-9 rounded-full px-3 text-body-sm font-semibold text-inksoft hover:bg-ink/5"
+              >
+                Later today
+              </button>
+            )}
             <button
               type="button"
               onClick={skipToday}

@@ -34,7 +34,7 @@ self.addEventListener("fetch", (event) => {
   // only DayFlow's own pages and files: data, sign-in and anything else go straight through
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_serverFn")) return;
-  if (url.pathname.startsWith("/share/")) return;
+  if (url.pathname.startsWith("/share/") || url.pathname.startsWith("/timetable/")) return;
 
   if (request.mode === "navigate") {
     // the newest page when there's signal; the last one kept when there isn't

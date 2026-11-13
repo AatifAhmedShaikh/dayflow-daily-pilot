@@ -3071,4 +3071,48 @@ assert.deepEqual(
   assert.equal(repeatLabel([1, 2, 3, 4, 5]), "Every weekday");
 }
 
+// grades: letters on two scales, typed letter marks, and a credit-weighted GPA
+{
+  const { gradePointAverage, letterFor, readMark } = await import("@/lib/academics");
+  assert.deepEqual(letterFor(88, "4"), { letter: "B+", points: 3.3 });
+  assert.deepEqual(letterFor(91, "10"), { letter: "O", points: 10 });
+  assert.equal(readMark("b+", "4"), 87);
+  assert.equal(readMark("72.5", "4"), 72.5);
+  assert.equal(readMark("Z", "4"), null);
+  assert.deepEqual(
+    gradePointAverage(
+      [
+        { pct: 95, credits: 4 },
+        { pct: 74, credits: 2 },
+        { pct: null, credits: 3 },
+      ],
+      "4",
+    ),
+    { gpa: 3.33, credits: 6 },
+  );
+}
+
+// course-site feeds: only those systems' links, never an internal or arbitrary address
+{
+  const { schoolFeedUrl } = await import("@/lib/calendar");
+  const ok = [
+    "https://myuni.instructure.com/feeds/calendars/user_abc123.ics",
+    "webcal://canvas.school.edu/feeds/calendars/user_Xy9.ics",
+    "https://moodle.college.ac.in/calendar/export_execute.php?userid=4&authtoken=x&preset_what=all",
+    "https://learn.uni.brightspace.com/d2l/le/calendar/feed/user/feed.ics?token=t",
+  ];
+  for (const u of ok) assert.ok(schoolFeedUrl(u), u);
+  const bad = [
+    "http://myuni.instructure.com/feeds/calendars/user_abc.ics",
+    "https://127.0.0.1/feeds/calendars/user_a.ics",
+    "https://localhost/feeds/calendars/user_a.ics",
+    "https://metadata.internal/feeds/calendars/user_a.ics",
+    "https://example.com/anything.ics",
+    "https://user:pw@x.instructure.com/feeds/calendars/user_a.ics",
+    "https://x.instructure.com:8443/feeds/calendars/user_a.ics",
+    "not a link",
+  ];
+  for (const u of bad) assert.equal(schoolFeedUrl(u), null, u);
+}
+
 console.log("planner checks passed");

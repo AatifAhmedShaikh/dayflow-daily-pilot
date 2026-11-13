@@ -13,30 +13,29 @@ import { longDate } from "@/lib/time";
  * Shares one day as a read-only link: the times and titles of fixed things and tasks,
  * and your first name. Never notes, places or anything else. The link can be switched off.
  */
-export function ShareDay({ date }: { date: string }) {
+export function ShareDay({ date }: { date?: string }) {
+  // with no date it shares the whole fixed week instead, for classmates to copy
+  const week = date === undefined;
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
-  const key = ["shared-day", date];
+  const key = week ? ["shared-timetable"] : ["shared-day", date];
   const link = useQuery({
     queryKey: key,
     enabled: open,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("shared_days")
-        .select("token")
-        .eq("date", date)
-        .maybeSingle();
+      const { data, error } = week
+        ? await supabase.from("shared_timetables").select("token").maybeSingle()
+        : await supabase.from("shared_days").select("token").eq("date", date).maybeSingle();
       if (error) throw new Error(error.message);
       return data?.token ?? null;
     },
   });
   const make = useMutation({
     mutationFn: async () => {
-      const { data, error } = await supabase
-        .from("shared_days")
-        .insert({ user_id: await currentUserId(), date })
-        .select("token")
-        .single();
+      const user_id = await currentUserId();
+      const { data, error } = week
+        ? await supabase.from("shared_timetables").insert({ user_id }).select("token").single()
+        : await supabase.from("shared_days").insert({ user_id, date }).select("token").single();
       if (error) throw new Error(error.message);
       return data.token;
     },
@@ -45,7 +44,9 @@ export function ShareDay({ date }: { date: string }) {
   });
   const stop = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("shared_days").delete().eq("date", date);
+      const { error } = week
+        ? await supabase.from("shared_timetables").delete().not("token", "is", null)
+        : await supabase.from("shared_days").delete().eq("date", date);
       if (error) throw new Error(error.message);
     },
     onSuccess: () => {
@@ -54,25 +55,38 @@ export function ShareDay({ date }: { date: string }) {
     },
     onError: (e) => toast.error(e.message),
   });
-  const url = link.data ? `${window.location.origin}/share/${link.data}` : null;
+  const url = link.data
+    ? `${window.location.origin}/${week ? "timetable" : "share"}/${link.data}`
+    : null;
 
   return (
     <>
-      <DFButton
-        variant="quiet"
-        size="icon"
-        aria-label="Share this day"
-        title="Share this day"
-        onClick={() => setOpen(true)}
-      >
-        <Share2 size={16} aria-hidden />
-      </DFButton>
+      {week ? (
+        <DFButton variant="outline" size="sm" onClick={() => setOpen(true)}>
+          <Share2 size={15} aria-hidden />
+          Share with classmates
+        </DFButton>
+      ) : (
+        <DFButton
+          variant="quiet"
+          size="icon"
+          aria-label="Share this day"
+          title="Share this day"
+          onClick={() => setOpen(true)}
+        >
+          <Share2 size={16} aria-hidden />
+        </DFButton>
+      )}
       <Sheet
         open={open}
         onClose={() => setOpen(false)}
         size="sm"
-        title={`Share ${longDate(date)}`}
-        description="Anyone with the link sees this day's times and titles, and your first name. Not notes, places or anything else. Switch it off whenever you like."
+        title={week ? "Share your fixed week" : `Share ${longDate(date!)}`}
+        description={
+          week
+            ? "Anyone with the link sees your fixed week: each class's title, day, times and room, and your first name. Signed in, they can add it to their own week in one tap. No tasks or anything else. Switch it off whenever you like."
+            : "Anyone with the link sees this day's times and titles, and your first name. Not notes, places or anything else. Switch it off whenever you like."
+        }
       >
         {link.isLoading ? (
           <p className="text-body-sm text-inksoft">One moment…</p>
@@ -81,7 +95,7 @@ export function ShareDay({ date }: { date: string }) {
             <input
               readOnly
               value={url}
-              aria-label="Link to this day"
+              aria-label={week ? "Link to your fixed week" : "Link to this day"}
               onFocus={(e) => e.currentTarget.select()}
               className="field w-full text-body-sm"
             />
@@ -102,7 +116,9 @@ export function ShareDay({ date }: { date: string }) {
                 <DFButton
                   variant="outline"
                   onClick={() =>
-                    navigator.share({ title: `My day, ${longDate(date)}`, url }).catch(() => {})
+                    navigator
+                      .share({ title: week ? "My timetable" : `My day, ${longDate(date!)}`, url })
+                      .catch(() => {})
                   }
                 >
                   Send…
@@ -113,8 +129,9 @@ export function ShareDay({ date }: { date: string }) {
               </DFButton>
             </div>
             <p className="text-meta text-inksoft">
-              It shows the day as it is when someone opens it, so later changes show too. Events
-              from Google or Outlook calendars aren't included.
+              {week
+                ? "It shows your week as it is when someone opens it, so later changes show too."
+                : "It shows the day as it is when someone opens it, so later changes show too. Events from Google or Outlook calendars aren't included."}
             </p>
           </div>
         ) : (

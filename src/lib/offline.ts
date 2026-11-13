@@ -15,6 +15,8 @@ const SKIP = new Set([
   "achievement-data",
   "shared",
   "shared-day",
+  "shared-timetable",
+  "session-user",
   "ask-allowance",
 ]);
 

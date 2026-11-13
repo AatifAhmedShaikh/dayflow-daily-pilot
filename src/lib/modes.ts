@@ -94,6 +94,8 @@ export type UiPrefs = {
   focusHours: { from: string; to: string } | null;
   /** from this time, only light jobs get planned */
   lightFrom: string | null;
+  /** how grades turn into letters and grade points */
+  gradeScale: "4" | "10";
   /** rough location for the weather on Today, when switched on */
   weather: { lat: number; lon: number } | null;
   money: MoneyPrefs;
@@ -117,6 +119,8 @@ export type Routine = {
   paused?: boolean;
   /** a date it's skipped on */
   skip?: string;
+  /** moved to another part of one day, just for that day */
+  moved?: { date: string; when: "morning" | "afternoon" | "evening" };
   /** a nudge when a step's time is up; on unless switched off */
   remind?: boolean;
   /** the day it was first put on Today, so history starts there */
@@ -180,6 +184,7 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
         ? Math.round(r.commute)
         : 0,
     autoReplan: r.autoReplan === true,
+    gradeScale: r.gradeScale === "4" ? "4" : "10",
     buffer:
       typeof r.buffer === "number" && r.buffer >= 0 && r.buffer <= 60 ? Math.round(r.buffer) : 0,
     focusHours:
@@ -212,6 +217,9 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
               : {}),
             ...(x.paused === true ? { paused: true } : {}),
             ...(typeof x.skip === "string" ? { skip: x.skip } : {}),
+            ...(typeof x.moved?.date === "string" && WHEN.includes(x.moved?.when)
+              ? { moved: { date: x.moved.date, when: x.moved.when } }
+              : {}),
             ...(x.remind === false ? { remind: false } : {}),
             ...(typeof x.since === "string" ? { since: x.since } : {}),
           }))
