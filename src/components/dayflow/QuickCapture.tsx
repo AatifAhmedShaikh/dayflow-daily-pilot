@@ -10,6 +10,7 @@ import {
   useUi,
   useUpdateUi,
 } from "@/lib/api";
+import { categoryPayload, useCategories } from "@/lib/categories";
 import { parseQuickAdd } from "@/lib/quick-add";
 import { parseQuickLog, type QuickLog } from "@/lib/quick-log";
 import { repeatLabel } from "@/lib/repeat";
@@ -47,7 +48,15 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
   const habits = useHabits(logDay, logDay);
   const logHabit = useLogHabit();
   const log = text.trim() ? parseQuickLog(text) : null;
-  const parsed = text.trim() && !log ? parseQuickAdd(text, date) : null;
+  const categories = useCategories();
+  const parsed =
+    text.trim() && !log
+      ? parseQuickAdd(
+          text,
+          date,
+          categories.items.map((c) => ({ key: c.key, name: c.name })),
+        )
+      : null;
   const money = (n: number) => `${prefs.money.currency}${n.toLocaleString("en-IN")}`;
 
   function record(entry: QuickLog) {
@@ -94,7 +103,18 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
   function add() {
     if (log) return record(log);
     if (!parsed?.title) return;
-    const { title, date: day, start, end, repeat } = parsed;
+    const {
+      title,
+      date: day,
+      start,
+      end,
+      repeat,
+      everyWeeks,
+      nth,
+      tags,
+      priority,
+      category,
+    } = parsed;
     setText("");
     if (day === null) {
       const id = crypto.randomUUID();
@@ -110,18 +130,21 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
         date: day,
         start_time: start,
         end_time: end,
-        category: "personal",
-        category_key: "personal",
-        priority: 2,
+        category: categoryPayload(category ?? "personal").category,
+        category_key: category ?? "personal",
+        priority: priority ?? 2,
         source: "manual",
         status: "planned",
+        tags,
+        estimate_minutes: parsed.estimate,
         repeat,
+        rule: { everyWeeks, nth },
       },
       {
         onSuccess: (row) =>
           repeat.length
             ? toast.success(
-                `${title}: ${repeatLabel(repeat).toLowerCase()}. Edit a copy to stop it.`,
+                `${title}: ${repeatLabel(repeat, everyWeeks, nth).toLowerCase()}. Edit a copy to stop it.`,
               )
             : toastUndo(`Added: ${when(day, start, end, today).toLowerCase()}.`, () =>
                 taskM.remove.mutate(row.id),
@@ -165,7 +188,7 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
           : parsed?.title
             ? `${parsed.title} → ${
                 parsed.repeat.length
-                  ? `${repeatLabel(parsed.repeat)}${parsed.start ? `, ${parsed.start} to ${parsed.end}` : ""}`
+                  ? `${repeatLabel(parsed.repeat, parsed.everyWeeks, parsed.nth)}${parsed.start ? `, ${parsed.start} to ${parsed.end}` : ""}`
                   : when(parsed.date, parsed.start, parsed.end, today)
               }`
             : ""}

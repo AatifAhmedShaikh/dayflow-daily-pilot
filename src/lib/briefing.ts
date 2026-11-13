@@ -237,7 +237,7 @@ export function buildBriefing(a: {
   const kind = (t: Task) => categoryGroup(t.category_key ?? t.category);
   const focus = a.windows?.focus ?? null;
   const lightFrom = a.windows?.lightFrom ?? null;
-  const slotFor = (t: Task, length: number) => {
+  const slotFor = (t: Task, length: number, after: number) => {
     // deep work goes into the hours you're sharpest, light jobs after you've said they fit
     if (focus && kind(t) === "work") {
       const s = nextFreeSlot(
@@ -265,27 +265,34 @@ export function buildBriefing(a: {
     }
     return nextFreeSlot(a.dayBlocks, kept, a.wake, a.sleep, length, after, busy);
   };
-  for (const t of toPlace) {
-    if (postponed.has(t.id)) continue;
-    const slot = slotFor(t, minutesOf(t));
+  // when each task ends today, so a task that waits on another is placed after it
+  const endsAt = new Map<string, number>();
+  for (const t of kept) {
+    const span = taskSpan(t);
+    if (span) endsAt.set(t.id, span.end);
+  }
+  const byId = new Map([...a.tasks, ...a.overdue].map((t) => [t.id, t]));
+  const place = (t: Task, from: number): boolean => {
+    const slot = slotFor(t, minutesOf(t), from);
     if (slot) {
       const start = toMinutes(slot.start);
       const end = toMinutes(slot.end);
       busy.push({ start, end: end + 10 });
       plan.push({ key: t.id, title: t.title, start, end, kind: "proposed", task: t });
-      continue;
+      endsAt.set(t.id, end);
+      return true;
     }
     // too long for any single gap: split it over the gaps there are, half an hour at least
     const parts: Gap[] = [];
     let left = minutesOf(t);
-    for (const g of freeGaps(a.dayBlocks, kept, a.wake, a.sleep, 35, { after, busy })) {
+    for (const g of freeGaps(a.dayBlocks, kept, a.wake, a.sleep, 35, { after: from, busy })) {
       if (left <= 0) break;
       const take = Math.min(left, g.end - g.start - 5);
       if (take < 30) continue;
       parts.push({ start: g.start + 5, end: g.start + 5 + take });
       left -= take;
     }
-    if (parts.length < 2 || left > 0) continue;
+    if (parts.length < 2 || left > 0) return false;
     parts.forEach((p, i) => {
       busy.push({ start: p.start, end: p.end + 10 });
       plan.push({
@@ -297,6 +304,26 @@ export function buildBriefing(a: {
         part: { n: i + 1, of: parts.length },
       });
     });
+    endsAt.set(t.id, parts.at(-1)!.end);
+    return true;
+  };
+  // tasks waiting on something unfinished go once that's placed; a few rounds settle chains
+  let waiting = toPlace.filter((t) => !postponed.has(t.id));
+  for (let round = 0; round < 4 && waiting.length; round++) {
+    const next: Task[] = [];
+    for (const t of waiting) {
+      // a task it waits on that isn't in view was finished or moved long ago, so it's no block
+      const dep = t.depends_on ? byId.get(t.depends_on) : undefined;
+      if (!dep || dep.status === "done") place(t, after);
+      else if (endsAt.has(dep.id)) place(t, Math.max(after, endsAt.get(dep.id)! + 10));
+      else next.push(t);
+    }
+    if (next.length === waiting.length) break;
+    waiting = next;
+  }
+  for (const t of waiting) {
+    const dep = t.depends_on ? byId.get(t.depends_on) : undefined;
+    attention.push(`${t.title} waits on ${dep?.title ?? "another task"}, which isn't planned yet.`);
   }
   plan.sort((x, y) => x.start - y.start);
 

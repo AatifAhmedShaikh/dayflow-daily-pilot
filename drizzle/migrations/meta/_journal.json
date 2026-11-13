@@ -141,6 +141,13 @@
       "when": 1794546876276,
       "tag": "0019_rotations_and_sharing",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794633276276,
+      "tag": "0020_planning_depth",
+      "breakpoints": true
     }
   ]
 }

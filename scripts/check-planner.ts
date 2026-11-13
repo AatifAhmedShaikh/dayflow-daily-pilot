@@ -1536,7 +1536,16 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
 {
   const { parseQuickAdd } = await import("@/lib/quick-add");
   const FRI = "2026-10-30";
-  const q = (t: string) => parseQuickAdd(t, FRI);
+  // the older phrases never pick up tags, priority or unusual repeats by accident
+  const q = (t: string) => {
+    const { everyWeeks, nth, tags, priority, category, estimate: _e, ...rest } = parseQuickAdd(t, FRI);
+    assert.deepEqual(
+      { everyWeeks, nth, tags, priority, category },
+      { everyWeeks: 1, nth: null, tags: [], priority: null, category: null },
+      t,
+    );
+    return rest;
+  };
   assert.deepEqual(q("Gym 6pm"), {
     title: "Gym",
     date: FRI,
@@ -2977,6 +2986,89 @@ assert.deepEqual(
     sessions.filter((x) => x.examId === id).reduce((m, x) => m + toMinutes(x.end_time) - toMinutes(x.start_time), 0);
   assert.equal(minutes("maths"), 180);
   assert.equal(minutes("physics"), 180);
+}
+
+// a task that waits on another is planned after it, even when it ranks higher
+{
+  const { buildBriefing } = await import("@/lib/briefing");
+  const draft = task(MON, null, null, { id: "draft", title: "Draft essay", priority: 3 });
+  const submit = task(MON, null, null, {
+    id: "submit",
+    title: "Submit essay",
+    priority: 1,
+    depends_on: "draft",
+  } as Partial<Task>);
+  const call = task(MON, "18:00", "19:00", { id: "call", title: "Call tutor" });
+  const notes = task(MON, null, null, {
+    id: "notes",
+    title: "Write up notes",
+    depends_on: "call",
+  } as Partial<Task>);
+  const b = buildBriefing({
+    date: MON,
+    now: 8 * 60,
+    tasks: [submit, draft, call, notes],
+    overdue: [],
+    dayBlocks: [],
+    deadlines: [],
+    balance: [],
+    wake: "08:00",
+    sleep: "22:00",
+    name: (k) => k,
+  });
+  const at = (id: string) => b.plan.find((x) => x.task?.id === id);
+  assert.ok(at("draft") && at("submit") && at("submit")!.start >= at("draft")!.end, "submit after draft");
+  assert.ok(at("notes") && at("notes")!.start >= 19 * 60 + 10, "notes after the fixed-time call");
+}
+
+// quick add: tags, priority, places, lengths, and repeats beyond every week
+{
+  const { parseQuickAdd } = await import("@/lib/quick-add");
+  const { seriesOn, repeatLabel } = await import("@/lib/repeat");
+  const FRI = "2026-10-30";
+  const cats = [{ key: "study", name: "Study" }];
+  const essay = parseQuickAdd("Essay draft 2h #study #thesis p1 @library", FRI, cats);
+  assert.equal(essay.title, "Essay draft");
+  assert.equal(essay.category, "study");
+  assert.deepEqual(essay.tags, ["thesis", "library"]);
+  assert.equal(essay.priority, 1);
+  assert.equal(essay.estimate, 120);
+  assert.equal(essay.start, null);
+  assert.equal(parseQuickAdd("Call bank !!", FRI).priority, 2);
+  assert.equal(parseQuickAdd("Gym 6pm for 90 min", FRI).estimate, null, "a timed task has its time");
+
+  const lab = parseQuickAdd("Lab report every other Thursday", FRI);
+  assert.equal(lab.title, "Lab report");
+  assert.deepEqual([lab.repeat, lab.everyWeeks, lab.nth], [[4], 2, null]);
+  const fortnight = parseQuickAdd("Team sync every 3 weeks on mon 10am", FRI);
+  assert.deepEqual([fortnight.title, fortnight.repeat, fortnight.everyWeeks, fortnight.start], ["Team sync", [1], 3, "10:00"]);
+  assert.deepEqual(parseQuickAdd("Review budget every other week", FRI).everyWeeks, 2);
+
+  const rent = parseQuickAdd("Pay rent first Monday of the month", FRI);
+  assert.deepEqual([rent.title, rent.repeat, rent.nth, rent.date], ["Pay rent", [1], 1, "2026-11-02"]);
+  const club = parseQuickAdd("Book club last friday", FRI);
+  assert.deepEqual([club.repeat, club.nth, club.date], [[5], -1, "2026-10-30"]);
+
+  // the dates those rules land on
+  const every2 = { weekdays: [4], starts_on: "2026-11-05", every_weeks: 2 };
+  assert.deepEqual(
+    ["2026-11-05", "2026-11-12", "2026-11-19", "2026-11-26"].map((d) => seriesOn(every2, d)),
+    [true, false, true, false],
+  );
+  const firstMon = { weekdays: [1], starts_on: "2026-11-02", nth_of_month: 1 };
+  assert.deepEqual(
+    ["2026-11-02", "2026-11-09", "2026-12-07", "2026-12-14"].map((d) => seriesOn(firstMon, d)),
+    [true, false, true, false],
+  );
+  const lastFri = { weekdays: [5], starts_on: "2026-10-01", nth_of_month: -1 };
+  assert.deepEqual(
+    ["2026-10-23", "2026-10-30", "2026-11-27", "2026-11-20"].map((d) => seriesOn(lastFri, d)),
+    [false, true, true, false],
+  );
+  assert.equal(repeatLabel([4], 2), "Every other Thu");
+  assert.equal(repeatLabel([1], 1, 1), "First Monday of the month");
+  assert.equal(repeatLabel([5], 1, -1), "Last Friday of the month");
+  assert.equal(repeatLabel([1, 2, 3, 4, 5]), "Every weekday");
 }
 
 console.log("planner checks passed");

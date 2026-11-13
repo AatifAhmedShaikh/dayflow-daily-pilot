@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { readSteps } from "@/lib/steps";
-import { addDays, weekdayOf } from "@/lib/time";
+import { addDays, daysUntil, weekdayOf } from "@/lib/time";
 
 type Series = Database["public"]["Tables"]["task_series"]["Row"];
 type TaskInsert = Omit<Database["public"]["Tables"]["tasks"]["Insert"], "user_id">;
@@ -10,17 +10,47 @@ type TaskInsert = Omit<Database["public"]["Tables"]["tasks"]["Insert"], "user_id
 export const HORIZON = 13;
 
 export const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-export function repeatLabel(days: number[]): string {
+const mondayOf = (d: string) => addDays(d, -((weekdayOf(d) + 6) % 7));
+
+/** Whether a series falls on a day: its weekdays, every n weeks, or the nth weekday of the month. */
+export function seriesOn(
+  s: { weekdays: number[]; starts_on: string; every_weeks?: number; nth_of_month?: number | null },
+  d: string,
+): boolean {
+  if (!s.weekdays.includes(weekdayOf(d))) return false;
+  const day = Number(d.slice(8, 10));
+  if (s.nth_of_month != null) {
+    if (s.nth_of_month === -1) {
+      const [y, m] = d.split("-").map(Number);
+      return day + 7 > new Date(y!, m!, 0).getDate();
+    }
+    return Math.ceil(day / 7) === s.nth_of_month;
+  }
+  const every = s.every_weeks ?? 1;
+  if (every <= 1) return true;
+  const weeks = Math.round(daysUntil(mondayOf(d), mondayOf(s.starts_on)) / 7);
+  return weeks >= 0 && weeks % every === 0;
+}
+
+const NTH = { 1: "First", 2: "Second", 3: "Third", 4: "Fourth", 5: "Fifth", [-1]: "Last" } as const;
+
+export function repeatLabel(days: number[], everyWeeks = 1, nth: number | null = null): string {
   const set = [...new Set(days)].sort();
+  if (nth !== null && set.length === 1)
+    return `${NTH[nth as keyof typeof NTH] ?? "First"} ${DAY_LONG[set[0]!]} of the month`;
+  // Monday first, like everywhere else
+  const list = [...set]
+    .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
+    .map((d) => DAY_SHORT[d])
+    .join(", ");
+  if (everyWeeks === 2) return `Every other ${list}`;
+  if (everyWeeks > 2) return `Every ${everyWeeks} weeks on ${list}`;
   if (set.length === 7) return "Every day";
   if (set.join() === "1,2,3,4,5") return "Every weekday";
   if (set.join() === "0,6") return "Every weekend";
-  // Monday first, like everywhere else
-  return `Every ${[...set]
-    .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
-    .map((d) => DAY_SHORT[d])
-    .join(", ")}`;
+  return `Every ${list}`;
 }
 
 /**
@@ -29,7 +59,8 @@ export function repeatLabel(days: number[]): string {
  * made again, because those days are already behind materialized_until.
  */
 export function seriesDates(
-  s: Pick<Series, "weekdays" | "starts_on" | "materialized_until">,
+  s: Pick<Series, "weekdays" | "starts_on" | "materialized_until"> &
+    Partial<Pick<Series, "every_weeks" | "nth_of_month">>,
   today: string,
   horizon = HORIZON,
 ): string[] {
@@ -39,7 +70,7 @@ export function seriesDates(
   if (from < today) from = today;
   const to = addDays(today, horizon);
   const out: string[] = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) if (s.weekdays.includes(weekdayOf(d))) out.push(d);
+  for (let d = from; d <= to; d = addDays(d, 1)) if (seriesOn(s, d)) out.push(d);
   return out;
 }
 
@@ -86,6 +117,7 @@ export async function createSeries(
   row: TaskInsert,
   weekdays: number[],
   today: string,
+  rule: { everyWeeks?: number; nth?: number | null } = {},
 ) {
   const { data: series, error } = await supabase
     .from("task_series")
@@ -101,6 +133,8 @@ export async function createSeries(
       remind_before: row.remind_before ?? null,
       steps: readSteps(row.steps).map((s) => ({ ...s, done: false })),
       starts_on: row.date < today ? today : row.date,
+      every_weeks: rule.everyWeeks ?? 1,
+      nth_of_month: rule.nth ?? null,
     })
     .select()
     .single();

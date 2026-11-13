@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
 import { CategoryPicker } from "./Categories";
 import { categoryPayload, useCategories } from "@/lib/categories";
-import { usePrefs, useTaskMutations, type Category, type Task } from "@/lib/api";
+import { usePrefs, useTaskMutations, useTasks, type Category, type Task } from "@/lib/api";
 import { readReminderSettings } from "@/lib/notifications";
 import {
   WEEKDAY_FULL,
@@ -41,7 +41,23 @@ export type TaskDraft = {
   /** set when this is one copy of a repeating task */
   series_id?: string | null;
   steps: Step[];
+  /** minutes it takes when it has no set time; "" = not said */
+  estimate?: string;
+  /** space-separated words, without the # */
+  tags?: string;
+  /** the task this one waits for; "" = none */
+  depends_on?: string;
 };
+
+const readTags = (text: string) =>
+  [
+    ...new Set(
+      text
+        .toLowerCase()
+        .split(/[\s,#@]+/)
+        .filter((w) => /^[a-z0-9_-]{1,30}$/.test(w)),
+    ),
+  ].slice(0, 10);
 
 /** Columns to write for a draft, shared by every screen that adds or edits tasks. */
 export function draftPayload(d: TaskDraft) {
@@ -58,6 +74,12 @@ export function draftPayload(d: TaskDraft) {
     priority: d.priority,
     remind_before: d.remind_before,
     steps: d.steps.filter((s) => s.title.trim()),
+    estimate_minutes:
+      !d.start_time && Number(d.estimate) >= 5
+        ? Math.min(1440, Math.round(Number(d.estimate)))
+        : null,
+    tags: readTags(d.tags ?? ""),
+    depends_on: d.depends_on || null,
     ...(d.repeat.length && !d.id ? { repeat: d.repeat } : {}),
   };
 }
@@ -104,6 +126,9 @@ export function draftFromTask(t: Task): TaskDraft {
     repeat: [],
     series_id: t.series_id,
     steps: readSteps(t.steps),
+    estimate: t.estimate_minutes ? String(t.estimate_minutes) : "",
+    tags: (t.tags ?? []).join(" "),
+    depends_on: t.depends_on ?? "",
   };
 }
 
@@ -267,6 +292,41 @@ export function TaskDialog({
               />
             </div>
 
+            {!value.start_time && (
+              <label className="block">
+                <span className={labelClass}>How long it takes</span>
+                <select
+                  value={value.estimate ?? ""}
+                  onChange={(e) => set("estimate", e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">Not sure</option>
+                  {[15, 30, 45, 60, 90, 120, 180, 240, 360].map((m) => (
+                    <option key={m} value={m}>
+                      {m < 60 ? `${m} min` : `${m / 60} ${m === 60 ? "hour" : "hours"}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <label className="block">
+              <span className={labelClass}>Tags</span>
+              <input
+                value={value.tags ?? ""}
+                onChange={(e) => set("tags", e.target.value)}
+                placeholder="essay deep-work"
+                className={inputClass}
+              />
+            </label>
+
+            <WaitsOn
+              id={value.id}
+              date={value.date}
+              value={value.depends_on ?? ""}
+              onChange={(v) => set("depends_on", v)}
+            />
+
             {value.start_time && (
               <label className="block">
                 <span className={labelClass}>Remind me</span>
@@ -418,6 +478,37 @@ export function TaskDialog({
 }
 
 /** Break a task into smaller steps. Enter adds the next one. */
+/** Another task this one can't start before: picked from what's open around its day. */
+function WaitsOn({
+  id,
+  date,
+  value,
+  onChange,
+}: {
+  id: string | undefined;
+  date: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const tasks = useTasks(addDays(date, -14), date);
+  const options = (tasks.data ?? [])
+    .filter((t) => t.id !== id && (t.status !== "done" || t.id === value) && t.status !== "skipped")
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return (
+    <label className="block">
+      <span className={labelClass}>Do this after</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
+        <option value="">Nothing, it can start any time</option>
+        {options.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.title} ({t.date === date ? "same day" : longDate(t.date)})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function StepsEditor({ steps, onChange }: { steps: Step[]; onChange: (s: Step[]) => void }) {
   const [open, setOpen] = useState(false);
   const [next, setNext] = useState("");

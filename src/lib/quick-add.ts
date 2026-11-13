@@ -8,6 +8,18 @@ export type QuickAdd = {
   end: string | null;
   /** weekdays it repeats on (0 = Sunday); empty = once */
   repeat: number[];
+  /** "every other": 2; "every 3 weeks": 3 */
+  everyWeeks: number;
+  /** "first Monday of the month": 1; "last": -1 */
+  nth: number | null;
+  /** #words and @places, lowercase */
+  tags: string[];
+  /** p1 to p3, or !, !! and !!! */
+  priority: 1 | 2 | 3 | null;
+  /** a #word that names one of their categories */
+  category: string | null;
+  /** "2h" or "for 45 min" on something with no set time */
+  estimate: number | null;
 };
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -26,10 +38,16 @@ function toMinutesOfDay(h: number, m: number, meridiem: string | undefined, gues
 }
 
 /**
- * Reads one line like "Gym 6pm", "Call mum tomorrow at 7", "Revise 4-6pm fri" or
- * "Learn Docker someday" into a task. Anything it doesn't recognise stays in the title.
+ * Reads one line like "Gym 6pm", "Call mum tomorrow at 7", "Revise 4-6pm fri",
+ * "Essay 2h #study p1", "Lab report every other Thursday", "Pay rent first Monday of the
+ * month" or "Learn Docker someday" into a task. Anything it doesn't recognise stays in the title.
  */
-export function parseQuickAdd(text: string, today: string): QuickAdd {
+export function parseQuickAdd(
+  text: string,
+  today: string,
+  /** their category keys and names, so "#study" files it under Study */
+  categories: { key: string; name: string }[] = [],
+): QuickAdd {
   let rest = ` ${text.trim()} `;
   const take = (re: RegExp) => {
     const m = rest.match(re);
@@ -37,8 +55,59 @@ export function parseQuickAdd(text: string, today: string): QuickAdd {
     return m;
   };
 
+  // tags and places: "#study", "@library"
+  const tags: string[] = [];
+  let category: string | null = null;
+  for (
+    let m = take(/\s([#@])([\p{L}\p{N}_-]{1,30})(?=\s)/u);
+    m;
+    m = take(/\s([#@])([\p{L}\p{N}_-]{1,30})(?=\s)/u)
+  ) {
+    const word = m[2]!.toLowerCase();
+    const cat =
+      m[1] === "#" && categories.find((c) => c.key === word || c.name.toLowerCase() === word);
+    if (cat && !category) category = cat.key;
+    else if (/^[a-z0-9_-]+$/.test(word) && !tags.includes(word) && tags.length < 10)
+      tags.push(word);
+  }
+
+  // priority: p1 is the most important
+  let priority: 1 | 2 | 3 | null = null;
+  const p = take(/\s(?:p([1-3])|(!{1,3}))(?=\s)/i);
+  if (p) priority = (p[1] ? Number(p[1]) : 4 - p[2]!.length) as 1 | 2 | 3;
+
   let repeat: number[] = [];
-  if (take(/\s(?:every\s*day|daily)\s/i)) repeat = [0, 1, 2, 3, 4, 5, 6];
+  let everyWeeks = 1;
+  let nth: number | null = null;
+  const ORD = {
+    first: 1,
+    "1st": 1,
+    second: 2,
+    "2nd": 2,
+    third: 3,
+    "3rd": 3,
+    fourth: 4,
+    "4th": 4,
+    last: -1,
+  } as const;
+  // "first Monday of the month", "every last Friday"
+  const monthly = take(
+    /\s(?:on\s+)?(?:every\s+|the\s+)?(first|1st|second|2nd|third|3rd|fourth|4th|last)\s+(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|rsday|urday)?(?:\s+of\s+(?:the|each|every)\s+month)?(?=\s)/i,
+  );
+  // "every other Thursday", "every 2 weeks on mon", "fortnightly"
+  const other = monthly
+    ? null
+    : take(
+        /\s(?:every\s+(other|second|2nd|\d)\s+weeks?(?:\s+on)?|every\s+(other|second|2nd)|fortnightly(?:\s+on)?)(?:\s+(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|rsday|urday)?)?(?=\s)/i,
+      );
+  if (monthly) {
+    nth = ORD[monthly[1]!.toLowerCase() as keyof typeof ORD];
+    repeat = [DAYS.indexOf(monthly[2]!.slice(0, 3).toLowerCase())];
+  } else if (other) {
+    const n = /^\d$/.test(other[1] ?? "") ? Number(other[1]) : 2;
+    everyWeeks = Math.min(8, Math.max(2, n));
+    repeat = [other[3] ? DAYS.indexOf(other[3].slice(0, 3).toLowerCase()) : weekdayOf(today)];
+  } else if (take(/\s(?:every\s*day|daily)\s/i)) repeat = [0, 1, 2, 3, 4, 5, 6];
   else if (take(/\severy\s+weekdays?\s/i)) repeat = [1, 2, 3, 4, 5];
   else {
     const week = take(/\severy\s+week(end)?s?\s/i);
@@ -93,10 +162,27 @@ export function parseQuickAdd(text: string, today: string): QuickAdd {
     start = end = null;
     repeat = [];
   }
+  // a monthly repeat starts on its first coming day
+  if (nth !== null && repeat.length) {
+    for (let d = today, i = 0; i < 62; d = addDays(d, 1), i++) {
+      const day = Number(d.slice(8, 10));
+      const [y, m] = d.split("-").map(Number);
+      const ok =
+        weekdayOf(d) === repeat[0] &&
+        (nth === -1 ? day + 7 > new Date(y!, m!, 0).getDate() : Math.ceil(day / 7) === nth);
+      if (ok) {
+        date = d;
+        break;
+      }
+    }
+  }
 
-  const dur = take(/\sfor\s+(\d+(?:\.\d+)?)\s*(m|mins?|minutes?|h|hrs?|hours?)\s/i);
+  const dur =
+    take(/\sfor\s+(\d+(?:\.\d+)?)\s*(m|mins?|minutes?|h|hrs?|hours?)\s/i) ??
+    take(/\s(\d+(?:\.\d+)?)\s*(h|hrs?|hours?|m|mins?|minutes?)(?=\s)/i);
+  const durMinutes = dur ? Math.round(+dur[1]! * (/^h/i.test(dur[2]!) ? 60 : 1)) : null;
   if (start !== null && end === null) {
-    const minutes = dur ? Math.round(+dur[1]! * (/^h/i.test(dur[2]!) ? 60 : 1)) : 60;
+    const minutes = durMinutes ?? 60;
     end = Math.min(start + Math.max(5, minutes), 23 * 60 + 59);
   }
 
@@ -110,5 +196,14 @@ export function parseQuickAdd(text: string, today: string): QuickAdd {
     start: start === null ? null : fromMinutes(start),
     end: end === null || start === null ? null : fromMinutes(end),
     repeat,
+    everyWeeks: repeat.length ? everyWeeks : 1,
+    nth: repeat.length ? nth : null,
+    tags,
+    priority,
+    category,
+    estimate:
+      start === null && durMinutes !== null && durMinutes >= 5 && durMinutes <= 1440
+        ? durMinutes
+        : null,
   };
 }
