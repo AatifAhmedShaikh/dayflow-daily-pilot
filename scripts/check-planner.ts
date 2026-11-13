@@ -3115,4 +3115,21 @@ assert.deepEqual(
   for (const u of bad) assert.equal(schoolFeedUrl(u), null, u);
 }
 
+// long documents go to the reader in parts that each fit one read
+{
+  const { splitDocument } = await import("@/lib/file-reader");
+  const unit = (n: number) => `Unit ${n}\n${"x".repeat(30_000)}`;
+  const text = Array.from({ length: 7 }, (_, i) => unit(i + 1)).join("\n\n");
+  const parts = splitDocument(text, Array.from({ length: 19 }, (_, i) => `img${i}`));
+  const texts = parts.filter((p) => p.text);
+  assert.ok(texts.every((p) => p.text.length <= 80_000), "a text part is too long");
+  assert.equal(texts.map((p) => p.text).join(""), text, "nothing lost or repeated");
+  assert.ok(texts.slice(1).every((p) => p.text.startsWith("\n\nUnit")), "parts break between units");
+  assert.deepEqual(
+    parts.filter((p) => p.images.length).map((p) => p.images.length),
+    [8, 8, 3],
+  );
+  assert.deepEqual(splitDocument("", []), []);
+}
+
 console.log("planner checks passed");

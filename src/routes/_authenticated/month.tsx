@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastUndo } from "@/lib/undo";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
@@ -62,7 +63,13 @@ function monthGrid(anchor: string) {
   return days;
 }
 
-type Chip = { id: string; title: string; colour: string | undefined; done: boolean };
+type Chip = {
+  id: string;
+  title: string;
+  colour: string | undefined;
+  done: boolean;
+  task?: boolean;
+};
 
 function MonthPage() {
   const search = Route.useSearch();
@@ -142,8 +149,34 @@ function MonthPage() {
       title: t.title,
       colour: categories.find(t.category_key ?? t.category).colour,
       done: t.status === "done",
+      task: true,
     })),
   ];
+
+  /** A task let go on a day moves there, keeping its time. */
+  function dropOn(e: React.DragEvent, date: string) {
+    e.preventDefault();
+    const t = (monthTasks.data ?? []).find(
+      (x) => x.id === e.dataTransfer.getData("text/dayflow-task"),
+    );
+    if (!t || t.date === date) return;
+    const was = t.date;
+    taskM.update.mutate(
+      { id: t.id, date },
+      {
+        onSuccess: () =>
+          toastUndo(`Moved ${t.title} to ${longDate(date)}.`, () =>
+            taskM.update.mutate({ id: t.id, date: was }),
+          ),
+        onError: (err) => toast.error(err.message),
+      },
+    );
+  }
+  const dragTask = (id: string) => (e: React.DragEvent) => {
+    e.stopPropagation();
+    e.dataTransfer.setData("text/dayflow-task", id);
+    e.dataTransfer.effectAllowed = "move";
+  };
 
   return (
     <AppShell>
@@ -191,11 +224,22 @@ function MonthPage() {
               const holiday = holidaysOn(holidays.holidays, date)[0];
               const isToday = date === today;
               return (
-                <button
+                // not a <button>, so the task chips inside can be dragged in every browser
+                <div
                   key={date}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelected(date);
+                    }
+                  }}
                   aria-label={`${longDate(date)}${chips.length ? `, ${chips.length} item${chips.length === 1 ? "" : "s"}` : ""}`}
                   onClick={() => setSelected(date)}
-                  className={`flex min-h-[64px] min-w-0 flex-col items-stretch overflow-hidden rounded-lg border p-1 text-left sm:h-[112px] sm:p-1.5 ${
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => dropOn(e, date)}
+                  className={`flex min-h-[64px] min-w-0 cursor-pointer flex-col items-stretch overflow-hidden rounded-lg border p-1 text-left sm:h-[112px] sm:p-1.5 ${
                     isToday
                       ? "border border-olive/30 bg-olive/8"
                       : "border-line bg-cream hover:bg-ink/5"
@@ -227,7 +271,9 @@ function MonthPage() {
                         key={c.id}
                         data-colour={c.colour}
                         title={c.title}
-                        className={`category-chip mt-1 block w-full truncate rounded px-1 text-[10px] ${c.done ? "settled line-through" : ""}`}
+                        draggable={!!c.task}
+                        onDragStart={c.task ? dragTask(c.id) : undefined}
+                        className={`category-chip mt-1 block w-full truncate rounded px-1 text-[10px] ${c.done ? "settled line-through" : ""} ${c.task ? "cursor-grab" : ""}`}
                       >
                         {c.title}
                       </span>
@@ -238,7 +284,7 @@ function MonthPage() {
                       </span>
                     )}
                   </span>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -250,7 +296,7 @@ function MonthPage() {
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-4 rounded-sm bg-sky/20" /> Festival
             </span>
-            <span>Tap a day to see or add to it.</span>
+            <span>Tap a day to see or add to it. On a computer, drag a task onto another day.</span>
           </p>
         </section>
 

@@ -12,7 +12,7 @@ import {
   type Deadline,
   type Task,
 } from "@/lib/api";
-import { readDocument } from "@/lib/file-reader";
+import { readDocumentParts } from "@/lib/file-reader";
 import { readSyllabus } from "@/lib/ocr.functions";
 import { planExams, planStudySessions, type StudyItem } from "@/lib/scheduler";
 import {
@@ -109,9 +109,23 @@ export function ExamPlanner({
   async function readFiles(files: File[], text = "") {
     try {
       setReading("Preparing your file…");
-      const doc = files.length ? await readDocument(files, "syllabus") : { images: [], text };
-      setReading("Reading the syllabus…");
-      const res = await readSyllabus({ data: doc });
+      // a long syllabus is read a part at a time, and the topics are put together
+      const parts = files.length
+        ? await readDocumentParts(files, "syllabus")
+        : [{ images: [], text }];
+      const res: Awaited<ReturnType<typeof readSyllabus>> = { subject: "", topics: [] };
+      for (const [i, doc] of parts.entries()) {
+        setReading(
+          parts.length > 1
+            ? `Reading the syllabus, part ${i + 1} of ${parts.length}…`
+            : "Reading the syllabus…",
+        );
+        const got = await readSyllabus({ data: doc });
+        res.subject ||= got.subject;
+        for (const t of got.topics)
+          if (!res.topics.some((x) => x.title.toLowerCase() === t.title.toLowerCase()))
+            res.topics.push(t);
+      }
       if (!res.topics.length) {
         toast.error("No topics could be found. Try pasting the list of units or chapters instead.");
         return;

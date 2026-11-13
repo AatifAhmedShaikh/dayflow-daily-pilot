@@ -1099,7 +1099,15 @@ function TodayPage() {
             )}
 
             {isToday && <NotificationNudge name={name} />}
-            {isToday && <GuestNudge />}
+            {isToday && (
+              <GuestNudge
+                worthKeeping={
+                  (blocks.data ?? []).length > 0 ||
+                  (recentTasks.data ?? []).length > 0 ||
+                  (tasks.data ?? []).length > 0
+                }
+              />
+            )}
             {isToday && !blocks.isLoading && !recentTasks.isLoading && (
               <GettingStarted
                 hasTimetable={(blocks.data ?? []).length > 0}

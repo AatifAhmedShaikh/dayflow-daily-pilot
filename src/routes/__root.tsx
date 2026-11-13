@@ -167,6 +167,9 @@ function RootComponent() {
   useEffect(() => {
     if (import.meta.env.PROD && "serviceWorker" in navigator)
       void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // asks the browser not to clear DayFlow's saved data when space runs low, which keeps a
+    // guest's way back in and the offline copy; browsers decide quietly, nothing is shown
+    void navigator.storage?.persist?.().catch(() => {});
   }, []);
 
   // what was last loaded is kept on the device (none on the server, where there's no device)

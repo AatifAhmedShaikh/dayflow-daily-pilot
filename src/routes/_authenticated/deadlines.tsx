@@ -14,7 +14,7 @@ import {
   usePlanTasks,
 } from "@/lib/api";
 import { deadlineUrgency, deadlineRisks } from "@/lib/academics";
-import { readDocument } from "@/lib/file-reader";
+import { readDocumentParts } from "@/lib/file-reader";
 import { readDeadlines, type ParsedDeadline } from "@/lib/ocr.functions";
 import { readSchoolFeed } from "@/lib/calendar.functions";
 import { Hourglass, Upload } from "lucide-react";
@@ -400,10 +400,25 @@ function DeadlineUpload({
     if (!files.length) return;
     try {
       setReading("Preparing your file…");
-      const doc = await readDocument(files, "syllabus");
-      setReading("Finding the dates…");
+      // a long course outline is read a part at a time, and the dates are put together
+      const parts = await readDocumentParts(files, "syllabus");
       const today = isoDate();
-      const res = await readDeadlines({ data: { doc, today, source } });
+      const res = { deadlines: [] as ParsedDeadline[] };
+      for (const [i, doc] of parts.entries()) {
+        setReading(
+          parts.length > 1
+            ? `Finding the dates, part ${i + 1} of ${parts.length}…`
+            : "Finding the dates…",
+        );
+        const got = await readDeadlines({ data: { doc, today, source } });
+        for (const d of got.deadlines)
+          if (
+            !res.deadlines.some(
+              (x) => x.date === d.date && x.title.toLowerCase() === d.title.toLowerCase(),
+            )
+          )
+            res.deadlines.push(d);
+      }
       if (!res.deadlines.length) {
         toast.error(
           classroom
