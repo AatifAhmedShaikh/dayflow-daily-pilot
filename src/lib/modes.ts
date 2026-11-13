@@ -251,6 +251,8 @@ export type MoneyPrefs = {
   budget: number | null;
   /** what to spend in a day, at most */
   daily: number | null;
+  /** the day the budget month starts, such as payday; 1 is the calendar month */
+  startDay: number;
   limits: Record<string, number>;
   savings: { id: string; title: string; target: number; saved: number; by?: string }[];
 };
@@ -261,6 +263,10 @@ function readMoney(raw: unknown): MoneyPrefs {
     currency: typeof m.currency === "string" && m.currency.length <= 4 ? m.currency : "₹",
     budget: typeof m.budget === "number" && m.budget > 0 ? m.budget : null,
     daily: typeof m.daily === "number" && m.daily > 0 ? m.daily : null,
+    startDay:
+      typeof m.startDay === "number" && m.startDay >= 1 && m.startDay <= 28
+        ? Math.round(m.startDay)
+        : 1,
     limits:
       m.limits && typeof m.limits === "object"
         ? Object.fromEntries(

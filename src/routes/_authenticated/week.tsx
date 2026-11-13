@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { toastUndo } from "@/lib/undo";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
@@ -178,6 +179,46 @@ function WeekPage() {
 
   const dayName = (date: string) => WEEKDAY_LABELS[parseISODate(date).getDay()];
 
+  /** A task let go on a day (and a time, in the grid): moved there, keeping its length. */
+  function dropOn(e: React.DragEvent, date: string, minute: number | null) {
+    e.preventDefault();
+    const t = (tasks.data ?? []).find((x) => x.id === e.dataTransfer.getData("text/dayflow-task"));
+    if (!t) return;
+    const was = { date: t.date, start_time: t.start_time, end_time: t.end_time };
+    let change: { date: string; start_time: string | null; end_time: string | null };
+    if (minute === null) change = { date, start_time: t.start_time, end_time: t.end_time };
+    else {
+      const length =
+        t.start_time && t.end_time
+          ? toMinutes(t.end_time) - toMinutes(t.start_time)
+          : (t.estimate_minutes ?? 60);
+      const grab = Number(e.dataTransfer.getData("text/dayflow-grab")) || 0;
+      const start = Math.max(0, Math.min(24 * 60 - length, Math.round((minute - grab) / 15) * 15));
+      change = {
+        date,
+        start_time: fromMinutes(start),
+        end_time: fromMinutes(Math.min(1439, start + length)),
+      };
+    }
+    if (
+      change.date === was.date &&
+      change.start_time === fmtTime(was.start_time) &&
+      change.end_time === fmtTime(was.end_time)
+    )
+      return;
+    taskM.update.mutate(
+      { id: t.id, ...change },
+      {
+        onSuccess: () =>
+          toastUndo(
+            `Moved ${t.title} to ${dayName(date)}${change.start_time ? ` at ${change.start_time}` : ""}.`,
+            () => taskM.update.mutate({ id: t.id, ...was }),
+          ),
+        onError: (err) => toast.error(err.message),
+      },
+    );
+  }
+
   return (
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
@@ -267,15 +308,19 @@ function WeekPage() {
               {columns.map(({ date, anyTime, allDay }) => (
                 <div
                   key={date}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => dropOn(e, date, null)}
                   className={`min-w-0 space-y-1 border-l border-line p-1.5 ${date === today ? "bg-olive/[0.07]" : ""}`}
                 >
                   <DayChips holidays={holidaysOn(holidays.holidays, date)} allDay={allDay} />
                   {anyTime.map((t) => (
                     <button
                       key={t.id}
+                      draggable
+                      onDragStart={(e) => e.dataTransfer.setData("text/dayflow-task", t.id)}
                       data-colour={categories.find(t.category_key ?? t.category)?.colour}
                       onClick={() => setDraft(draftFromTask(t))}
-                      className={`category-chip block w-full truncate rounded-md px-1.5 py-1 text-left text-caption font-semibold ${t.status === "done" ? "settled line-through" : ""}`}
+                      className={`category-chip block w-full cursor-grab truncate rounded-md px-1.5 py-1 text-left text-caption font-semibold ${t.status === "done" ? "settled line-through" : ""}`}
                     >
                       {t.title}
                     </button>
@@ -306,6 +351,11 @@ function WeekPage() {
                 return (
                   <div
                     key={date}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      const top = e.currentTarget.getBoundingClientRect().top;
+                      dropOn(e, date, from + ((e.clientY - top) / HOUR) * 60);
+                    }}
                     className={`relative border-l border-line ${isToday ? "bg-olive/[0.05]" : ""}`}
                     style={{ height: hours.length * HOUR }}
                   >
@@ -335,7 +385,19 @@ function WeekPage() {
                         <div
                           key={it.key}
                           data-colour={it.colour}
-                          className={`group absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 ${LOOK[it.kind]} ${it.done ? "settled" : ""}`}
+                          // tasks drag to another time or day; fixed blocks stay where they are
+                          draggable={!!it.task}
+                          onDragStart={(e) => {
+                            if (!it.task) return;
+                            e.dataTransfer.setData("text/dayflow-task", it.task.id);
+                            // where in the block it was picked up, so it lands where it's let go
+                            const grab = e.clientY - e.currentTarget.getBoundingClientRect().top;
+                            e.dataTransfer.setData(
+                              "text/dayflow-grab",
+                              String(Math.round((grab / HOUR) * 60)),
+                            );
+                          }}
+                          className={`group absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 ${LOOK[it.kind]} ${it.done ? "settled" : ""} ${it.task ? "cursor-grab" : ""}`}
                           style={{
                             top: top + 1,
                             height,

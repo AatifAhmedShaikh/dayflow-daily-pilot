@@ -47,7 +47,7 @@ export const Route = createFileRoute("/_authenticated/insights")({
   component: InsightsPage,
 });
 
-const RANGES = [4, 8, 12];
+const RANGES = [4, 8, 12, 26, 52];
 const ACTIVITIES: { key: HeatmapActivity; label: string }[] = [
   { key: "tasks", label: "Tasks done" },
   { key: "study", label: "Study and work minutes" },
@@ -147,9 +147,16 @@ function InsightsPage() {
                 range === r ? "bg-ink text-cream" : "border border-line text-inksoft"
               }`}
             >
-              Last {r} weeks
+              {r === 26 ? "6 months" : r === 52 ? "A year" : `Last ${r} weeks`}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => downloadCsv(inRange.tasks, inRange.focus, label, rangeFrom, today)}
+            className="ml-auto h-8 rounded-full border border-line px-3 text-meta font-semibold text-inksoft hover:text-ink"
+          >
+            Download as CSV
+          </button>
         </div>
 
         {loading ? (
@@ -449,6 +456,71 @@ function InsightsPage() {
       </div>
     </AppShell>
   );
+}
+
+/** Logged time in the chosen range as a spreadsheet: finished tasks and focus sessions. */
+function downloadCsv(
+  tasks: {
+    date: string;
+    title: string;
+    status: string;
+    category: string;
+    category_key: string | null;
+    start_time: string | null;
+    end_time: string | null;
+    elapsed_seconds: number;
+  }[],
+  focus: { started_at: string; duration_seconds: number; category_key?: string | null }[],
+  label: (key: string) => string,
+  from: string,
+  to: string,
+) {
+  const cell = (v: string | number) => {
+    const t = String(v);
+    // quoted, and never read as a formula by a spreadsheet
+    return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+  };
+  const minutes = (a: string | null, b: string | null) =>
+    a && b
+      ? Math.max(
+          0,
+          Number(b.slice(0, 2)) * 60 +
+            Number(b.slice(3, 5)) -
+            Number(a.slice(0, 2)) * 60 -
+            Number(a.slice(3, 5)),
+        )
+      : "";
+  const rows = [
+    ["Date", "What", "Kind", "Category", "Planned minutes", "Actual minutes"],
+    ...tasks
+      .filter((t) => t.status === "done")
+      .map((t) => [
+        t.date,
+        t.title,
+        "Task",
+        label(t.category_key ?? t.category),
+        minutes(t.start_time, t.end_time),
+        t.elapsed_seconds ? Math.round(t.elapsed_seconds / 60) : "",
+      ]),
+    ...focus.map((f) => [
+      isoDate(new Date(f.started_at)),
+      "Focus session",
+      "Focus",
+      f.category_key ? label(f.category_key) : "",
+      "",
+      Math.round(f.duration_seconds / 60),
+    ]),
+  ].sort((a, b) =>
+    a[0] === "Date" ? -1 : b[0] === "Date" ? 1 : String(a[0]).localeCompare(String(b[0])),
+  );
+  const blob = new Blob([rows.map((r) => r.map(cell).join(",")).join("\r\n")], {
+    type: "text/csv",
+  });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `dayflow-time-${from}-to-${to}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 function Heatmap({

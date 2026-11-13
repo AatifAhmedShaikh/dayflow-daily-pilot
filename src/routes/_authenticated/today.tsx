@@ -1267,6 +1267,7 @@ function TodayPage() {
               <WeatherLine
                 date={date}
                 tasks={tasks.data ?? []}
+                tomorrow={isToday ? tomorrowTasks.data : undefined}
                 hour={isToday && now !== null ? Math.floor(now / 60) : 7}
               />
             )}

@@ -13,7 +13,7 @@ import { readReceipt } from "@/lib/life-ocr.functions";
 import { EXPENSE_CATEGORIES } from "@/lib/life";
 import { PhotoButton } from "@/components/dayflow/PhotoButton";
 import type { MoneyPrefs } from "@/lib/modes";
-import { addDays, isoDate, longDate, parseISODate, shortDate } from "@/lib/time";
+import { addDays, daysUntil, isoDate, longDate, parseISODate, shortDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/money")({
   head: () => ({
@@ -36,13 +36,21 @@ const SLOTS = ["Food", "Groceries", "Travel", "Fun", "Shopping", "Bills", "Rent"
 const slotOf = (name: string) => (SLOTS.includes(name) ? SLOTS.indexOf(name) + 1 : null);
 const RECENT = 6;
 
-const monthOf = (iso: string) => `${iso.slice(0, 7)}-01`;
+/** The budget month a day falls in, starting on `start` (1 = the calendar month). */
+const monthOf = (iso: string, start = 1) => {
+  const d = parseISODate(iso);
+  const back = d.getDate() < start ? 1 : 0;
+  return isoDate(new Date(d.getFullYear(), d.getMonth() - back, start));
+};
 const shiftMonth = (month: string, by: number) => {
   const d = parseISODate(month);
-  return isoDate(new Date(d.getFullYear(), d.getMonth() + by, 1));
+  return isoDate(new Date(d.getFullYear(), d.getMonth() + by, d.getDate()));
 };
-const monthName = (month: string) =>
-  parseISODate(month).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+const monthName = (month: string) => {
+  const d = parseISODate(month);
+  if (d.getDate() === 1) return d.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  return `${shortDate(month)} to ${shortDate(addDays(shiftMonth(month, 1), -1))}`;
+};
 
 function MoneyPage() {
   const today = isoDate();
@@ -52,7 +60,9 @@ function MoneyPage() {
   const c = money.currency;
   const fmt = (n: number) =>
     `${c}${Math.round(n * 100) / 100 === Math.round(n) ? Math.round(n).toLocaleString() : n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
-  const [month, setMonth] = useState(monthOf(today));
+  const [picked, setMonth] = useState<string | null>(null);
+  const month = picked ?? monthOf(today, money.startDay);
+  const next = shiftMonth(month, 1);
   const expenses = useOwn("expenses", {
     column: "date",
     from: shiftMonth(month, -1),
@@ -65,11 +75,11 @@ function MoneyPage() {
     updateUi.save((cur) => ({ money: { ...cur.money, ...patch } }));
 
   const spend = useMemo(
-    () => monthSpending(expenses.data ?? [], month, money),
-    [expenses.data, month, money],
+    () => monthSpending(expenses.data ?? [], month, money, next),
+    [expenses.data, month, money, next],
   );
   const before = useMemo(
-    () => monthSpending(expenses.data ?? [], shiftMonth(month, -1), money).total,
+    () => monthSpending(expenses.data ?? [], shiftMonth(month, -1), money, month).total,
     [expenses.data, month, money],
   );
   const plan = savingsPlan(money, spend.total, today);
@@ -82,7 +92,7 @@ function MoneyPage() {
       ? null
       : dailyPace(money.daily, spend.total, spentToday, today, money.budget);
   const inMonth = (expenses.data ?? [])
-    .filter((e) => e.date.slice(0, 7) === month.slice(0, 7))
+    .filter((e) => e.date >= month && e.date < next)
     .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   const upcoming = billsDue(
     (bills.data ?? []).map((b) => ({ ...b, amount: Number(b.amount) })),
@@ -90,20 +100,17 @@ function MoneyPage() {
     30,
   );
 
-  const isThisMonth = month === monthOf(today);
-  const lastDay = new Date(
-    parseISODate(month).getFullYear(),
-    parseISODate(month).getMonth() + 1,
-    0,
-  ).getDate();
-  const daysSoFar = isThisMonth ? Number(today.slice(8, 10)) : lastDay;
+  const isThisMonth = month === monthOf(today, money.startDay);
+  const lastDay = daysUntil(next, month);
+  const daysSoFar = isThisMonth ? daysUntil(today, month) + 1 : lastDay;
   const days = Array.from({ length: lastDay }, (_, i) => {
-    const date = `${month.slice(0, 8)}${String(i + 1).padStart(2, "0")}`;
+    const date = addDays(month, i);
+    const n = Number(date.slice(8, 10));
     return {
       key: date,
       label: shortDate(date),
       value: inMonth.filter((e) => e.date === date).reduce((s, e) => s + Number(e.amount), 0),
-      tick: i === 0 || (i + 1) % 7 === 0 ? String(i + 1) : undefined,
+      tick: i === 0 || n === 1 || n % 7 === 0 ? String(n) : undefined,
     };
   });
   const biggest = days.reduce<(typeof days)[number] | null>(
@@ -159,7 +166,7 @@ function MoneyPage() {
                 variant="quiet"
                 size="icon"
                 aria-label="Later month"
-                disabled={month >= monthOf(today)}
+                disabled={month >= monthOf(today, money.startDay)}
                 onClick={() => setMonth(shiftMonth(month, 1))}
               >
                 <ChevronRight size={18} aria-hidden />
@@ -175,7 +182,7 @@ function MoneyPage() {
               value={fmt(spend.total)}
               note={
                 before > 0
-                  ? `${fmt(Math.abs(spend.total - before))} ${spend.total > before ? "more" : "less"} than ${monthName(shiftMonth(month, -1)).split(" ")[0]}`
+                  ? `${fmt(Math.abs(spend.total - before))} ${spend.total > before ? "more" : "less"} than ${money.startDay === 1 ? monthName(shiftMonth(month, -1)).split(" ")[0] : "the month before"}`
                   : "Nothing the month before"
               }
             />
@@ -478,97 +485,96 @@ function MoneyPage() {
           </section>
         </div>
 
-        {month === monthOf(today) &&
-          (plan.goals.length > 0 || plan.allowance !== null || tip || pace) && (
-            <section className="card space-y-2 p-5" aria-label="Suggestions">
-              <h2 className="text-lead font-bold">Suggestions</h2>
-              {plan.allowance !== null && (
-                <p className="text-body-sm">
-                  {plan.allowance > 0 ? (
-                    <>
-                      You can spend about{" "}
-                      <strong className="tnum">{fmt(Math.floor(plan.allowance))}</strong> a day for
-                      the rest of the month
-                      {plan.saving > 0
-                        ? " and still put aside what your goals need"
-                        : " and stay within budget"}
-                      .
-                    </>
-                  ) : (
-                    <>
-                      This month's budget is used up
-                      {plan.saving > 0 ? " once your savings are put aside" : ""}. Easy days from
-                      here help.
-                    </>
-                  )}
-                </p>
-              )}
-              {pace && money.daily !== null && (
-                <>
-                  {pace.left >= 0 ? (
-                    <p className="text-body-sm">
-                      Today: <strong className="tnum">{fmt(spentToday)}</strong> of your{" "}
-                      {fmt(money.daily)} a day, so {fmt(pace.left)} to go.
-                    </p>
-                  ) : (
-                    <p className="text-body-sm font-semibold text-rose">
-                      Today is {fmt(-pace.left)} over your {fmt(money.daily)} a day.{" "}
-                      {pace.oneDayFix
-                        ? "A lighter day tomorrow evens it out."
-                        : "If it was a one-off, keep the next few days light."}
-                    </p>
-                  )}
-                  {pace.avg !== null && (
-                    <p className="text-body-sm">
-                      You've averaged <span className="tnum">{fmt(Math.round(pace.avg))}</span> a
-                      day this month
-                      {pace.monthly > 0
-                        ? `. Sticking to ${fmt(money.daily)} a day would save about ${fmt(pace.monthly)} a month.`
-                        : ", within your target."}
-                    </p>
-                  )}
-                  {pace.spare !== null && (
-                    <p className="text-body-sm">
-                      {pace.spare >= 0
-                        ? `Keep to it and about ${fmt(Math.floor(pace.spare))} of your budget is left to save this month.`
-                        : `At ${fmt(money.daily)} a day you'd end the month ${fmt(Math.ceil(-pace.spare))} over budget.${
-                            plan.allowance !== null && plan.allowance > 0
-                              ? ` About ${fmt(Math.floor(plan.allowance))} a day keeps you within it.`
-                              : ""
-                          }`}
-                    </p>
-                  )}
-                </>
-              )}
-              {plan.goals.map((g) => (
-                <p key={g.id} className="text-body-sm">
-                  {g.days > 0 ? (
-                    <>
-                      For <strong>{g.title}</strong>, put aside{" "}
-                      <strong className="tnum">{fmt(Math.ceil(g.perDay))}</strong> a day (
-                      <span className="tnum">{fmt(Math.ceil(g.perDay * 7))}</span> a week) to have{" "}
-                      {fmt(g.left)} more in {g.days} days.
-                    </>
-                  ) : (
-                    <>
-                      <strong>{g.title}</strong> is past its date with {fmt(g.left)} to go. Pick a
-                      new date for it under Saving for to get a daily amount.
-                    </>
-                  )}
-                </p>
-              ))}
-              {tip && (
-                <p className="text-body-sm text-inksoft">
-                  {tip.replace(/about (\d+)/, (_, n) => `about ${fmt(Number(n))}`)}
-                </p>
-              )}
-            </section>
-          )}
+        {isThisMonth && (plan.goals.length > 0 || plan.allowance !== null || tip || pace) && (
+          <section className="card space-y-2 p-5" aria-label="Suggestions">
+            <h2 className="text-lead font-bold">Suggestions</h2>
+            {plan.allowance !== null && (
+              <p className="text-body-sm">
+                {plan.allowance > 0 ? (
+                  <>
+                    You can spend about{" "}
+                    <strong className="tnum">{fmt(Math.floor(plan.allowance))}</strong> a day for
+                    the rest of the month
+                    {plan.saving > 0
+                      ? " and still put aside what your goals need"
+                      : " and stay within budget"}
+                    .
+                  </>
+                ) : (
+                  <>
+                    This month's budget is used up
+                    {plan.saving > 0 ? " once your savings are put aside" : ""}. Easy days from here
+                    help.
+                  </>
+                )}
+              </p>
+            )}
+            {pace && money.daily !== null && (
+              <>
+                {pace.left >= 0 ? (
+                  <p className="text-body-sm">
+                    Today: <strong className="tnum">{fmt(spentToday)}</strong> of your{" "}
+                    {fmt(money.daily)} a day, so {fmt(pace.left)} to go.
+                  </p>
+                ) : (
+                  <p className="text-body-sm font-semibold text-rose">
+                    Today is {fmt(-pace.left)} over your {fmt(money.daily)} a day.{" "}
+                    {pace.oneDayFix
+                      ? "A lighter day tomorrow evens it out."
+                      : "If it was a one-off, keep the next few days light."}
+                  </p>
+                )}
+                {pace.avg !== null && (
+                  <p className="text-body-sm">
+                    You've averaged <span className="tnum">{fmt(Math.round(pace.avg))}</span> a day
+                    this month
+                    {pace.monthly > 0
+                      ? `. Sticking to ${fmt(money.daily)} a day would save about ${fmt(pace.monthly)} a month.`
+                      : ", within your target."}
+                  </p>
+                )}
+                {pace.spare !== null && (
+                  <p className="text-body-sm">
+                    {pace.spare >= 0
+                      ? `Keep to it and about ${fmt(Math.floor(pace.spare))} of your budget is left to save this month.`
+                      : `At ${fmt(money.daily)} a day you'd end the month ${fmt(Math.ceil(-pace.spare))} over budget.${
+                          plan.allowance !== null && plan.allowance > 0
+                            ? ` About ${fmt(Math.floor(plan.allowance))} a day keeps you within it.`
+                            : ""
+                        }`}
+                  </p>
+                )}
+              </>
+            )}
+            {plan.goals.map((g) => (
+              <p key={g.id} className="text-body-sm">
+                {g.days > 0 ? (
+                  <>
+                    For <strong>{g.title}</strong>, put aside{" "}
+                    <strong className="tnum">{fmt(Math.ceil(g.perDay))}</strong> a day (
+                    <span className="tnum">{fmt(Math.ceil(g.perDay * 7))}</span> a week) to have{" "}
+                    {fmt(g.left)} more in {g.days} days.
+                  </>
+                ) : (
+                  <>
+                    <strong>{g.title}</strong> is past its date with {fmt(g.left)} to go. Pick a new
+                    date for it under Saving for to get a daily amount.
+                  </>
+                )}
+              </p>
+            ))}
+            {tip && (
+              <p className="text-body-sm text-inksoft">
+                {tip.replace(/about (\d+)/, (_, n) => `about ${fmt(Number(n))}`)}
+              </p>
+            )}
+          </section>
+        )}
 
         <Savings money={money} fmt={fmt} onChange={(savings) => setMoney({ savings })} />
 
         <section
-          className="card grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4"
+          className="card grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-5"
           aria-label="Money settings"
         >
           <label>
@@ -580,6 +586,23 @@ function MoneyPage() {
             >
               {CURRENCIES.map((x) => (
                 <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="field-label">Budget month starts on</span>
+            <select
+              value={money.startDay}
+              onChange={(e) => {
+                setMonth(null);
+                setMoney({ startDay: Number(e.target.value) });
+              }}
+              className="field w-full"
+            >
+              {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                <option key={d} value={d}>
+                  {d === 1 ? "The 1st (calendar month)" : `Day ${d}, such as payday`}
+                </option>
               ))}
             </select>
           </label>

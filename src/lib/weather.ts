@@ -65,13 +65,16 @@ export function skyWord(code: number): string {
 }
 
 const OUTDOOR =
-  /\b(run|running|jog|walk|hike|cycle|cycling|bike|football|cricket|tennis|park|outside|outdoor|picnic|swim)\b/i;
+  /\b(run|runs|running|jog|jogging|walk|walking|hike|hiking|trek|cycle|cycling|bike|biking|ride|football|soccer|cricket|tennis|badminton|basketball|volleyball|rugby|hockey|golf|athletics|park|beach|outside|outdoor|outdoors|picnic|swim|garden|gardening|yard|lawn|mow|wash the car|car wash|market|errand|errands|groceries|shopping|commute|walk the dog|dog walk|barbecue|bbq|festival|fair|match|trip|sightseeing|scooter|camping|fishing|photo walk)\b/i;
+// kinds of task that usually happen outdoors or on the way somewhere
+const OUTDOOR_KINDS = new Set(["sports", "commute", "errands", "shopping", "travel"]);
 
 /** Plans that might mind the rain: outdoor-sounding ones in an hour with a 60% chance or more. */
 export function rainClashes(forecast: Forecast, tasks: Task[]): { task: Task; chance: number }[] {
   return tasks.flatMap((t) => {
     const span = taskSpan(t);
-    if (!span || t.status !== "planned" || !OUTDOOR.test(t.title)) return [];
+    const outdoors = OUTDOOR.test(t.title) || OUTDOOR_KINDS.has(t.category_key ?? t.category);
+    if (!span || t.status !== "planned" || !outdoors) return [];
     const hours = forecast.rain.slice(Math.floor(span.start / 60), Math.ceil(span.end / 60));
     const chance = Math.max(0, ...hours);
     return chance >= 60 ? [{ task: t, chance }] : [];
