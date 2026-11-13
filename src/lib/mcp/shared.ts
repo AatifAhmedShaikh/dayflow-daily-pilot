@@ -1,4 +1,5 @@
 import { ToolError, type ToolContext } from "@lovable.dev/mcp-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { BUILTIN_KEYS } from "@/lib/planner-rules";
 
 export function requireCaller(ctx: ToolContext): string {
@@ -25,7 +26,7 @@ export function isBuiltinCategory(key: string): boolean {
 }
 
 export async function verifyCategory(
-  supabase: ReturnType<typeof import("@/lib/mcp/supabase").supabaseForUser>,
+  supabase: SupabaseClient,
   userId: string,
   key: string,
 ): Promise<void> {
