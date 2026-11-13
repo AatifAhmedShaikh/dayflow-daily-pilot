@@ -20,7 +20,27 @@ export type LongGoal = {
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export type Mode = "general" | "study" | "builder" | "training" | "planning";
-export type ThemeName = "light" | "calm" | "dark" | "contrast";
+export type ThemeName = "light" | "calm" | "dark" | "contrast" | "sakura";
+
+/** What someone does, asked at setup. Only students see Academics, marks and grades. */
+export const WHO = [
+  { key: "student", label: "Student" },
+  { key: "teacher", label: "Teacher" },
+  { key: "professional", label: "Working professional" },
+  { key: "business", label: "Own business" },
+  { key: "home", label: "Parent or homemaker" },
+  { key: "other", label: "Something else" },
+] as const;
+export type Who = (typeof WHO)[number]["key"];
+
+/** Optional, asked at setup; it also sets how DayFlow refers to them unless they choose. */
+export const GENDERS = [
+  { key: "woman", label: "Woman", pronouns: "she" },
+  { key: "man", label: "Man", pronouns: "he" },
+  { key: "nonbinary", label: "Non-binary", pronouns: "they" },
+  { key: "unsaid", label: "Rather not say", pronouns: null },
+] as const;
+export type Gender = (typeof GENDERS)[number]["key"];
 
 /** What a week can be built around. Someone can pick several, or none. */
 export const WEEK_FILLS: { key: string; label: string }[] = [
@@ -56,6 +76,7 @@ export const THEMES: { key: ThemeName; label: string }[] = [
   { key: "calm", label: "Calm" },
   { key: "dark", label: "Dark" },
   { key: "contrast", label: "High contrast" },
+  { key: "sakura", label: "Sakura (cherry blossom)" },
 ];
 
 export type HeatmapConfig = {
@@ -99,6 +120,9 @@ export type UiPrefs = {
   vacation: { from: string; to: string } | null;
   /** how they'd like to be referred to, if they've said */
   pronouns: Pronouns | null;
+  /** what they do, from setup; null for people who set up before it was asked */
+  who: Who | null;
+  gender: Gender | null;
   /** minutes of travel before the first class and after the last one */
   commute: number;
   /** when something runs over, move the rest of the day without asking first */
@@ -242,6 +266,8 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       typeof r.lightFrom === "string" && /^\d{2}:\d{2}$/.test(r.lightFrom) ? r.lightFrom : null,
     pronouns:
       r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
+    who: WHO.some((w) => w.key === r.who) ? (r.who as Who) : null,
+    gender: GENDERS.some((g) => g.key === r.gender) ? (r.gender as Gender) : null,
     vacation:
       typeof r.vacation?.from === "string" && typeof r.vacation?.to === "string"
         ? r.vacation

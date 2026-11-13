@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 
 import { openAsk } from "./Ask";
 import { supabase } from "@/integrations/supabase/client";
-import { typeLabel, useAllDeadlines, useTasks, useUi } from "@/lib/api";
+import { typeLabel, useAllDeadlines, useIsStudent, useTasks, useUi } from "@/lib/api";
 import { addDays, fmtTime, isoDate, shortDate } from "@/lib/time";
 
 const PAGES = [
@@ -238,6 +238,7 @@ function Results({ onPick }: { onPick: () => void }) {
   // two months back and four ahead covers what people look for
   const tasks = useTasks(addDays(today, -60), addDays(today, 120));
   const deadlines = useAllDeadlines();
+  const student = useIsStudent();
   const { ui } = useUi();
   const [text, setText] = useState("");
   const far = useEverywhere(text);
@@ -358,7 +359,7 @@ function Results({ onPick }: { onPick: () => void }) {
           </Command.Group>
         )}
         <Command.Group heading="Pages" className={group}>
-          {PAGES.map(([to, label]) => (
+          {PAGES.filter(([to]) => student || to !== "/academics").map(([to, label]) => (
             <Command.Item key={to} value={label} onSelect={() => go(to)} className={item}>
               {label}
             </Command.Item>

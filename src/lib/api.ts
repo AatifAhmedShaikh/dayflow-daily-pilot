@@ -93,6 +93,9 @@ export function useProfile() {
   });
 }
 
+/** Academics, marks and grades are for students; people who set up as anything else go without. */
+export const useIsStudent = () => useProfile().data?.role !== "professional";
+
 export function useUpdateProfile() {
   const qc = useQueryClient();
   return useMutation({

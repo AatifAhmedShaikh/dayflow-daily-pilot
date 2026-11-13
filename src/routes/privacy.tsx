@@ -44,6 +44,11 @@ function PrivacyPage() {
             sessions, reviews, special dates and settings.
           </li>
           <li>
+            <strong>About you, only if you say:</strong> what you do (student, teacher, working and
+            so on) and your gender. Gender is optional and only sets how DayFlow refers to you; it
+            is never sent to the AI or anyone else.
+          </li>
+          <li>
             <strong>Wellbeing and life tracking, only if you use it:</strong> mood and energy
             check-ins, sleep, water and exercise logs, journal entries and their photos, spending,
             bills and savings goals, meals and food logs, workouts, and a weight or fitness goal if
@@ -79,9 +84,10 @@ function PrivacyPage() {
         <ul>
           <li>
             For Ask DayFlow and suggestions, the AI is sent what it needs to plan with: your fixed
-            times, tasks, deadlines, weekly goals, priorities, first name, and your wake and sleep
-            times. Suggestions also use your recent mood and energy check-ins and your sleep, water
-            and exercise logs, if you keep them, so a tired day gets a lighter plan.
+            times, tasks, deadlines, weekly goals, priorities, first name, what you do, and your
+            wake and sleep times. Suggestions also use your recent mood and energy check-ins and
+            your sleep, water and exercise logs, if you keep them, so a tired day gets a lighter
+            plan.
           </li>
           <li>For photo and file reading, the AI is sent that photo or file.</li>
           <li>

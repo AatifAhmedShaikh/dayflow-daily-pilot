@@ -2096,6 +2096,16 @@ assert.deepEqual(
   assert.equal(readUi({ pronouns: "xe" }).pronouns, null);
 }
 
+// what someone does and their gender are read back only when they're known answers
+{
+  const r = readUi({ who: "teacher", gender: "woman" });
+  assert.equal(r.who, "teacher");
+  assert.equal(r.gender, "woman");
+  assert.equal(readUi({ who: "astronaut", gender: 7 }).who, null);
+  assert.equal(readUi({ who: "astronaut", gender: 7 }).gender, null);
+  assert.equal(readUi({}).who, null, "people set up before the question keep their old role");
+}
+
 // the fun fact is on by default and can be switched off
 {
   const base = { date: MON, wakeTime: "07:00", sleepTime: "23:00", name: "Aatif" };

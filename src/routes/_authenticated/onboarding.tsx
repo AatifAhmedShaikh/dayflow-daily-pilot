@@ -21,7 +21,7 @@ import {
   useUpdateUi,
   type Category,
 } from "@/lib/api";
-import { WEEK_FILLS } from "@/lib/modes";
+import { GENDERS, WEEK_FILLS, WHO, type Gender, type Who } from "@/lib/modes";
 import { fmtTime, isoDate, weekStart } from "@/lib/time";
 import { readRotation } from "@/lib/scheduler";
 
@@ -78,8 +78,10 @@ function Onboarding() {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [fills, setFills] = useState<string[]>([]);
-  // grades and attendance are for people with classes; everyone else skips them
-  const role = fills.includes("classes") ? "student" : "professional";
+  const [who, setWho] = useState<Who | null>(null);
+  const [gender, setGender] = useState<Gender | null>(null);
+  // Academics, marks and grades are for students; everyone else goes without them
+  const role = (who ? who === "student" : fills.includes("classes")) ? "student" : "professional";
   const touchedPriorities = useRef(false);
   const [wake, setWake] = useState("07:00");
   const [sleep, setSleep] = useState("23:00");
@@ -100,6 +102,8 @@ function Onboarding() {
     setFills(
       ui.fills.length ? ui.fills : p.onboarded ? [p.role === "student" ? "classes" : "job"] : [],
     );
+    setWho(ui.who ?? (p.onboarded ? (p.role === "student" ? "student" : "professional") : null));
+    setGender(ui.gender);
     if (p.wake_time) setWake(fmtTime(p.wake_time));
     if (p.sleep_time) setSleep(fmtTime(p.sleep_time));
     if (p.priorities?.length) setPriorities(p.priorities);
@@ -115,7 +119,7 @@ function Onboarding() {
         rotation: readRotation(b.rotation),
       })),
     );
-  }, [profile.data, existing.data, prefs.isLoading, ui.fills]);
+  }, [profile.data, existing.data, prefs.isLoading, ui.fills, ui.who, ui.gender]);
 
   const displayName = name;
   const firstName = displayName.trim().split(/\s+/)[0] ?? "";
@@ -153,7 +157,9 @@ function Onboarding() {
           target_unit: target.unit,
         });
       }
-      updateUi.save({ fills });
+      // gender sets how DayFlow refers to them, unless they've already chosen in Settings
+      const pronouns = GENDERS.find((g) => g.key === gender)?.pronouns;
+      updateUi.save({ fills, who, gender, ...(pronouns && !ui.pronouns ? { pronouns } : {}) });
       await updateProfile.mutateAsync({
         name: displayName.trim(),
         role,
@@ -224,6 +230,19 @@ function Onboarding() {
                     />
                   </label>
 
+                  <Choice
+                    legend="You are a"
+                    options={WHO}
+                    value={who}
+                    onChange={(k) => setWho(k as Who | null)}
+                  />
+                  <Choice
+                    legend="Gender (optional)"
+                    options={GENDERS}
+                    value={gender}
+                    onChange={(k) => setGender(k as Gender | null)}
+                  />
+
                   <fieldset>
                     <legend className={labelClass}>What fills your week? Pick any that fit.</legend>
                     <div className="flex flex-wrap gap-2">
@@ -278,7 +297,7 @@ function Onboarding() {
                     // a first guess at what matters, unless they've already chosen
                     if (!redoing && !touchedPriorities.current)
                       setPriorities(
-                        fills.includes("classes")
+                        role === "student"
                           ? ["study", "fitness", "friends"]
                           : ["career", "fitness", "family"],
                       );
@@ -394,6 +413,43 @@ function Onboarding() {
         </aside>
       </div>
     </main>
+  );
+}
+
+/** One answer from a row of chips; tapping the chosen one again clears it. */
+function Choice({
+  legend,
+  options,
+  value,
+  onChange,
+}: {
+  legend: string;
+  options: readonly { key: string; label: string }[];
+  value: string | null;
+  onChange: (key: string | null) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className={labelClass}>{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => {
+          const on = value === o.key;
+          return (
+            <button
+              key={o.key}
+              type="button"
+              onClick={() => onChange(on ? null : o.key)}
+              aria-pressed={on}
+              className={`rounded-xl border px-3.5 py-2.5 text-body font-semibold ${
+                on ? "border-ink bg-ink text-cream" : "border-line bg-cream"
+              }`}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }
 
