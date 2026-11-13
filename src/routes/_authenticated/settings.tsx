@@ -31,7 +31,17 @@ import {
   useUpdateUi,
   useUpdateWellness,
 } from "@/lib/api";
-import { MODES, THEMES, type ConnectedCalendar, type ThemeName, type UiPrefs } from "@/lib/modes";
+import {
+  GENDERS,
+  MODES,
+  THEMES,
+  WHO,
+  type ConnectedCalendar,
+  type Gender,
+  type ThemeName,
+  type UiPrefs,
+  type Who,
+} from "@/lib/modes";
 import { ManageCategories } from "@/components/dayflow/Categories";
 import {
   enableNotifications,
@@ -333,6 +343,7 @@ function SettingsPage() {
                   className={input}
                 />
               </label>
+              <WhoYouAre />
               <PronounPicker />
               <label className="block">
                 <span className={label}>Wake</span>
@@ -2026,18 +2037,64 @@ function WeatherSetting() {
   );
 }
 
+/** What they do (only students see Academics, marks and grades) and, if they like, gender. */
+function WhoYouAre() {
+  const profile = useProfile();
+  const updateProfile = useUpdateProfile();
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const who = ui.who ?? (profile.data?.role === "student" ? "student" : "professional");
+  return (
+    <>
+      <label className="block">
+        <span className={label}>You are a</span>
+        <select
+          value={who}
+          onChange={(e) => {
+            const next = e.target.value as Who;
+            updateUi.save({ who: next });
+            const role = next === "student" ? "student" : "professional";
+            if (profile.data && profile.data.role !== role) updateProfile.mutate({ role });
+          }}
+          className={input}
+        >
+          {WHO.map((w) => (
+            <option key={w.key} value={w.key}>
+              {w.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block">
+        <span className={label}>Gender</span>
+        <select
+          value={ui.gender ?? "unsaid"}
+          onChange={(e) => updateUi.save({ gender: e.target.value as Gender })}
+          className={input}
+        >
+          {GENDERS.map((g) => (
+            <option key={g.key} value={g.key}>
+              {g.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  );
+}
+
 function PronounPicker() {
   const { ui } = useUi();
   const updateUi = useUpdateUi();
   return (
-    <label className="block sm:col-span-3">
+    <label className="block">
       <span className={label}>How should DayFlow refer to you?</span>
       <select
         value={ui.pronouns ?? ""}
         onChange={(e) =>
           updateUi.save({ pronouns: (e.target.value || null) as typeof ui.pronouns })
         }
-        className={`${input} sm:max-w-xs`}
+        className={input}
       >
         <option value="">Rather not say</option>
         <option value="he">He / him</option>

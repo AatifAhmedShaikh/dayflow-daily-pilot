@@ -225,7 +225,7 @@ export const askPlanner = createServerFn({ method: "POST" })
         now: now === null ? null : fromMinutes(now),
         person: {
           name: callName(profile.data) || null,
-          role: profile.data?.role ?? null,
+          role: ui.who ?? profile.data?.role ?? null,
           wake,
           sleep,
           priorities: (profile.data?.priorities ?? []).map(nameOf),

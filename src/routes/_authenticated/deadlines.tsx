@@ -10,6 +10,7 @@ import {
   useDeadlineMutations,
   useAllDeadlines,
   useDeadlines,
+  useIsStudent,
   type Deadline,
   usePlanTasks,
 } from "@/lib/api";
@@ -664,6 +665,7 @@ function DeadlineUpload({
 /** What's already been and gone: kept as a record instead of disappearing once it passes. */
 function PastDeadlines({ today }: { today: string }) {
   const all = useAllDeadlines();
+  const student = useIsStudent();
   const past = (all.data ?? []).filter((d) => d.date < today).reverse();
   if (!past.length) return null;
   return (
@@ -680,7 +682,7 @@ function PastDeadlines({ today }: { today: string }) {
                 {typeLabel(d.type)}, {longDate(d.date)}
               </span>
             </span>
-            {(d.type === "exam" || d.type === "assignment") && (
+            {student && (d.type === "exam" || d.type === "assignment") && (
               <Link to="/academics" className="text-meta font-semibold text-olive underline">
                 Add the mark
               </Link>

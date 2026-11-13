@@ -270,7 +270,7 @@ export const planDay = createServerFn({ method: "POST" })
               now: now === null ? null : fromMinutes(now),
               person: {
                 name: callName(profile.data) || null,
-                role: profile.data?.role,
+                role: ui.who ?? profile.data?.role,
                 wake,
                 sleep,
                 priorities: (profile.data?.priorities ?? []).map(nameOf),

@@ -7,6 +7,7 @@ import {
   typeLabel,
   useChecklistRuns,
   useChecklists,
+  useIsStudent,
   useUi,
   useUpdateUi,
   type Deadline,
@@ -192,6 +193,7 @@ export function ModePanel({
   balance: BalanceRow[];
   onToggleDone: (t: Task) => void;
 }) {
+  const student = useIsStudent();
   if (mode === "general") return null;
   const key = (t: Task) => t.category_key ?? t.category;
   const info = MODES.find((m) => m.key === mode)!;
@@ -242,9 +244,11 @@ export function ModePanel({
         </div>
         <ModeChecklists mode={mode} date={date} />
         <div className="flex flex-wrap gap-2">
-          <Link to="/academics" className={linkClass}>
-            Attendance and grades
-          </Link>
+          {student && (
+            <Link to="/academics" className={linkClass}>
+              Attendance and grades
+            </Link>
+          )}
           <Link to="/month" className={linkClass}>
             Plan a syllabus
           </Link>

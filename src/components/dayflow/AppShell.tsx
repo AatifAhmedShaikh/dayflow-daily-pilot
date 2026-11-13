@@ -203,7 +203,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[260px_minmax(0,1fr)]">
+    <div className="app-bg min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[260px_minmax(0,1fr)]">
       {/* phones: a frosted bar. Wider screens: a panel that floats on the page */}
       <aside className="sticky top-0 z-30 border-b border-line/70 bg-cream/85 px-4 py-2.5 backdrop-blur-md min-[900px]:top-3 min-[900px]:my-3 min-[900px]:ml-3 min-[900px]:flex min-[900px]:h-[calc(100dvh-1.5rem)] min-[900px]:flex-col min-[900px]:overflow-hidden min-[900px]:rounded-[28px] min-[900px]:border min-[900px]:border-line/70 min-[900px]:bg-cream min-[900px]:px-4 min-[900px]:py-6 min-[900px]:shadow-card min-[900px]:backdrop-blur-none">
         <div className="flex items-center justify-between gap-2 min-[900px]:block">
