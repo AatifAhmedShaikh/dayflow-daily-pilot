@@ -127,13 +127,13 @@ function AuthPage() {
     }
   }
 
-  async function google() {
+  async function oauth(provider: "google" | "apple") {
     setBusy(true);
-    const result = await lovable.auth.signInWithOAuth("google", {
+    const result = await lovable.auth.signInWithOAuth(provider, {
       redirect_uri: window.location.origin,
     });
     if (result.error) {
-      toast.error("Google sign-in didn't complete.");
+      toast.error(`${provider === "apple" ? "Apple" : "Google"} sign-in didn't complete.`);
       setBusy(false);
       return;
     }
@@ -291,13 +291,32 @@ function AuthPage() {
             or
             <span className="h-px flex-1 bg-line" />
           </div>
-          <DFButton variant="outline" block size="lg" onClick={google} disabled={busy}>
+          {/* Apple asks for its button to be solid black (or white) with its logo */}
+          <DFButton block size="lg" onClick={() => oauth("apple")} disabled={busy}>
+            <svg
+              viewBox="0 0 17 20"
+              className="size-[18px] -mt-0.5"
+              fill="currentColor"
+              aria-hidden
+            >
+              <path d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.5 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4zM11.6 3c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z" />
+            </svg>
+            Continue with Apple
+          </DFButton>
+          <DFButton
+            variant="outline"
+            block
+            size="lg"
+            className="mt-3"
+            onClick={() => oauth("google")}
+            disabled={busy}
+          >
             Continue with Google
           </DFButton>
           {inApp && (
             <p className="mt-2 text-meta text-inksoft">
-              Google sign-in doesn't work inside Instagram and other in-app browsers. Open this page
-              in Safari or Chrome to use it.
+              Google and Apple sign-in don't work inside Instagram and other in-app browsers. Open
+              this page in Safari or Chrome to use it.
             </p>
           )}
           <DFButton
