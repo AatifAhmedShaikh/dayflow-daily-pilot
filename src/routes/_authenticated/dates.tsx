@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Cake, X } from "lucide-react";
+import { Cake, Upload, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -7,7 +7,7 @@ import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { EmptyState, LoadingRows } from "@/components/dayflow/States";
 import { useOwn, useOwnMutations } from "@/lib/api";
-import { dateLabel, nextOccurrence } from "@/lib/life";
+import { dateLabel, nextOccurrence, readContacts } from "@/lib/life";
 import { daysUntil, isoDate, longDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/dates")({
@@ -49,6 +49,46 @@ function DatesPage() {
           title="Special dates"
           subtitle="Birthdays, anniversaries and other days that come round every year, with a reminder before each."
         />
+        <label className="flex w-fit cursor-pointer items-center gap-2 rounded-full border border-line px-4 py-2 text-meta font-semibold text-inksoft hover:text-ink">
+          <Upload size={15} aria-hidden />
+          Import birthdays from contacts (.vcf)
+          <input
+            type="file"
+            accept=".vcf,text/vcard,text/x-vcard"
+            className="sr-only"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              if (file.size > 10_000_000) {
+                toast.error("That file is over 10 MB.");
+                return;
+              }
+              const found = readContacts(await file.text());
+              // a person already on the list for that kind isn't added twice
+              const have = new Set(
+                (dates.data ?? []).map((d) => `${d.kind}:${d.title.toLowerCase()}`),
+              );
+              const fresh = found.filter((f) => !have.has(`${f.kind}:${f.title.toLowerCase()}`));
+              if (!fresh.length) {
+                toast(
+                  found.length
+                    ? "Everyone in that file is already here."
+                    : "No birthdays or anniversaries in that file.",
+                );
+                return;
+              }
+              try {
+                for (const f of fresh) await m.save.mutateAsync({ ...f, remind_days: 1 });
+                toast.success(
+                  `Added ${fresh.length} ${fresh.length === 1 ? "date" : "dates"} from your contacts.`,
+                );
+              } catch (err) {
+                toast.error((err as Error).message);
+              }
+            }}
+          />
+        </label>
         <form
           className="card flex flex-wrap items-end gap-2 p-4"
           onSubmit={(e) => {

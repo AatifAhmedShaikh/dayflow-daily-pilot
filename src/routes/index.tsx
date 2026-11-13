@@ -348,7 +348,7 @@ function Landing({ known }: { known: string }) {
                   ].map(([label, w, c]) => (
                     <div key={label} className="flex items-center gap-2 text-[12px]">
                       <span className="w-14 text-inksoft">{label}</span>
-                      <span className="h-2 flex-1 overflow-hidden rounded-full bg-line">
+                      <span className="h-2 flex-1 overflow-hidden rounded-full bg-ink/8">
                         <span
                           className={`block h-full rounded-full ${c}`}
                           style={{ width: `${w}%` }}

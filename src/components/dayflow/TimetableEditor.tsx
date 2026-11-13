@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
-import { WEEKDAY_FULL } from "@/lib/time";
+import { WEEKDAY_FULL, addDays, isoDate, longDate, weekStart } from "@/lib/time";
+import { rotationLabel, type Rotation } from "@/lib/scheduler";
 import { typeLabel, type BlockType } from "@/lib/api";
 import { readDocument } from "@/lib/file-reader";
 import { readTimetable } from "@/lib/ocr.functions";
@@ -14,6 +15,8 @@ export type BlockDraft = {
   end_time: string;
   location: string;
   type: BlockType;
+  /** every week when absent; see Rotation */
+  rotation?: Rotation | null;
 };
 
 const TYPES: BlockType[] = ["class", "lecture", "meeting", "office_hours", "other"];
@@ -49,22 +52,32 @@ export function TimetableEditor({
   onCommit?: (index: number) => void;
 }) {
   const [editing, setEditing] = useState<number | null>(null);
-  const byDay = WEEK_ORDER.map((wd) => ({
-    wd,
-    items: blocks
-      .map((b, i) => ({ b, i }))
-      .filter((x) => x.b.weekday === wd)
-      .sort((a, z) => a.b.start_time.localeCompare(z.b.start_time)),
-  }));
-  const free = byDay.filter((d) => !d.items.length).map((d) => SHORT[d.wd]);
+  // shift patterns don't belong to a weekday, so they're listed on their own
+  const shifts = blocks
+    .map((b, i) => ({ b, i }))
+    .filter((x) => x.b.rotation?.anyDay)
+    .sort((a, z) => a.b.start_time.localeCompare(z.b.start_time));
+  const byDay: { wd: number | null; items: { b: BlockDraft; i: number }[] }[] = [
+    ...WEEK_ORDER.map((wd) => ({
+      wd,
+      items: blocks
+        .map((b, i) => ({ b, i }))
+        .filter((x) => x.b.weekday === wd && !x.b.rotation?.anyDay)
+        .sort((a, z) => a.b.start_time.localeCompare(z.b.start_time)),
+    })),
+    { wd: null, items: shifts },
+  ];
+  const free = byDay.filter((d) => d.wd !== null && !d.items.length).map((d) => SHORT[d.wd!]);
 
   return (
     <div className="mt-3 space-y-4">
       {byDay
         .filter((d) => d.items.length)
         .map(({ wd, items }) => (
-          <section key={wd}>
-            <h3 className="caps text-inksoft">{WEEKDAY_FULL[wd]}</h3>
+          <section key={wd ?? "rotation"}>
+            <h3 className="caps text-inksoft">
+              {wd === null ? "On a rotation" : WEEKDAY_FULL[wd]}
+            </h3>
             <ul className="mt-1.5 space-y-1.5">
               {items.map(({ b, i }) =>
                 editing === i || !b.title.trim() ? (
@@ -120,6 +133,12 @@ export function TimetableEditor({
                         ))}
                       </select>
                     </div>
+                    <RepeatPicker
+                      value={b.rotation ?? null}
+                      weekday={b.weekday}
+                      onChange={(rotation) => onChange(i, { rotation })}
+                      onCommit={() => onCommit?.(i)}
+                    />
                     <div className="mt-2.5 flex items-center gap-3">
                       <DFButton
                         size="sm"
@@ -145,7 +164,7 @@ export function TimetableEditor({
                   <li key={b.id ?? `new-${i}`}>
                     <button
                       onClick={() => setEditing(i)}
-                      aria-label={`Edit ${b.title}, ${WEEKDAY_FULL[wd]} ${b.start_time}`}
+                      aria-label={`Edit ${b.title}, ${wd === null ? rotationLabel(b.rotation) : WEEKDAY_FULL[wd]} ${b.start_time}`}
                       className="flex w-full items-baseline gap-3 rounded-xl border border-line bg-cream px-3 py-2.5 text-left hover:border-ink/30"
                     >
                       <span className="w-[92px] shrink-0 text-meta font-semibold tnum">
@@ -154,7 +173,9 @@ export function TimetableEditor({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-body font-semibold">{b.title}</span>
                         <span className="block truncate text-caption text-inksoft">
-                          {[typeLabel(b.type), b.location].filter(Boolean).join(" · ")}
+                          {[typeLabel(b.type), rotationLabel(b.rotation), b.location]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </span>
                       </span>
                     </button>
@@ -168,6 +189,117 @@ export function TimetableEditor({
         <p className="text-meta text-inksoft">
           {free.length === 7 ? "Nothing fixed yet." : `Nothing fixed on ${free.join(", ")}.`}
         </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * How often a fixed time comes round: every week (the default), every other week, or a
+ * shift pattern of days on and days off that ignores the weekday.
+ */
+function RepeatPicker({
+  value,
+  weekday,
+  onChange,
+  onCommit,
+}: {
+  value: Rotation | null;
+  weekday: number;
+  onChange: (r: Rotation | null) => void;
+  onCommit: () => void;
+}) {
+  const today = isoDate();
+  const kind = !value ? "week" : value.anyDay ? "shift" : "fortnight";
+  // the next date this weekday falls on, so a new rotation starts from a real day
+  const next = addDays(today, (weekday - new Date(`${today}T12:00:00`).getDay() + 7) % 7);
+  const set = onChange;
+  return (
+    // saved once focus leaves the whole control, so a refresh after one field can't undo
+    // the next one while it's still being set
+    <div
+      className="mt-2 space-y-2"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onCommit();
+      }}
+    >
+      <select
+        value={kind}
+        aria-label="Repeats"
+        onChange={(e) => {
+          const k = e.target.value;
+          if (k === "week") set(null);
+          else if (k === "fortnight")
+            set({ every: 14, on: 7, from: weekStart(next), anyDay: false });
+          else set({ every: 4, on: 2, from: next, anyDay: true });
+        }}
+        className={`${smallInput} w-full`}
+      >
+        <option value="week">Every week</option>
+        <option value="fortnight">Every other week</option>
+        <option value="shift">Shift pattern (days on, days off)</option>
+      </select>
+      {value && kind === "fortnight" && (
+        <select
+          value={value.from}
+          aria-label="Which weeks"
+          onChange={(e) => set({ ...value, from: e.target.value })}
+          className={`${smallInput} w-full`}
+        >
+          {[0, 7].map((n) => {
+            const from = addDays(weekStart(next), n);
+            return (
+              <option key={from} value={from}>
+                Starting the week of {longDate(from)}
+              </option>
+            );
+          })}
+          {/* a week saved earlier that isn't one of these two stays selectable */}
+          {![0, 7].some((n) => addDays(weekStart(next), n) === value.from) && (
+            <option value={value.from}>Starting the week of {longDate(value.from)}</option>
+          )}
+        </select>
+      )}
+      {value && kind === "shift" && (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-caption text-inksoft">
+            Days on
+            <input
+              type="number"
+              min={1}
+              max={14}
+              value={value.on}
+              onChange={(e) => {
+                const on = Math.max(1, Math.min(14, Number(e.target.value) || 1));
+                set({ ...value, on, every: on + (value.every - value.on) });
+              }}
+              className={`${smallInput} mt-1 w-full`}
+            />
+          </label>
+          <label className="text-caption text-inksoft">
+            Days off
+            <input
+              type="number"
+              min={1}
+              max={14}
+              value={value.every - value.on}
+              onChange={(e) => {
+                const off = Math.max(1, Math.min(14, Number(e.target.value) || 1));
+                set({ ...value, every: value.on + off });
+              }}
+              className={`${smallInput} mt-1 w-full`}
+            />
+          </label>
+          <label className="col-span-2 text-caption text-inksoft">
+            First day on
+            <input
+              type="date"
+              value={value.from}
+              onChange={(e) => e.target.value && set({ ...value, from: e.target.value })}
+              className={`${smallInput} mt-1 w-full`}
+            />
+          </label>
+        </div>
       )}
     </div>
   );

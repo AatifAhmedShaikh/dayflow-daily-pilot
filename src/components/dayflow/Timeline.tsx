@@ -203,6 +203,25 @@ export function Timeline({
                             <CategoryLabel categoryKey={e.task?.category_key ?? e.category} />
                           )}
                           {e.task && <StepCount task={e.task} />}
+                          {e.task?.estimate_minutes && !e.task.start_time && (
+                            <span className="tnum">
+                              about {fmtDuration(e.task.estimate_minutes)}
+                            </span>
+                          )}
+                          {e.task?.depends_on &&
+                            (() => {
+                              const before = entries.find((x) => x.task?.id === e.task!.depends_on);
+                              return before && before.status !== "done" ? (
+                                <span className="font-semibold text-amber-700 dark:text-amber">
+                                  After {before.title}
+                                </span>
+                              ) : null;
+                            })()}
+                          {e.task?.tags?.map((t) => (
+                            <span key={t} className="text-inksoft">
+                              #{t}
+                            </span>
+                          ))}
                           {isNow && (
                             <span className="font-semibold text-olive">
                               {fmtDuration(e.end - (now ?? e.end))} left

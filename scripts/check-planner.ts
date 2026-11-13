@@ -1536,7 +1536,16 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
 {
   const { parseQuickAdd } = await import("@/lib/quick-add");
   const FRI = "2026-10-30";
-  const q = (t: string) => parseQuickAdd(t, FRI);
+  // the older phrases never pick up tags, priority or unusual repeats by accident
+  const q = (t: string) => {
+    const { everyWeeks, nth, tags, priority, category, estimate: _e, ...rest } = parseQuickAdd(t, FRI);
+    assert.deepEqual(
+      { everyWeeks, nth, tags, priority, category },
+      { everyWeeks: 1, nth: null, tags: [], priority: null, category: null },
+      t,
+    );
+    return rest;
+  };
   assert.deepEqual(q("Gym 6pm"), {
     title: "Gym",
     date: FRI,
@@ -2765,6 +2774,345 @@ assert.deepEqual(
     "move my flexible tasks",
   ])
     assert.equal(crisisAnswer(q), null, q);
+}
+
+{
+  // the Today box logs what already happened, and leaves plans as tasks
+  const { parseQuickLog } = await import("@/lib/quick-log");
+  assert.deepEqual(parseQuickLog("spent 250 on lunch"), {
+    type: "expense",
+    amount: 250,
+    category: "Food",
+    note: "lunch",
+  });
+  assert.deepEqual(parseQuickLog("\u20b9120 uber to office"), {
+    type: "expense",
+    amount: 120,
+    category: "Travel",
+    note: "uber to office",
+  });
+  assert.equal(parseQuickLog("bought shoes for 2499")?.type, "expense");
+  assert.deepEqual(parseQuickLog("ran 30 min"), {
+    type: "workout",
+    kind: "Cardio",
+    minutes: 30,
+    note: null,
+  });
+  assert.equal((parseQuickLog("played badminton 1.5 hours") as { minutes: number }).minutes, 90);
+  assert.deepEqual(parseQuickLog("had oats for breakfast 300 kcal 12g protein"), {
+    type: "food",
+    title: "Oats",
+    calories: 300,
+    protein: 12,
+  });
+  assert.equal((parseQuickLog("ate 2 rotis and dal") as { calories: unknown }).calories, null);
+  for (const plan of [
+    "Gym 6pm",
+    "gym 45 min at 6pm",
+    "Call mum tomorrow at 7",
+    "Buy milk 50 rs",
+    "Pay rent 15000 tomorrow",
+    "had a meeting",
+    "Read 30 pages",
+    "Revise SQL joins",
+  ])
+    assert.equal(parseQuickLog(plan), null, plan);
+}
+
+{
+  // fixed times on a rotation: every other week, and shifts that ignore the weekday
+  const { blockOn, readRotation, rotationLabel } = await import("@/lib/scheduler");
+  const weekly = { weekday: 1, rotation: null };
+  assert.equal(blockOn(weekly, "2026-11-16"), true, "a Monday block on a Monday");
+  assert.equal(blockOn(weekly, "2026-11-17"), false);
+  // every other week from the week of 16 November
+  const fortnight = {
+    weekday: 1,
+    rotation: { every: 14, on: 7, from: "2026-11-16", anyDay: false },
+  };
+  assert.equal(blockOn(fortnight, "2026-11-16"), true);
+  assert.equal(blockOn(fortnight, "2026-11-23"), false, "the off week");
+  assert.equal(blockOn(fortnight, "2026-11-30"), true);
+  assert.equal(blockOn(fortnight, "2026-11-09"), false, "nothing before it starts");
+  assert.equal(blockOn(fortnight, "2026-11-17"), false, "still only on its weekday");
+  // two days on, two off, from Friday 13th, whatever the weekday
+  const shift = { weekday: 5, rotation: { every: 4, on: 2, from: "2026-11-13", anyDay: true } };
+  assert.deepEqual(
+    ["2026-11-13", "2026-11-14", "2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18"].map((d) =>
+      blockOn(shift, d),
+    ),
+    [true, true, false, false, true, true],
+  );
+  assert.equal(rotationLabel(shift.rotation), "2 days on, 2 off");
+  assert.equal(rotationLabel(fortnight.rotation), "Every other week");
+  assert.equal(rotationLabel(null), null);
+  // anything malformed is read as every week, never as an error
+  assert.equal(readRotation({ every: 1, on: 1, from: "2026-11-13" }), null);
+  assert.equal(readRotation({ every: 4, on: 4, from: "2026-11-13" }), null);
+  assert.equal(readRotation("nonsense"), null);
+}
+
+// what no longer fits today goes into tomorrow's free time, around its classes and plans
+{
+  const { spillOver } = await import("@/lib/scheduler");
+  const TUE = "2026-11-10";
+  const moved = spillOver(
+    [
+      task(MON, "22:00:00", "22:45:00", { id: "late" }),
+      task(MON, "22:30:00", "23:30:00", { id: "later" }),
+    ],
+    TUE,
+    [block(2, "07:00", "09:00")],
+    [task(TUE, "09:05:00", "09:50:00", { id: "planned" })],
+    "07:00",
+    "23:00",
+  );
+  assert.deepEqual(moved, [
+    { id: "late", date: TUE, start_time: "09:55", end_time: "10:40" },
+    { id: "later", date: TUE, start_time: "10:45", end_time: "11:45" },
+  ]);
+  // a full next day still takes them, just without a time
+  const full = spillOver(
+    [task(MON, "22:00:00", "23:00:00", { id: "x" })],
+    TUE,
+    [block(2, "07:00", "23:00")],
+    [],
+    "07:00",
+    "23:00",
+  );
+  assert.deepEqual(full, [{ id: "x", date: TUE, start_time: null, end_time: null }]);
+}
+
+// breathing room around classes, and none where travel already covers it
+{
+  const { withTravel } = await import("@/lib/scheduler");
+  const padded = withTravel(
+    [block(1, "09:00", "10:00"), block(1, "10:20", "11:00"), block(1, "13:00", "14:00")],
+    0,
+    15,
+  ).filter((b) => b.title === "Buffer");
+  assert.deepEqual(
+    padded.map((b) => [b.start_time, b.end_time]),
+    [
+      ["08:45", "09:00"],
+      ["10:00", "10:15"],
+      ["10:15", "10:20"],
+      ["11:00", "11:15"],
+      ["12:45", "13:00"],
+      ["14:00", "14:15"],
+    ],
+  );
+  const withCommute = withTravel([block(1, "09:00", "10:00")], 30, 15);
+  assert.deepEqual(
+    withCommute.map((b) => b.title),
+    ["Travel", "Class", "Travel"],
+    "travel covers the ends of the day",
+  );
+}
+
+// deep work goes in the focus hours, light jobs late, and a long task is split over gaps
+{
+  const { buildBriefing } = await import("@/lib/briefing");
+  const plan = buildBriefing({
+    date: MON,
+    now: 7 * 60,
+    tasks: [
+      task(MON, null, null, { title: "Essay", category_key: "study", priority: 1 }),
+      task(MON, null, null, { title: "Laundry", category_key: "chores", priority: 3 }),
+    ],
+    overdue: [],
+    dayBlocks: [block(1, "08:00", "09:00"), block(1, "12:00", "17:00")],
+    deadlines: [],
+    balance: [],
+    wake: "07:00",
+    sleep: "22:00",
+    name: (k) => k,
+    usual: (t) => (t.category_key === "study" ? 60 : 30),
+    windows: { focus: { from: 9 * 60, to: 12 * 60 }, lightFrom: 19 * 60 },
+  }).plan.filter((b) => b.kind === "proposed");
+  const at = (title: string) => plan.find((b) => b.title === title)?.start;
+  assert.ok(at("Essay")! >= 9 * 60 && at("Essay")! < 12 * 60, "essay in the focus hours");
+  assert.ok(at("Laundry")! >= 19 * 60, "laundry after the light-jobs time");
+
+  const split = buildBriefing({
+    date: MON,
+    now: 7 * 60,
+    tasks: [task(MON, null, null, { title: "Thesis", category_key: "study", priority: 1 })],
+    overdue: [],
+    dayBlocks: [block(1, "09:00", "10:00"), block(1, "11:30", "14:00"), block(1, "15:30", "22:00")],
+    deadlines: [],
+    balance: [],
+    wake: "07:00",
+    sleep: "22:00",
+    name: (k) => k,
+    usual: () => 180,
+  }).plan.filter((b) => b.kind === "proposed");
+  assert.ok(split.length >= 2, "a three hour task with no three hour gap is split");
+  assert.equal(
+    split.reduce((m, b) => m + b.end - b.start, 0),
+    180,
+    "the parts add up to the whole",
+  );
+  assert.deepEqual(
+    split.map((b) => b.part?.n),
+    split.map((_, i) => i + 1),
+  );
+}
+
+// several exams: revision interleaves and the nearer exam is never starved
+{
+  const { planExams } = await import("@/lib/scheduler");
+  const { sessions, short } = planExams({
+    exams: [
+      { id: "maths", title: "Maths", date: addDays(MON, 2), minutes: 180 },
+      { id: "physics", title: "Physics", date: addDays(MON, 4), minutes: 180 },
+    ],
+    from: MON,
+    blocks: [],
+    tasksByDate: {},
+    wake: "08:00",
+    sleep: "22:00",
+    dailyCap: 180,
+    sessionMax: 60,
+  });
+  assert.deepEqual(short, {}, "everything fits");
+  const first = sessions.filter((x) => x.date === MON).map((x) => x.examId);
+  assert.ok(first.includes("maths") && first.includes("physics"), "both subjects on day one");
+  assert.ok(
+    sessions.every((x) => x.examId !== "maths" || x.date < addDays(MON, 2)),
+    "no maths revision on or after the maths exam",
+  );
+  const minutes = (id: string) =>
+    sessions.filter((x) => x.examId === id).reduce((m, x) => m + toMinutes(x.end_time) - toMinutes(x.start_time), 0);
+  assert.equal(minutes("maths"), 180);
+  assert.equal(minutes("physics"), 180);
+}
+
+// a task that waits on another is planned after it, even when it ranks higher
+{
+  const { buildBriefing } = await import("@/lib/briefing");
+  const draft = task(MON, null, null, { id: "draft", title: "Draft essay", priority: 3 });
+  const submit = task(MON, null, null, {
+    id: "submit",
+    title: "Submit essay",
+    priority: 1,
+    depends_on: "draft",
+  } as Partial<Task>);
+  const call = task(MON, "18:00", "19:00", { id: "call", title: "Call tutor" });
+  const notes = task(MON, null, null, {
+    id: "notes",
+    title: "Write up notes",
+    depends_on: "call",
+  } as Partial<Task>);
+  const b = buildBriefing({
+    date: MON,
+    now: 8 * 60,
+    tasks: [submit, draft, call, notes],
+    overdue: [],
+    dayBlocks: [],
+    deadlines: [],
+    balance: [],
+    wake: "08:00",
+    sleep: "22:00",
+    name: (k) => k,
+  });
+  const at = (id: string) => b.plan.find((x) => x.task?.id === id);
+  assert.ok(at("draft") && at("submit") && at("submit")!.start >= at("draft")!.end, "submit after draft");
+  assert.ok(at("notes") && at("notes")!.start >= 19 * 60 + 10, "notes after the fixed-time call");
+}
+
+// quick add: tags, priority, places, lengths, and repeats beyond every week
+{
+  const { parseQuickAdd } = await import("@/lib/quick-add");
+  const { seriesOn, repeatLabel } = await import("@/lib/repeat");
+  const FRI = "2026-10-30";
+  const cats = [{ key: "study", name: "Study" }];
+  const essay = parseQuickAdd("Essay draft 2h #study #thesis p1 @library", FRI, cats);
+  assert.equal(essay.title, "Essay draft");
+  assert.equal(essay.category, "study");
+  assert.deepEqual(essay.tags, ["thesis", "library"]);
+  assert.equal(essay.priority, 1);
+  assert.equal(essay.estimate, 120);
+  assert.equal(essay.start, null);
+  assert.equal(parseQuickAdd("Call bank !!", FRI).priority, 2);
+  assert.equal(parseQuickAdd("Gym 6pm for 90 min", FRI).estimate, null, "a timed task has its time");
+
+  const lab = parseQuickAdd("Lab report every other Thursday", FRI);
+  assert.equal(lab.title, "Lab report");
+  assert.deepEqual([lab.repeat, lab.everyWeeks, lab.nth], [[4], 2, null]);
+  const fortnight = parseQuickAdd("Team sync every 3 weeks on mon 10am", FRI);
+  assert.deepEqual([fortnight.title, fortnight.repeat, fortnight.everyWeeks, fortnight.start], ["Team sync", [1], 3, "10:00"]);
+  assert.deepEqual(parseQuickAdd("Review budget every other week", FRI).everyWeeks, 2);
+
+  const rent = parseQuickAdd("Pay rent first Monday of the month", FRI);
+  assert.deepEqual([rent.title, rent.repeat, rent.nth, rent.date], ["Pay rent", [1], 1, "2026-11-02"]);
+  const club = parseQuickAdd("Book club last friday", FRI);
+  assert.deepEqual([club.repeat, club.nth, club.date], [[5], -1, "2026-10-30"]);
+
+  // the dates those rules land on
+  const every2 = { weekdays: [4], starts_on: "2026-11-05", every_weeks: 2 };
+  assert.deepEqual(
+    ["2026-11-05", "2026-11-12", "2026-11-19", "2026-11-26"].map((d) => seriesOn(every2, d)),
+    [true, false, true, false],
+  );
+  const firstMon = { weekdays: [1], starts_on: "2026-11-02", nth_of_month: 1 };
+  assert.deepEqual(
+    ["2026-11-02", "2026-11-09", "2026-12-07", "2026-12-14"].map((d) => seriesOn(firstMon, d)),
+    [true, false, true, false],
+  );
+  const lastFri = { weekdays: [5], starts_on: "2026-10-01", nth_of_month: -1 };
+  assert.deepEqual(
+    ["2026-10-23", "2026-10-30", "2026-11-27", "2026-11-20"].map((d) => seriesOn(lastFri, d)),
+    [false, true, true, false],
+  );
+  assert.equal(repeatLabel([4], 2), "Every other Thu");
+  assert.equal(repeatLabel([1], 1, 1), "First Monday of the month");
+  assert.equal(repeatLabel([5], 1, -1), "Last Friday of the month");
+  assert.equal(repeatLabel([1, 2, 3, 4, 5]), "Every weekday");
+}
+
+// grades: letters on two scales, typed letter marks, and a credit-weighted GPA
+{
+  const { gradePointAverage, letterFor, readMark } = await import("@/lib/academics");
+  assert.deepEqual(letterFor(88, "4"), { letter: "B+", points: 3.3 });
+  assert.deepEqual(letterFor(91, "10"), { letter: "O", points: 10 });
+  assert.equal(readMark("b+", "4"), 87);
+  assert.equal(readMark("72.5", "4"), 72.5);
+  assert.equal(readMark("Z", "4"), null);
+  assert.deepEqual(
+    gradePointAverage(
+      [
+        { pct: 95, credits: 4 },
+        { pct: 74, credits: 2 },
+        { pct: null, credits: 3 },
+      ],
+      "4",
+    ),
+    { gpa: 3.33, credits: 6 },
+  );
+}
+
+// course-site feeds: only those systems' links, never an internal or arbitrary address
+{
+  const { schoolFeedUrl } = await import("@/lib/calendar");
+  const ok = [
+    "https://myuni.instructure.com/feeds/calendars/user_abc123.ics",
+    "webcal://canvas.school.edu/feeds/calendars/user_Xy9.ics",
+    "https://moodle.college.ac.in/calendar/export_execute.php?userid=4&authtoken=x&preset_what=all",
+    "https://learn.uni.brightspace.com/d2l/le/calendar/feed/user/feed.ics?token=t",
+  ];
+  for (const u of ok) assert.ok(schoolFeedUrl(u), u);
+  const bad = [
+    "http://myuni.instructure.com/feeds/calendars/user_abc.ics",
+    "https://127.0.0.1/feeds/calendars/user_a.ics",
+    "https://localhost/feeds/calendars/user_a.ics",
+    "https://metadata.internal/feeds/calendars/user_a.ics",
+    "https://example.com/anything.ics",
+    "https://user:pw@x.instructure.com/feeds/calendars/user_a.ics",
+    "https://x.instructure.com:8443/feeds/calendars/user_a.ics",
+    "not a link",
+  ];
+  for (const u of bad) assert.equal(schoolFeedUrl(u), null, u);
 }
 
 console.log("planner checks passed");

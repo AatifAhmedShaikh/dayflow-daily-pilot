@@ -41,10 +41,44 @@ export type TimelineEntry = {
 
 export type Gap = { start: number; end: number };
 
+/**
+ * A fixed time that doesn't repeat every week: every other week, or a shift pattern such
+ * as two days on and two off. `every` days make one cycle, the first `on` of them are on,
+ * counting from `from`. `anyDay` means the weekday doesn't matter (shifts).
+ */
+export type Rotation = { every: number; on: number; from: string; anyDay: boolean };
+
+export function readRotation(raw: unknown): Rotation | null {
+  const r = (raw && typeof raw === "object" ? raw : null) as Partial<Rotation> | null;
+  if (!r || typeof r.from !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(r.from)) return null;
+  const every = Number(r.every);
+  const on = Number(r.on);
+  if (!Number.isInteger(every) || every < 2 || every > 56) return null;
+  if (!Number.isInteger(on) || on < 1 || on >= every) return null;
+  return { every, on, from: r.from, anyDay: r.anyDay === true };
+}
+
+/** Is this fixed block on this date? The database has the same rule (block_on, migration 0019). */
+export function blockOn(b: Pick<Block, "weekday" | "rotation">, date: string): boolean {
+  const r = readRotation(b.rotation);
+  const sameDay = b.weekday === weekdayOf(date);
+  if (!r) return sameDay;
+  const d = daysUntil(date, r.from);
+  return d >= 0 && d % r.every < r.on && (r.anyDay || sameDay);
+}
+
+/** "Every other week", "2 days on, 2 off", or null for every week. */
+export function rotationLabel(raw: unknown): string | null {
+  const r = readRotation(raw);
+  if (!r) return null;
+  if (!r.anyDay && r.every === 14 && r.on === 7) return "Every other week";
+  if (r.anyDay) return `${r.on} ${r.on === 1 ? "day" : "days"} on, ${r.every - r.on} off`;
+  return `${r.on} of every ${r.every} days`;
+}
+
 export function blocksForDate(blocks: Block[], date: string): Block[] {
-  const wd = weekdayOf(date);
   return blocks
-    .filter((b) => b.weekday === wd)
+    .filter((b) => blockOn(b, date))
     .sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
 }
 
@@ -67,8 +101,18 @@ function busyIntervals(blocks: Block[], tasks: Task[], extra: Gap[] = []): Gap[]
   return items.sort((a, b) => a.start - b.start);
 }
 
-// a flat guess for tasks with no time, until their real lengths are tracked
+// a task with no time and no length of its own: what similar tasks usually take, else this
 const ANYTIME_GUESS = 30;
+
+/** How long a task will take: its time, then its own estimate, then what's usual for its kind. */
+export function taskLength(
+  t: Pick<Task, "start_time" | "end_time"> & { estimate_minutes?: number | null },
+  usual?: number | null,
+): number {
+  const span = taskSpan(t);
+  if (span) return span.end - span.start;
+  return t.estimate_minutes ?? usual ?? ANYTIME_GUESS;
+}
 
 /**
  * Whether the rest of a day holds more than fits: minutes still planned against minutes
@@ -83,6 +127,8 @@ export function dayLoad(
   after: number | null = null,
   /** how much of the free time is realistic: less on a low-energy day */
   capacity = 1,
+  /** typical minutes for a kind of task, learned from what's been finished */
+  usual: (t: Task) => number | null = () => null,
 ) {
   const from = Math.max(toMinutes(wake), after ?? 0);
   const to = Math.max(toMinutes(wake) + 60, toMinutes(sleep));
@@ -94,15 +140,19 @@ export function dayLoad(
   let need = 0;
   for (const t of open) {
     const span = taskSpan(t);
-    need += span ? Math.max(0, Math.min(span.end, to) - Math.max(span.start, from)) : ANYTIME_GUESS;
+    need += span
+      ? Math.max(0, Math.min(span.end, to) - Math.max(span.start, from))
+      : taskLength(t, usual(t));
   }
   const over = need - free;
   const movable: Task[] = [];
+  let freed = 0;
   for (const t of open
     .filter((t) => !t.start_time && !t.deadline_id)
     .sort((a, b) => b.priority - a.priority)) {
-    if (movable.length * ANYTIME_GUESS >= over) break;
+    if (freed >= over) break;
     movable.push(t);
+    freed += taskLength(t, usual(t));
   }
   return { need, free, over, movable };
 }
@@ -720,25 +770,51 @@ export function weeklyReflection(
  * Travel time around a day's classes or work: a block before the first and after the last
  * fixed one from the timetable, so nothing gets planned while you're on the way.
  */
-export function withTravel(blocks: Block[], minutes: number): Block[] {
-  const own = blocks.filter((b) => !b.id.startsWith("gcal:") && !b.id.startsWith("travel:"));
-  if (minutes <= 0 || !own.length) return blocks;
-  const first = Math.min(...own.map((b) => toMinutes(b.start_time)));
+export function withTravel(blocks: Block[], minutes: number, buffer = 0): Block[] {
+  const own = blocks
+    .filter((b) => !b.id.startsWith("gcal:") && !b.id.startsWith("travel:"))
+    .sort((x, y) => toMinutes(x.start_time) - toMinutes(y.start_time));
+  if ((minutes <= 0 && buffer <= 0) || !own.length) return blocks;
+  const first = toMinutes(own[0]!.start_time);
   const last = Math.max(...own.map((b) => toMinutes(b.end_time)));
-  const travel = (id: string, start: number, end: number): Block => ({
+  // "travel:" marks time kept free around fixed things; it shows on the timeline without a tag
+  const pad = (id: string, start: number, end: number, title = "Travel"): Block => ({
     ...own[0]!,
     id: `travel:${id}`,
-    title: "Travel",
+    title,
     location: null,
     start_time: fromMinutes(Math.max(0, start)),
     end_time: fromMinutes(Math.min(1439, end)),
     type: "other",
   });
-  return [
-    travel("there", first - minutes, first),
-    ...blocks,
-    travel("back", last, last + minutes),
-  ].sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
+  const extra: Block[] = [];
+  if (minutes > 0)
+    extra.push(pad("there", first - minutes, first), pad("back", last, last + minutes));
+  // a breather around each class or meeting, so nothing is planned up to the minute it starts
+  if (buffer > 0) {
+    if (minutes <= 0) extra.push(pad("buffer-first", first - buffer, first, "Buffer"));
+    let end = toMinutes(own[0]!.end_time);
+    for (const [i, b] of own.slice(1).entries()) {
+      const gap = toMinutes(b.start_time) - end;
+      if (gap > 0) {
+        const after = Math.min(buffer, gap);
+        const before = Math.min(buffer, gap - after);
+        extra.push(pad(`buffer-${i}a`, end, end + after, "Buffer"));
+        if (before > 0)
+          extra.push(
+            pad(
+              `buffer-${i}b`,
+              toMinutes(b.start_time) - before,
+              toMinutes(b.start_time),
+              "Buffer",
+            ),
+          );
+      }
+      end = Math.max(end, toMinutes(b.end_time));
+    }
+    if (minutes <= 0) extra.push(pad("buffer-last", last, last + buffer, "Buffer"));
+  }
+  return [...extra, ...blocks].sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
 }
 
 /**
@@ -782,4 +858,97 @@ export function shiftLater(
     cursor = start + length;
   }
   return out;
+}
+
+/**
+ * What no longer fits today goes into the next day's free time, in the same order and
+ * lengths, around that day's fixed commitments and plans. Anything that can't find a slot
+ * there still moves to that day, without a time.
+ */
+export function spillOver(
+  tasks: Task[],
+  nextDate: string,
+  nextBlocks: Block[],
+  nextTasks: Task[],
+  wake: string,
+  sleep: string,
+): { id: string; date: string; start_time: string | null; end_time: string | null }[] {
+  const taken: Gap[] = [];
+  return tasks.map((t) => {
+    const span = taskSpan(t);
+    const length = span ? span.end - span.start : 30;
+    const slot = nextFreeSlot(nextBlocks, nextTasks, wake, sleep, length, null, taken);
+    if (!slot) return { id: t.id, date: nextDate, start_time: null, end_time: null };
+    taken.push({ start: toMinutes(slot.start), end: toMinutes(slot.end) });
+    return { id: t.id, date: nextDate, start_time: slot.start, end_time: slot.end };
+  });
+}
+
+/**
+ * Revision for several exams at once. Day by day, each free slot goes to whichever exam is
+ * most behind for the days it has left, so subjects interleave instead of one crowding out
+ * the next. Fixed blocks and existing tasks are never touched.
+ */
+export function planExams(opts: {
+  exams: { id: string; title: string; date: string; minutes: number }[];
+  from: string;
+  blocks: Block[];
+  tasksByDate: Record<string, Task[]>;
+  wake: string;
+  sleep: string;
+  now?: number | null;
+  dailyCap?: number;
+  sessionMax?: number;
+}): { sessions: (PlannedSession & { examId: string })[]; short: Record<string, number> } {
+  const dailyCap = opts.dailyCap ?? 180;
+  const sessionMax = opts.sessionMax ?? 60;
+  const left = new Map(opts.exams.map((e) => [e.id, Math.round(e.minutes)]));
+  const last = opts.exams.reduce((m, e) => (e.date > m ? e.date : m), opts.from);
+  const sessions: (PlannedSession & { examId: string })[] = [];
+  for (let d = opts.from, i = 0; d < last && i < 120; d = addDays(d, 1), i++) {
+    const after = Math.max(
+      toMinutes(opts.wake) + 30,
+      i === 0 && opts.now != null ? opts.now + 10 : 0,
+    );
+    const placed: Gap[] = [];
+    let budget = dailyCap;
+    let previous = "";
+    for (const gap of freeGaps(
+      blocksForDate(opts.blocks, d),
+      opts.tasksByDate[d] ?? [],
+      opts.wake,
+      opts.sleep,
+      30,
+      { busy: placed, after },
+    )) {
+      let cursor = Math.ceil((gap.start + 10) / 5) * 5;
+      while (budget >= 30) {
+        // the most behind exam that's still to come, and a different subject from the last
+        // session when there's a choice
+        const open = opts.exams
+          .filter((e) => e.date > d && (left.get(e.id) ?? 0) >= 15)
+          .map((e) => ({ e, need: left.get(e.id)! / daysUntil(e.date, d) }))
+          .sort((a, b) => b.need - a.need);
+        const pick = open.find((o) => o.e.id !== previous) ?? open[0];
+        if (!pick) break;
+        const chunk = Math.min(sessionMax, left.get(pick.e.id)!, budget, gap.end - cursor);
+        if (chunk < 30) break;
+        sessions.push({
+          examId: pick.e.id,
+          title: `Revise ${pick.e.title}`,
+          date: d,
+          start_time: fromMinutes(cursor),
+          end_time: fromMinutes(cursor + chunk),
+        });
+        placed.push({ start: cursor, end: cursor + chunk });
+        left.set(pick.e.id, left.get(pick.e.id)! - chunk);
+        budget -= chunk;
+        cursor += chunk + 10;
+        previous = pick.e.id;
+      }
+    }
+  }
+  const short: Record<string, number> = {};
+  for (const [id, m] of left) if (m >= 15) short[id] = m;
+  return { sessions, short };
 }

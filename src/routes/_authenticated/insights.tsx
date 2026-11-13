@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { Columns, Stat } from "@/components/dayflow/Charts";
 import { useGoals, useHistory, usePostponedTasks, useProfile, useUi, useUpdateUi } from "@/lib/api";
 import {
   activitySeries,
@@ -46,7 +47,7 @@ export const Route = createFileRoute("/_authenticated/insights")({
   component: InsightsPage,
 });
 
-const RANGES = [4, 8, 12];
+const RANGES = [4, 8, 12, 26, 52];
 const ACTIVITIES: { key: HeatmapActivity; label: string }[] = [
   { key: "tasks", label: "Tasks done" },
   { key: "study", label: "Study and work minutes" },
@@ -122,7 +123,6 @@ function InsightsPage() {
   const goalWeeks = trend.filter((w) =>
     goalKeys.some((k) => w.rows.some((r) => r.categoryKey === k)),
   );
-  const peakHour = Math.max(1, ...rhythm.byHour);
   const peakPva = Math.max(1, ...pva.flatMap((r) => [r.planned, r.actual]));
   const name = callName(profile.data);
   const loading = history.isLoading;
@@ -147,16 +147,59 @@ function InsightsPage() {
                 range === r ? "bg-ink text-cream" : "border border-line text-inksoft"
               }`}
             >
-              Last {r} weeks
+              {r === 26 ? "6 months" : r === 52 ? "A year" : `Last ${r} weeks`}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => downloadCsv(inRange.tasks, inRange.focus, label, rangeFrom, today)}
+            className="ml-auto h-8 rounded-full border border-line px-3 text-meta font-semibold text-inksoft hover:text-ink"
+          >
+            Download as CSV
+          </button>
         </div>
 
         {loading ? (
           <p className="text-body-sm text-inksoft">Crunching your history…</p>
         ) : (
           <>
-            <section className="space-y-2 rounded-2xl border border-amber/50 bg-amber/15 p-5">
+            <section className="hero p-5 sm:p-6" aria-label="At a glance">
+              <div className="grid grid-cols-2 gap-x-5 gap-y-6 lg:grid-cols-4">
+                <Stat
+                  label="Finished"
+                  value={`${rate.pct}%`}
+                  note={`${rate.done} of ${rate.planned} planned tasks`}
+                />
+                <Stat
+                  label="Best time"
+                  value={best ? best.start : "Learning"}
+                  note={
+                    best ? `${best.share}% of finished work` : "Needs about two hours of timed work"
+                  }
+                />
+                <Stat
+                  label="Strongest day"
+                  value={
+                    Math.max(...rhythm.byWeekday) > 0
+                      ? WEEKDAY_LABELS[rhythm.byWeekday.indexOf(Math.max(...rhythm.byWeekday))]
+                      : "None yet"
+                  }
+                  note={
+                    Math.max(...rhythm.byWeekday) > 0
+                      ? `${fmtDuration(Math.round(Math.max(...rhythm.byWeekday)))} of work`
+                      : "Finish some timed work"
+                  }
+                />
+                <Stat
+                  label="Keeps slipping"
+                  value={String((postponed.data ?? []).length)}
+                  tone={(postponed.data ?? []).length > 3 ? "bad" : undefined}
+                  note="Tasks moved twice or more"
+                />
+              </div>
+            </section>
+
+            <section className="card space-y-2 p-5" aria-label="What to change">
               <h2 className="text-lead font-bold">What to change</h2>
               {advice.length ? (
                 advice.map((a) => (
@@ -183,25 +226,26 @@ function InsightsPage() {
                     ? `${best.share}% of finished work happens here.`
                     : "It needs about two hours of finished, timed work."}
                 </p>
-                <div
-                  className="mt-3 flex h-24 items-end gap-[2px]"
-                  aria-label="Work by hour of day"
-                >
-                  {rhythm.byHour.map((m, h) => (
-                    <div
-                      key={h}
-                      title={`${String(h).padStart(2, "0")}:00 · ${Math.round(m)} min`}
-                      className={`flex-1 rounded-t ${best && (h === Number(best.start.slice(0, 2)) || h === (Number(best.start.slice(0, 2)) + 1) % 24) ? "bg-olive" : "bg-ink/25"}`}
-                      style={{ height: `${Math.max(2, (m / peakHour) * 100)}%` }}
-                    />
-                  ))}
-                </div>
-                <div className="mt-1 flex justify-between text-[10px] text-inksoft tnum">
-                  <span>00</span>
-                  <span>06</span>
-                  <span>12</span>
-                  <span>18</span>
-                  <span>23</span>
+                <div className="mt-4">
+                  <Columns
+                    label="Work by hour of day"
+                    height="h-24"
+                    format={(m) => fmtDuration(Math.round(m))}
+                    highlight={
+                      best
+                        ? [
+                            best.start.slice(0, 2),
+                            String((Number(best.start.slice(0, 2)) + 1) % 24).padStart(2, "0"),
+                          ]
+                        : undefined
+                    }
+                    columns={rhythm.byHour.map((m, h) => ({
+                      key: String(h).padStart(2, "0"),
+                      label: `${String(h).padStart(2, "0")}:00`,
+                      value: m,
+                      tick: h % 6 === 0 ? String(h).padStart(2, "0") : undefined,
+                    }))}
+                  />
                 </div>
                 <div className="mt-4 grid grid-cols-7 gap-1 text-center text-label">
                   {[1, 2, 3, 4, 5, 6, 0].map((d) => (
@@ -412,6 +456,71 @@ function InsightsPage() {
       </div>
     </AppShell>
   );
+}
+
+/** Logged time in the chosen range as a spreadsheet: finished tasks and focus sessions. */
+function downloadCsv(
+  tasks: {
+    date: string;
+    title: string;
+    status: string;
+    category: string;
+    category_key: string | null;
+    start_time: string | null;
+    end_time: string | null;
+    elapsed_seconds: number;
+  }[],
+  focus: { started_at: string; duration_seconds: number; category_key?: string | null }[],
+  label: (key: string) => string,
+  from: string,
+  to: string,
+) {
+  const cell = (v: string | number) => {
+    const t = String(v);
+    // quoted, and never read as a formula by a spreadsheet
+    return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
+  };
+  const minutes = (a: string | null, b: string | null) =>
+    a && b
+      ? Math.max(
+          0,
+          Number(b.slice(0, 2)) * 60 +
+            Number(b.slice(3, 5)) -
+            Number(a.slice(0, 2)) * 60 -
+            Number(a.slice(3, 5)),
+        )
+      : "";
+  const rows = [
+    ["Date", "What", "Kind", "Category", "Planned minutes", "Actual minutes"],
+    ...tasks
+      .filter((t) => t.status === "done")
+      .map((t) => [
+        t.date,
+        t.title,
+        "Task",
+        label(t.category_key ?? t.category),
+        minutes(t.start_time, t.end_time),
+        t.elapsed_seconds ? Math.round(t.elapsed_seconds / 60) : "",
+      ]),
+    ...focus.map((f) => [
+      isoDate(new Date(f.started_at)),
+      "Focus session",
+      "Focus",
+      f.category_key ? label(f.category_key) : "",
+      "",
+      Math.round(f.duration_seconds / 60),
+    ]),
+  ].sort((a, b) =>
+    a[0] === "Date" ? -1 : b[0] === "Date" ? 1 : String(a[0]).localeCompare(String(b[0])),
+  );
+  const blob = new Blob([rows.map((r) => r.map(cell).join(",")).join("\r\n")], {
+    type: "text/csv",
+  });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `dayflow-time-${from}-to-${to}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 function Heatmap({

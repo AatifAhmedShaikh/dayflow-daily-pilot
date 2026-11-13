@@ -16,6 +16,7 @@ import {
   TimetableUpload,
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
+import { ShareDay } from "@/components/dayflow/ShareDay";
 import { signOut, useAuth } from "@/hooks/useAuth";
 import {
   useBlockMutations,
@@ -50,6 +51,7 @@ import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readCalendar } from "@/lib/calendar.functions";
 import { callName } from "@/lib/personal";
 import { addDays, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
+import { readRotation } from "@/lib/scheduler";
 import { CALENDAR_STEPS } from "@/components/dayflow/ConnectSteps";
 import { haptic } from "@/lib/haptics";
 import { needsIosInstall, useInstall } from "@/lib/install";
@@ -60,7 +62,7 @@ import { Plus, X } from "lucide-react";
 
 const TABS = [
   { key: "you", label: "You" },
-  { key: "timetable", label: "Timetable" },
+  { key: "timetable", label: "Fixed week" },
   { key: "calendars", label: "Calendars" },
   { key: "reminders", label: "Reminders" },
   { key: "wellness", label: "Wellness" },
@@ -155,6 +157,7 @@ function SettingsPage() {
         end_time: fmtTime(b.end_time),
         location: b.location ?? "",
         type: b.type,
+        rotation: readRotation(b.rotation),
       })),
     );
   }, [blocks.data]);
@@ -216,7 +219,8 @@ function SettingsPage() {
       fmtTime(original.end_time) !== d.end_time ||
       (original.location ?? "") !== d.location.trim() ||
       original.type !== d.type ||
-      original.weekday !== d.weekday;
+      original.weekday !== d.weekday ||
+      JSON.stringify(readRotation(original.rotation)) !== JSON.stringify(d.rotation ?? null);
     if (!changed) return;
     if (!d.title.trim()) return void toast.error("This needs a name.");
     if (d.start_time >= d.end_time) return void toast.error(`"${d.title}" ends before it starts.`);
@@ -229,6 +233,7 @@ function SettingsPage() {
         location: d.location.trim() || null,
         type: d.type,
         weekday: d.weekday,
+        rotation: d.rotation ?? null,
       },
       { onError: (e) => toast.error(e.message) },
     );
@@ -243,6 +248,7 @@ function SettingsPage() {
         end_time: b.end_time,
         location: b.location.trim() || null,
         type: b.type,
+        rotation: b.rotation ?? null,
         locked: true,
       })),
       {
@@ -352,6 +358,7 @@ function SettingsPage() {
                 />
               </label>
               <TravelTime />
+              <PlanningRhythm />
               <WeatherSetting />
             </div>
           </section>
@@ -362,10 +369,15 @@ function SettingsPage() {
 
         {tab === "timetable" && (
           <section className="card px-5 pb-5 pt-5">
-            <h2 className="text-title font-bold">Your fixed week</h2>
-            <p className="mt-1 text-body-sm text-inksoft">
-              Everything here is treated as unmovable. DayFlow plans around it.
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-title font-bold">Your fixed week</h2>
+                <p className="mt-1 text-body-sm text-inksoft">
+                  Everything here is treated as unmovable. DayFlow plans around it.
+                </p>
+              </div>
+              {drafts.some((b) => b.id) && <ShareDay />}
+            </div>
             <TimetableEditor
               blocks={drafts}
               onChange={(i, patch) =>
@@ -983,7 +995,7 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
       <input
         type="password"
         required
-        minLength={6}
+        minLength={8}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         aria-label="New password"
@@ -1811,6 +1823,8 @@ const EXPORT_TABLES = [
   "reviews",
   "achievements",
   "trash",
+  "shared_days",
+  "shared_timetables",
 ] as const;
 
 /** Everything DayFlow holds for you, as one file you keep. */
@@ -1878,6 +1892,74 @@ function TravelTime() {
         ))}
       </select>
     </label>
+  );
+}
+
+/** Breathing room around fixed things, and when deep work or only light jobs fit. */
+function PlanningRhythm() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  return (
+    <>
+      <label className="block">
+        <span className={label}>Breathing room around classes and meetings</span>
+        <select
+          value={ui.buffer}
+          onChange={(e) => updateUi.save({ buffer: Number(e.target.value) })}
+          className={input}
+        >
+          {[0, 5, 10, 15, 20, 30].map((m) => (
+            <option key={m} value={m}>
+              {m === 0 ? "None" : `${m} min before and after`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <fieldset className="block">
+        <legend className={label}>Best hours for deep work</legend>
+        <div className="flex items-center gap-2">
+          <input
+            type="time"
+            aria-label="Deep work from"
+            defaultValue={ui.focusHours?.from ?? ""}
+            onBlur={(e) => {
+              const to = ui.focusHours?.to ?? "12:00";
+              updateUi.save({
+                focusHours:
+                  e.target.value && e.target.value < to ? { from: e.target.value, to } : null,
+              });
+            }}
+            className={input}
+          />
+          <span className="text-meta text-inksoft">to</span>
+          <input
+            type="time"
+            aria-label="Deep work until"
+            defaultValue={ui.focusHours?.to ?? ""}
+            onBlur={(e) => {
+              const from = ui.focusHours?.from ?? "09:00";
+              updateUi.save({
+                focusHours:
+                  e.target.value && from < e.target.value ? { from, to: e.target.value } : null,
+              });
+            }}
+            className={input}
+          />
+        </div>
+        <p className="mt-1 text-caption text-inksoft">
+          Study and work get planned here first. Leave empty to plan them in any free time.
+        </p>
+      </fieldset>
+      <label className="block">
+        <span className={label}>Only light jobs after</span>
+        <input
+          type="time"
+          defaultValue={ui.lightFrom ?? ""}
+          onBlur={(e) => updateUi.save({ lightFrom: e.target.value || null })}
+          className={input}
+        />
+      </label>
+    </>
   );
 }
 

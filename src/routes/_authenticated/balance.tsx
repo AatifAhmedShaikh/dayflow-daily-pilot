@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
+import { BigGoals } from "@/components/dayflow/BigGoals";
 import { DFButton } from "@/components/dayflow/Button";
 import { EmptyState } from "@/components/dayflow/States";
 import {
@@ -122,7 +123,20 @@ function BalancePage() {
   return (
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
-        <PageHeader eyebrow="Weekly goals" title={weekRange(start)} />
+        <PageHeader
+          eyebrow="Progress"
+          title="Goals"
+          subtitle="What you're aiming for this week, and the bigger things you're working towards."
+          action={
+            <a
+              href="#big-goals"
+              className="mt-1 inline-flex h-9 shrink-0 items-center rounded-full border border-line bg-cream px-3.5 text-meta font-semibold text-inksoft hover:text-ink"
+            >
+              Big goals ↓
+            </a>
+          }
+        />
+        <h2 className="-mb-2 text-heading font-extrabold sm:-mb-4">{weekRange(start)}</h2>
 
         <div className="flex flex-wrap items-center gap-2">
           <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, -7))}>
@@ -168,7 +182,7 @@ function BalancePage() {
                     {r.planned > 0 && ` · ${r.planned} planned`}
                   </p>
                 </div>
-                <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-line" aria-hidden>
+                <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-ink/8" aria-hidden>
                   <div
                     className={`h-full ${r.status === "behind" ? "bg-rose" : "bg-olive"}`}
                     style={{ width: `${r.pct}%` }}
@@ -281,6 +295,7 @@ function BalancePage() {
             </p>
           </section>
         )}
+        <BigGoals />
       </div>
     </AppShell>
   );

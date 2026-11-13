@@ -8,6 +8,7 @@ import {
   DEADLINE_TYPES,
   typeLabel,
   useDeadlineMutations,
+  useAllDeadlines,
   useDeadlines,
   type Deadline,
   usePlanTasks,
@@ -15,6 +16,7 @@ import {
 import { deadlineUrgency, deadlineRisks } from "@/lib/academics";
 import { readDocument } from "@/lib/file-reader";
 import { readDeadlines, type ParsedDeadline } from "@/lib/ocr.functions";
+import { readSchoolFeed } from "@/lib/calendar.functions";
 import { Hourglass, Upload } from "lucide-react";
 import { daysUntil, fmtTime, isoDate, longDate, parseISODate } from "@/lib/time";
 import { useQueryClient } from "@tanstack/react-query";
@@ -183,7 +185,7 @@ function DeadlinesPage() {
                       {countdown(ms)}
                     </p>
                   </div>
-                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-line">
+                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink/8">
                     <div className={`h-full rounded-full ${t.bar}`} style={{ width: `${fill}%` }} />
                   </div>
                   <p className="mt-1.5 text-caption text-inksoft">
@@ -365,7 +367,12 @@ function DeadlinesPage() {
         <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
           <DeadlineUpload existing={deadlines.data ?? []} source="any" />
           <DeadlineUpload existing={deadlines.data ?? []} source="classroom" />
+          <div className="sm:col-span-2">
+            <DeadlineUpload existing={deadlines.data ?? []} source="lms" />
+          </div>
         </div>
+
+        <PastDeadlines today={today} />
       </div>
     </AppShell>
   );
@@ -379,9 +386,11 @@ function DeadlineUpload({
   source,
 }: {
   existing: Deadline[];
-  source: "any" | "classroom";
+  source: "any" | "classroom" | "lms";
 }) {
   const classroom = source === "classroom";
+  const lms = source === "lms";
+  const [feed, setFeed] = useState("");
   const m = useDeadlineMutations();
   const [reading, setReading] = useState<string | null>(null);
   const [found, setFound] = useState<Found[] | null>(null);
@@ -412,6 +421,42 @@ function DeadlineUpload({
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Reading that file failed. Try again.");
+    } finally {
+      setReading(null);
+    }
+  }
+
+  /** A course site's calendar link: its coming events, ready to check before adding. */
+  async function readFeed() {
+    try {
+      setReading("Reading your course calendar…");
+      const today = isoDate();
+      const events = await readSchoolFeed({ data: { url: feed, from: today } });
+      const onBoard = new Set(existing.map((d) => `${d.date}|${d.title.toLowerCase()}`));
+      const items = events
+        .map((e) => {
+          const at = e.allDay ? null : new Date(e.start);
+          const date = at ? isoDate(at) : e.start.slice(0, 10);
+          const time = at
+            ? `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
+            : null;
+          const type: Deadline["type"] = /\b(exam|midterm|mid-term|final|test|quiz)\b/i.test(
+            e.title,
+          )
+            ? "exam"
+            : "assignment";
+          const dupe = onBoard.has(`${date}|${e.title.toLowerCase()}`);
+          return { title: e.title.slice(0, 120), date, time, type, keep: !dupe, dupe };
+        })
+        .filter((f) => f.date >= today)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      if (!items.length) {
+        toast.error("Nothing coming up in that calendar.");
+        return;
+      }
+      setFound(items);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Reading that calendar failed. Try again.");
     } finally {
       setReading(null);
     }
@@ -449,9 +494,46 @@ function DeadlineUpload({
   return (
     <section id={classroom ? "classroom" : undefined} className="scroll-mt-24 card p-5">
       <h2 className="text-lead font-bold">
-        {classroom ? "Add from Google Classroom" : "Add from a photo or PDF"}
+        {lms
+          ? "Add from Canvas, Moodle, Blackboard or Brightspace"
+          : classroom
+            ? "Add from Google Classroom"
+            : "Add from a photo or PDF"}
       </h2>
-      {classroom ? (
+      {lms ? (
+        <>
+          <p className="mt-1 text-body-sm text-inksoft">
+            Your course site has a calendar link with every assignment and exam. Paste it once and
+            the whole term goes on the board, after you check it.
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-body-sm">
+            <li>Canvas: Calendar, then Calendar Feed at the bottom right.</li>
+            <li>Moodle: Calendar, then Export calendar, then Get calendar URL.</li>
+            <li>Blackboard: Calendar, the settings cog, then Share calendar.</li>
+            <li>Brightspace: Calendar, then Subscribe.</li>
+          </ul>
+          {!found && (
+            <form
+              className="mt-3 flex flex-wrap gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (feed.trim()) void readFeed();
+              }}
+            >
+              <input
+                value={feed}
+                onChange={(e) => setFeed(e.target.value)}
+                placeholder="https://school.instructure.com/feeds/calendars/user_….ics"
+                aria-label="Course calendar link"
+                className={`${input} min-w-0 flex-1`}
+              />
+              <DFButton type="submit" size="sm" disabled={!feed.trim() || !!reading}>
+                {reading ?? "Read it"}
+              </DFButton>
+            </form>
+          )}
+        </>
+      ) : classroom ? (
         <>
           <p className="mt-1 text-body-sm text-inksoft">
             Turn your Classroom to-do list into deadlines with reminders.
@@ -479,7 +561,7 @@ function DeadlineUpload({
           and you check them before they go on the board.
         </p>
       )}
-      {!found && (
+      {!found && !lms && (
         <label
           className={`mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-ink/25 px-4 text-body-sm font-semibold ${reading ? "pointer-events-none opacity-60" : ""}`}
         >
@@ -561,5 +643,36 @@ function DeadlineUpload({
         </>
       )}
     </section>
+  );
+}
+
+/** What's already been and gone: kept as a record instead of disappearing once it passes. */
+function PastDeadlines({ today }: { today: string }) {
+  const all = useAllDeadlines();
+  const past = (all.data ?? []).filter((d) => d.date < today).reverse();
+  if (!past.length) return null;
+  return (
+    <details className="card p-5">
+      <summary className="cursor-pointer text-lead font-bold">
+        Past <span className="text-meta font-semibold text-inksoft">({past.length})</span>
+      </summary>
+      <ul className="mt-3 divide-y divide-line">
+        {past.map((d) => (
+          <li key={d.id} className="flex items-center gap-3 py-2 text-body-sm">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{d.title}</span>
+              <span className="block text-meta text-inksoft">
+                {typeLabel(d.type)}, {longDate(d.date)}
+              </span>
+            </span>
+            {(d.type === "exam" || d.type === "assignment") && (
+              <Link to="/academics" className="text-meta font-semibold text-olive underline">
+                Add the mark
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

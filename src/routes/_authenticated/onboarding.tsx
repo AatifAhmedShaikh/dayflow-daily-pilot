@@ -23,6 +23,7 @@ import {
 } from "@/lib/api";
 import { WEEK_FILLS } from "@/lib/modes";
 import { fmtTime, isoDate, weekStart } from "@/lib/time";
+import { readRotation } from "@/lib/scheduler";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
   head: () => ({
@@ -111,6 +112,7 @@ function Onboarding() {
         end_time: fmtTime(b.end_time),
         location: b.location ?? "",
         type: b.type,
+        rotation: readRotation(b.rotation),
       })),
     );
   }, [profile.data, existing.data, prefs.isLoading, ui.fills]);
@@ -136,6 +138,7 @@ function Onboarding() {
           end_time: b.end_time,
           location: b.location.trim() || null,
           type: b.type,
+          rotation: b.rotation ?? null,
           locked: true,
         })),
       );
@@ -191,7 +194,7 @@ function Onboarding() {
           </div>
           <div className="mt-3 flex gap-1.5" aria-hidden>
             {[0, 1, 2].map((i) => (
-              <span key={i} className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
+              <span key={i} className="h-2 flex-1 overflow-hidden rounded-full bg-ink/8">
                 <span
                   className={`block h-full rounded-full bg-olive transition-[width] duration-500 ${i <= step ? "w-full" : "w-0"}`}
                 />

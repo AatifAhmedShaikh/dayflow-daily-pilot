@@ -18,10 +18,11 @@ export const WEEK_FILLS: { key: string; label: string }[] = [
 ];
 
 export const MODES: { key: Mode; label: string; blurb: string }[] = [
+  // the keys stay as they were saved; only the names people see changed
   { key: "general", label: "Everything", blurb: "The whole day at once." },
-  { key: "study", label: "Study", blurb: "Syllabus, deadlines and revision." },
-  { key: "builder", label: "Builder", blurb: "Projects, coding sessions and milestones." },
-  { key: "training", label: "Training", blurb: "Workouts, sets and recovery." },
+  { key: "study", label: "Learning", blurb: "Courses, exams, deadlines and revision." },
+  { key: "builder", label: "Deep work", blurb: "Projects, focus sessions and milestones." },
+  { key: "training", label: "Health", blurb: "Workouts, recovery and how you feel." },
   { key: "planning", label: "Planning", blurb: "Your week, your goals and the weekly review." },
 ];
 
@@ -85,6 +86,16 @@ export type UiPrefs = {
   pronouns: Pronouns | null;
   /** minutes of travel before the first class and after the last one */
   commute: number;
+  /** when something runs over, move the rest of the day without asking first */
+  autoReplan: boolean;
+  /** minutes kept free around each class or meeting, for getting from one place to the next */
+  buffer: number;
+  /** when deep work goes best; plans put study and work here first */
+  focusHours: { from: string; to: string } | null;
+  /** from this time, only light jobs get planned */
+  lightFrom: string | null;
+  /** how grades turn into letters and grade points */
+  gradeScale: "4" | "10";
   /** rough location for the weather on Today, when switched on */
   weather: { lat: number; lon: number } | null;
   money: MoneyPrefs;
@@ -108,6 +119,8 @@ export type Routine = {
   paused?: boolean;
   /** a date it's skipped on */
   skip?: string;
+  /** moved to another part of one day, just for that day */
+  moved?: { date: string; when: "morning" | "afternoon" | "evening" };
   /** a nudge when a step's time is up; on unless switched off */
   remind?: boolean;
   /** the day it was first put on Today, so history starts there */
@@ -170,6 +183,20 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       typeof r.commute === "number" && r.commute >= 0 && r.commute <= 180
         ? Math.round(r.commute)
         : 0,
+    autoReplan: r.autoReplan === true,
+    gradeScale: r.gradeScale === "4" ? "4" : "10",
+    buffer:
+      typeof r.buffer === "number" && r.buffer >= 0 && r.buffer <= 60 ? Math.round(r.buffer) : 0,
+    focusHours:
+      typeof r.focusHours?.from === "string" &&
+      typeof r.focusHours?.to === "string" &&
+      /^\d{2}:\d{2}$/.test(r.focusHours.from) &&
+      /^\d{2}:\d{2}$/.test(r.focusHours.to) &&
+      r.focusHours.from < r.focusHours.to
+        ? { from: r.focusHours.from, to: r.focusHours.to }
+        : null,
+    lightFrom:
+      typeof r.lightFrom === "string" && /^\d{2}:\d{2}$/.test(r.lightFrom) ? r.lightFrom : null,
     pronouns:
       r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
     vacation:
@@ -190,6 +217,9 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
               : {}),
             ...(x.paused === true ? { paused: true } : {}),
             ...(typeof x.skip === "string" ? { skip: x.skip } : {}),
+            ...(typeof x.moved?.date === "string" && WHEN.includes(x.moved?.when)
+              ? { moved: { date: x.moved.date, when: x.moved.when } }
+              : {}),
             ...(x.remind === false ? { remind: false } : {}),
             ...(typeof x.since === "string" ? { since: x.since } : {}),
           }))
@@ -229,6 +259,8 @@ export type MoneyPrefs = {
   budget: number | null;
   /** what to spend in a day, at most */
   daily: number | null;
+  /** the day the budget month starts, such as payday; 1 is the calendar month */
+  startDay: number;
   limits: Record<string, number>;
   savings: { id: string; title: string; target: number; saved: number; by?: string }[];
 };
@@ -239,6 +271,10 @@ function readMoney(raw: unknown): MoneyPrefs {
     currency: typeof m.currency === "string" && m.currency.length <= 4 ? m.currency : "₹",
     budget: typeof m.budget === "number" && m.budget > 0 ? m.budget : null,
     daily: typeof m.daily === "number" && m.daily > 0 ? m.daily : null,
+    startDay:
+      typeof m.startDay === "number" && m.startDay >= 1 && m.startDay <= 28
+        ? Math.round(m.startDay)
+        : 1,
     limits:
       m.limits && typeof m.limits === "object"
         ? Object.fromEntries(

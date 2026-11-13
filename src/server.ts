@@ -61,6 +61,9 @@ function withSecurityHeaders(request: Request, response: Response): Response {
     out.headers.set("X-Content-Type-Options", "nosniff");
     out.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     if (!preview) {
+      // once a browser has seen DayFlow over HTTPS it never tries plain HTTP for a year
+      if (new URL(request.url).protocol === "https:")
+        out.headers.set("Strict-Transport-Security", "max-age=31536000");
       out.headers.set("X-Frame-Options", "SAMEORIGIN");
       out.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
     }

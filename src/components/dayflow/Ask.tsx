@@ -364,41 +364,17 @@ function Changes({
 }
 
 /** The way into Ask DayFlow on Today: looks like the start of a chat, and opens one. */
-export function AskBar() {
-  return (
-    <button
-      type="button"
-      onClick={() => openAsk()}
-      className="group flex w-full items-center gap-3 rounded-2xl border border-olive/30 bg-cream bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklch,var(--olive)_14%,transparent),transparent_60%)] p-3 pr-4 text-left shadow-soft transition-colors hover:border-olive/60"
-    >
-      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-olive text-cream">
-        <Sparkles size={20} aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-body font-bold">Ask DayFlow</span>
-        <span className="block truncate text-meta text-inksoft">
-          What should I focus on? When am I free? Plan my evening.
-        </span>
-      </span>
-      <ChevronRight
-        size={20}
-        className="shrink-0 text-olive transition-transform group-hover:translate-x-0.5"
-        aria-hidden
-      />
-    </button>
-  );
-}
-
-/** Ask DayFlow in the sidebar on larger screens, under search. */
+/** Ask DayFlow: a round button in the phone header, a full row in the sidebar. */
 export function AskSideButton() {
   return (
     <button
       type="button"
       onClick={() => openAsk()}
-      className="hidden h-10 w-full items-center gap-2 rounded-xl bg-olive/12 px-3 text-body-sm font-semibold text-ink hover:bg-olive/20 min-[900px]:order-last min-[900px]:col-span-2 min-[900px]:flex"
+      aria-label="Ask DayFlow"
+      className="grid size-9 shrink-0 place-items-center rounded-full bg-olive/12 text-body-sm font-semibold text-ink hover:bg-olive/20 min-[900px]:order-last min-[900px]:col-span-2 min-[900px]:flex min-[900px]:h-10 min-[900px]:w-full min-[900px]:items-center min-[900px]:justify-start min-[900px]:gap-2 min-[900px]:rounded-xl min-[900px]:px-3"
     >
       <Sparkles size={17} className="text-olive" aria-hidden />
-      Ask DayFlow
+      <span className="hidden min-[900px]:inline">Ask DayFlow</span>
     </button>
   );
 }

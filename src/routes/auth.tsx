@@ -266,7 +266,8 @@ function AuthPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
-              minLength={6}
+              // new passwords need 8 or more; older 6 character ones still sign in
+              minLength={mode === "signup" ? 8 : 6}
               required
               className={inputClass}
             />

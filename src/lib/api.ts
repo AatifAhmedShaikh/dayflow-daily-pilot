@@ -237,11 +237,16 @@ export function useTaskMutations() {
     create: useMutation({
       mutationFn: async ({
         repeat,
+        rule,
         ...row
-      }: Omit<Insert<"tasks">, "user_id"> & { repeat?: number[] | undefined }) => {
+      }: Omit<Insert<"tasks">, "user_id"> & {
+        repeat?: number[] | undefined;
+        /** every n weeks, or the nth weekday of the month */
+        rule?: { everyWeeks?: number; nth?: number | null } | undefined;
+      }) => {
         const uid = await currentUserId();
         if (repeat?.length) {
-          const first = await createSeries(uid, row, repeat, isoDate());
+          const first = await createSeries(uid, row, repeat, isoDate(), rule);
           if (!first) throw new Error("None of those days are coming up in the next two weeks.");
           return first;
         }

@@ -137,8 +137,12 @@ export function monthSpending(
   expenses: { date: string; amount: number; category: string }[],
   month: string,
   money: { budget: number | null; limits: Record<string, number> },
+  /** the day after the budget month ends; the next calendar month when left out */
+  until?: string,
 ) {
-  const inMonth = expenses.filter((e) => e.date.slice(0, 7) === month.slice(0, 7));
+  const inMonth = until
+    ? expenses.filter((e) => e.date >= month && e.date < until)
+    : expenses.filter((e) => e.date.slice(0, 7) === month.slice(0, 7));
   const total = inMonth.reduce((s, e) => s + Number(e.amount), 0);
   const by = new Map<string, number>();
   for (const e of inMonth) by.set(e.category, (by.get(e.category) ?? 0) + Number(e.amount));
@@ -354,4 +358,47 @@ export function exercisePlan(goal: {
             (w * 30 + (goal.kind === "lose" ? -400 : goal.kind === "muscle" ? 250 : 0)) / 50,
           ) * 50,
   };
+}
+
+/**
+ * Birthdays and anniversaries from a contacts file (.vcf), as exported by Google Contacts,
+ * iPhone and most phones. Contacts with neither are skipped; a year is kept when given.
+ */
+export function readContacts(vcf: string): {
+  title: string;
+  kind: "birthday" | "anniversary";
+  month: number;
+  day: number;
+  year: number | null;
+}[] {
+  const out: ReturnType<typeof readContacts> = [];
+  // folded lines continue with a space or tab
+  const text = vcf.replace(/\r?\n[ \t]/g, "");
+  for (const card of text.split(/BEGIN:VCARD/i).slice(1)) {
+    const field = (re: RegExp) => card.match(re)?.[1]?.trim();
+    const name = (field(/^FN[^:\n]*:(.+)$/im) ?? "")
+      .replace(/\\,/g, ",")
+      .replace(/\\;/g, ";")
+      .slice(0, 80);
+    if (!name) continue;
+    const add = (raw: string | undefined, kind: "birthday" | "anniversary") => {
+      // 1998-04-12, 19980412, --04-12 or --0412, with any time after it ignored
+      const m = raw?.match(/^(?:(\d{4})|--)-?(\d{2})-?(\d{2})/);
+      if (!m) return;
+      const year = m[1] ? Number(m[1]) : null;
+      const month = Number(m[2]);
+      const day = Number(m[3]);
+      if (month < 1 || month > 12 || day < 1 || day > 31) return;
+      out.push({
+        title: name,
+        kind,
+        month,
+        day,
+        year: year && year > 1900 && year < 2100 ? year : null,
+      });
+    };
+    add(field(/^BDAY[^:\n]*:(.+)$/im), "birthday");
+    add(field(/^(?:X-)?ANNIVERSARY[^:\n]*:(.+)$/im), "anniversary");
+  }
+  return out;
 }

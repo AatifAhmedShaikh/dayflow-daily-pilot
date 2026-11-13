@@ -95,3 +95,76 @@ export function deadlineRisks(deadlines: Deadline[], tasks: Task[], today: strin
     return reason ? [{ deadline: d, reason }] : [];
   });
 }
+
+/** Grade scales: the lowest percentage for each letter, and its grade points. */
+export const GRADE_SCALES = {
+  "4": {
+    name: "4.0 GPA (US style)",
+    bands: [
+      ["A+", 97, 4],
+      ["A", 93, 4],
+      ["A-", 90, 3.7],
+      ["B+", 87, 3.3],
+      ["B", 83, 3],
+      ["B-", 80, 2.7],
+      ["C+", 77, 2.3],
+      ["C", 73, 2],
+      ["C-", 70, 1.7],
+      ["D+", 67, 1.3],
+      ["D", 63, 1],
+      ["D-", 60, 0.7],
+      ["F", 0, 0],
+    ],
+  },
+  "10": {
+    name: "10-point CGPA",
+    bands: [
+      ["O", 90, 10],
+      ["A+", 80, 9],
+      ["A", 70, 8],
+      ["B+", 60, 7],
+      ["B", 50, 6],
+      ["C", 45, 5],
+      ["P", 40, 4],
+      ["F", 0, 0],
+    ],
+  },
+} as const satisfies Record<
+  string,
+  { name: string; bands: readonly (readonly [string, number, number])[] }
+>;
+export type GradeScale = keyof typeof GRADE_SCALES;
+
+/** The letter and grade points a percentage earns on a scale. */
+export function letterFor(pct: number, scale: GradeScale) {
+  const band = GRADE_SCALES[scale].bands.find(([, min]) => pct >= min)!;
+  return { letter: band[0], points: band[2] };
+}
+
+/** A typed mark: a number is a percentage, a letter becomes the lowest percentage it stands for. */
+export function readMark(text: string, scale: GradeScale): number | null {
+  const t = text.trim().toUpperCase();
+  if (!t) return null;
+  if (/^\d+(\.\d+)?$/.test(t)) return Number(t);
+  const band = GRADE_SCALES[scale].bands.find(([letter]) => letter === t);
+  return band ? band[1] : null;
+}
+
+/**
+ * Grade point average across courses, weighted by credits (1 each when not set).
+ * Courses with nothing marked yet are left out.
+ */
+export function gradePointAverage(
+  courses: { pct: number | null; credits: number | null }[],
+  scale: GradeScale,
+): { gpa: number; credits: number } | null {
+  let points = 0;
+  let credits = 0;
+  for (const c of courses) {
+    if (c.pct === null) continue;
+    const w = c.credits && c.credits > 0 ? c.credits : 1;
+    points += letterFor(c.pct, scale).points * w;
+    credits += w;
+  }
+  return credits ? { gpa: Math.round((points / credits) * 100) / 100, credits } : null;
+}

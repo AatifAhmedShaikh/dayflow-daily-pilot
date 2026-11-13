@@ -134,7 +134,7 @@ export const askPlanner = createServerFn({ method: "POST" })
       if (r.error) throw new Error(r.error.message);
 
     const wake = fmtTime(profile.data?.wake_time) || "07:00";
-    const commute = readUi(prefs.data?.ui_preferences).commute;
+    const { commute, buffer } = readUi(prefs.data?.ui_preferences);
     const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
     const names = new Map<string, string>([
       ...BUILTIN_KEYS.map((k) => [k, categoryName(k)] as [string, string]),
@@ -147,7 +147,7 @@ export const askPlanner = createServerFn({ method: "POST" })
     const fixed: Record<string, Gap[]> = {};
     const days = Array.from({ length: DAYS }, (_, i) => {
       const date = addDays(today, i);
-      const classes = withTravel(blocksForDate(blocks.data ?? [], date), commute);
+      const classes = withTravel(blocksForDate(blocks.data ?? [], date), commute, buffer);
       const events = data.busy.filter((e) => e.date === date);
       fixed[date] = [
         ...classes.map((b) => ({ start: toMinutes(b.start_time), end: toMinutes(b.end_time) })),

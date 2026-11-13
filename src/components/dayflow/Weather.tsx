@@ -12,6 +12,7 @@ import {
 
 import type { Task } from "@/lib/api";
 import { useUi } from "@/lib/api";
+import { addDays } from "@/lib/time";
 import { fetchForecast, rainClashes, skyKind, skyWord, type Sky } from "@/lib/weather";
 
 const ICON: Record<Sky, LucideIcon> = {
@@ -35,9 +36,28 @@ const TONE: Record<Sky, string> = {
 };
 
 /** Today's weather as a small strip under the greeting, when it's switched on in Settings. */
-export function WeatherLine({ date, tasks, hour }: { date: string; tasks: Task[]; hour: number }) {
+export function WeatherLine({
+  date,
+  tasks,
+  hour,
+  tomorrow,
+}: {
+  date: string;
+  tasks: Task[];
+  hour: number;
+  /** tomorrow's plans; from mid-afternoon they get a rain heads-up too */
+  tomorrow?: Task[] | undefined;
+}) {
   const { ui } = useUi();
   const at = ui.weather;
+  const next = addDays(date, 1);
+  const ahead = useQuery({
+    queryKey: ["weather", at?.lat, at?.lon, next],
+    enabled: !!at && !!tomorrow?.length && hour >= 15,
+    staleTime: 30 * 60_000,
+    retry: 1,
+    queryFn: () => fetchForecast(at!.lat, at!.lon, next),
+  });
   const forecast = useQuery({
     queryKey: ["weather", at?.lat, at?.lon, date],
     enabled: !!at,
@@ -50,6 +70,7 @@ export function WeatherLine({ date, tasks, hour }: { date: string; tasks: Task[]
   const sky = skyKind(f.code);
   const Icon = ICON[sky];
   const clashes = rainClashes(f, tasks);
+  const later = ahead.data && tomorrow ? rainClashes(ahead.data, tomorrow) : [];
   const hours = Array.from({ length: 6 }, (_, i) => hour + 1 + i).filter(
     (h) => h < 24 && !Number.isNaN(f.temps[h] ?? NaN),
   );
@@ -104,6 +125,15 @@ export function WeatherLine({ date, tasks, hour }: { date: string; tasks: Task[]
         >
           <CloudRain size={15} className="shrink-0 text-sky" aria-hidden />
           {chance}% chance of rain around {task.title}. Maybe move it or take it indoors.
+        </p>
+      ))}
+      {later.slice(0, 2).map(({ task, chance }) => (
+        <p
+          key={`tomorrow-${task.id}`}
+          className="flex items-center gap-1.5 border-t border-ink/10 bg-cream/60 px-4 py-2 text-body-sm font-semibold"
+        >
+          <CloudRain size={15} className="shrink-0 text-sky" aria-hidden />
+          Tomorrow: {chance}% chance of rain around {task.title}. Worth a backup plan.
         </p>
       ))}
     </section>

@@ -184,9 +184,9 @@ export const planDay = createServerFn({ method: "POST" })
       const weekTasks = allTasks.filter((t) => t.date >= week && t.date <= addDays(week, 6));
       const calendarBlocks = asBlocks(data.busy, date);
       // travel time around classes counts as busy, like the classes themselves
-      const commute = readUi(prefsRow.data?.ui_preferences).commute;
-      const travel = withTravel(blocksForDate(blocks.data ?? [], date), commute).filter((b) =>
-        b.id.startsWith("travel:"),
+      const { commute, buffer } = readUi(prefsRow.data?.ui_preferences);
+      const travel = withTravel(blocksForDate(blocks.data ?? [], date), commute, buffer).filter(
+        (b) => b.id.startsWith("travel:"),
       );
       const dayBlocks = [
         ...blocksForDate(blocks.data ?? [], date),

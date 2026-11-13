@@ -237,6 +237,7 @@ export type Database = {
       }
       courses: {
         Row: {
+          credits: number | null
           assessments: Json
           attended: number
           created_at: string
@@ -248,6 +249,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          credits?: number | null
           assessments?: Json
           attended?: number
           created_at?: string
@@ -259,6 +261,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          credits?: number | null
           assessments?: Json
           attended?: number
           created_at?: string
@@ -747,6 +750,45 @@ export type Database = {
         }
         Relationships: []
       }
+      shared_timetables: {
+        Row: {
+          created_at: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          token?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      shared_days: {
+        Row: {
+          created_at: string
+          date: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          date: string
+          token?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       special_dates: {
         Row: {
           created_at: string
@@ -785,6 +827,8 @@ export type Database = {
       }
       task_series: {
         Row: {
+          every_weeks: number
+          nth_of_month: number | null
           category: Database["public"]["Enums"]["activity_category"]
           category_key: string | null
           created_at: string
@@ -801,6 +845,8 @@ export type Database = {
           weekdays: number[]
         }
         Insert: {
+          every_weeks?: number
+          nth_of_month?: number | null
           category?: Database["public"]["Enums"]["activity_category"]
           category_key?: string | null
           created_at?: string
@@ -817,6 +863,8 @@ export type Database = {
           weekdays: number[]
         }
         Update: {
+          every_weeks?: number
+          nth_of_month?: number | null
           category?: Database["public"]["Enums"]["activity_category"]
           category_key?: string | null
           created_at?: string
@@ -836,6 +884,9 @@ export type Database = {
       }
       tasks: {
         Row: {
+          depends_on: string | null
+          estimate_minutes: number | null
+          tags: string[]
           category: Database["public"]["Enums"]["activity_category"]
           category_key: string | null
           completed_at: string | null
@@ -861,6 +912,9 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          depends_on?: string | null
+          estimate_minutes?: number | null
+          tags?: string[]
           category?: Database["public"]["Enums"]["activity_category"]
           category_key?: string | null
           completed_at?: string | null
@@ -886,6 +940,9 @@ export type Database = {
           user_id: string
         }
         Update: {
+          depends_on?: string | null
+          estimate_minutes?: number | null
+          tags?: string[]
           category?: Database["public"]["Enums"]["activity_category"]
           category_key?: string | null
           completed_at?: string | null
@@ -933,6 +990,7 @@ export type Database = {
           end_time: string
           id: string
           location: string | null
+          rotation: Json | null
           locked: boolean
           start_time: string
           title: string
@@ -946,6 +1004,7 @@ export type Database = {
           end_time: string
           id?: string
           location?: string | null
+          rotation?: Json | null
           locked?: boolean
           start_time: string
           title: string
@@ -959,6 +1018,7 @@ export type Database = {
           end_time?: string
           id?: string
           location?: string | null
+          rotation?: Json | null
           locked?: boolean
           start_time?: string
           title?: string
@@ -1074,6 +1134,8 @@ export type Database = {
     }
     Functions: {
       calendar_feed: { Args: { feed_token: string }; Returns: Json }
+      shared_timetable: { Args: { share_token: string }; Returns: Json }
+      shared_day: { Args: { share_token: string }; Returns: Json }
       delete_custom_category: {
         Args: { category_uuid: string }
         Returns: undefined

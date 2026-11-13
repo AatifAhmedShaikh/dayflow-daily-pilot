@@ -120,7 +120,7 @@ function ReflectionPage() {
               </DFButton>
             </div>
 
-            <section className="card rounded-3xl p-6">
+            <section className="hero p-6 sm:p-7">
               <p className="caps text-olive">Your week, plainly</p>
               <ul className="mt-4 space-y-3">
                 {lines.map((line, i) => (
@@ -208,7 +208,7 @@ function LongReview({ period }: { period: ReviewPeriod }) {
           </DFButton>
         )}
       </div>
-      <section className="card rounded-3xl p-6" aria-label="The numbers">
+      <section className="hero p-6 sm:p-7" aria-label="The numbers">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {facts.map(([k, v]) => (
             <div key={k}>

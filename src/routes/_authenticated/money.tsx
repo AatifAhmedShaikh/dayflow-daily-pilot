@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Wallet, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Wallet, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
+import { Columns, Donut, Stat, seriesColour } from "@/components/dayflow/Charts";
 import { EmptyState } from "@/components/dayflow/States";
 import { useOwn, useOwnMutations, useUi, useUpdateUi } from "@/lib/api";
 import { billsDue, dailyPace, monthSpending, savingsPlan, spendingTip } from "@/lib/life";
@@ -12,7 +13,7 @@ import { readReceipt } from "@/lib/life-ocr.functions";
 import { EXPENSE_CATEGORIES } from "@/lib/life";
 import { PhotoButton } from "@/components/dayflow/PhotoButton";
 import type { MoneyPrefs } from "@/lib/modes";
-import { addDays, isoDate, longDate, parseISODate } from "@/lib/time";
+import { addDays, daysUntil, isoDate, longDate, parseISODate, shortDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/money")({
   head: () => ({
@@ -30,13 +31,26 @@ export const Route = createFileRoute("/_authenticated/money")({
 const CATEGORIES = EXPENSE_CATEGORIES;
 const CURRENCIES = ["₹", "$", "€", "£", "¥", "AED", "SGD"];
 
-const monthOf = (iso: string) => `${iso.slice(0, 7)}-01`;
+// each category keeps its colour from month to month; the rest share grey
+const SLOTS = ["Food", "Groceries", "Travel", "Fun", "Shopping", "Bills", "Rent", "Study"];
+const slotOf = (name: string) => (SLOTS.includes(name) ? SLOTS.indexOf(name) + 1 : null);
+const RECENT = 6;
+
+/** The budget month a day falls in, starting on `start` (1 = the calendar month). */
+const monthOf = (iso: string, start = 1) => {
+  const d = parseISODate(iso);
+  const back = d.getDate() < start ? 1 : 0;
+  return isoDate(new Date(d.getFullYear(), d.getMonth() - back, start));
+};
 const shiftMonth = (month: string, by: number) => {
   const d = parseISODate(month);
-  return isoDate(new Date(d.getFullYear(), d.getMonth() + by, 1));
+  return isoDate(new Date(d.getFullYear(), d.getMonth() + by, d.getDate()));
 };
-const monthName = (month: string) =>
-  parseISODate(month).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+const monthName = (month: string) => {
+  const d = parseISODate(month);
+  if (d.getDate() === 1) return d.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  return `${shortDate(month)} to ${shortDate(addDays(shiftMonth(month, 1), -1))}`;
+};
 
 function MoneyPage() {
   const today = isoDate();
@@ -46,7 +60,9 @@ function MoneyPage() {
   const c = money.currency;
   const fmt = (n: number) =>
     `${c}${Math.round(n * 100) / 100 === Math.round(n) ? Math.round(n).toLocaleString() : n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
-  const [month, setMonth] = useState(monthOf(today));
+  const [picked, setMonth] = useState<string | null>(null);
+  const month = picked ?? monthOf(today, money.startDay);
+  const next = shiftMonth(month, 1);
   const expenses = useOwn("expenses", {
     column: "date",
     from: shiftMonth(month, -1),
@@ -59,11 +75,11 @@ function MoneyPage() {
     updateUi.save((cur) => ({ money: { ...cur.money, ...patch } }));
 
   const spend = useMemo(
-    () => monthSpending(expenses.data ?? [], month, money),
-    [expenses.data, month, money],
+    () => monthSpending(expenses.data ?? [], month, money, next),
+    [expenses.data, month, money, next],
   );
   const before = useMemo(
-    () => monthSpending(expenses.data ?? [], shiftMonth(month, -1), money).total,
+    () => monthSpending(expenses.data ?? [], shiftMonth(month, -1), money, month).total,
     [expenses.data, month, money],
   );
   const plan = savingsPlan(money, spend.total, today);
@@ -76,13 +92,52 @@ function MoneyPage() {
       ? null
       : dailyPace(money.daily, spend.total, spentToday, today, money.budget);
   const inMonth = (expenses.data ?? [])
-    .filter((e) => e.date.slice(0, 7) === month.slice(0, 7))
+    .filter((e) => e.date >= month && e.date < next)
     .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
   const upcoming = billsDue(
     (bills.data ?? []).map((b) => ({ ...b, amount: Number(b.amount) })),
     today,
     30,
   );
+
+  const isThisMonth = month === monthOf(today, money.startDay);
+  const lastDay = daysUntil(next, month);
+  const daysSoFar = isThisMonth ? daysUntil(today, month) + 1 : lastDay;
+  const days = Array.from({ length: lastDay }, (_, i) => {
+    const date = addDays(month, i);
+    const n = Number(date.slice(8, 10));
+    return {
+      key: date,
+      label: shortDate(date),
+      value: inMonth.filter((e) => e.date === date).reduce((s, e) => s + Number(e.amount), 0),
+      tick: i === 0 || n === 1 || n % 7 === 0 ? String(n) : undefined,
+    };
+  });
+  const biggest = days.reduce<(typeof days)[number] | null>(
+    (b, d) => (d.value > (b?.value ?? 0) ? d : b),
+    null,
+  );
+  // the dashed line: your own daily target, or the budget spread evenly over the month
+  const pacePerDay = money.daily ?? (money.budget !== null ? money.budget / lastDay : null);
+  // categories without a colour of their own share the grey "everything else" slice
+  const slices = useMemo(() => {
+    const own = spend.categories.filter((x) => x.spent > 0 && slotOf(x.name) !== null);
+    const rest = spend.categories
+      .filter((x) => x.spent > 0 && slotOf(x.name) === null)
+      .reduce((s, x) => s + x.spent, 0);
+    return [
+      ...own.map((x) => ({
+        key: x.name,
+        label: x.name,
+        value: x.spent,
+        colour: seriesColour(slotOf(x.name)),
+      })),
+      ...(rest > 0
+        ? [{ key: "rest", label: "Everything else", value: rest, colour: seriesColour(null) }]
+        : []),
+    ];
+  }, [spend.categories]);
+  const [allRecent, setAllRecent] = useState(false);
 
   // add an expense
   const [amount, setAmount] = useState("");
@@ -94,139 +149,96 @@ function MoneyPage() {
     <AppShell>
       <div className="space-y-6 sm:space-y-8">
         <PageHeader
-          eyebrow="Track"
+          eyebrow={monthName(month)}
           title="Money"
           subtitle="What you spend, the bills that come round, and what you're saving for."
+          action={
+            <div className="flex shrink-0 items-center gap-1.5">
+              <DFButton
+                variant="quiet"
+                size="icon"
+                aria-label="Earlier month"
+                onClick={() => setMonth(shiftMonth(month, -1))}
+              >
+                <ChevronLeft size={18} aria-hidden />
+              </DFButton>
+              <DFButton
+                variant="quiet"
+                size="icon"
+                aria-label="Later month"
+                disabled={month >= monthOf(today, money.startDay)}
+                onClick={() => setMonth(shiftMonth(month, 1))}
+              >
+                <ChevronRight size={18} aria-hidden />
+              </DFButton>
+            </div>
+          }
         />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <DFButton variant="quiet" size="sm" onClick={() => setMonth(shiftMonth(month, -1))}>
-            ← Earlier
-          </DFButton>
-          <span className="text-lead font-bold">{monthName(month)}</span>
-          {month < monthOf(today) && (
-            <DFButton variant="quiet" size="sm" onClick={() => setMonth(shiftMonth(month, 1))}>
-              Later →
-            </DFButton>
-          )}
-        </div>
-
-        <section className="card rounded-3xl p-6" aria-label="This month">
-          <p className="caps text-olive">Spent</p>
-          <p className="mt-1 font-display text-display font-extrabold tnum">{fmt(spend.total)}</p>
-          <p className="text-body-sm text-inksoft tnum">
-            {before > 0
-              ? `${spend.total > before ? "More" : "Less"} than ${monthName(shiftMonth(month, -1))} (${fmt(before)}).`
-              : "Nothing logged the month before to compare with."}
-          </p>
-          {money.budget !== null && (
-            <>
-              <div className="mt-4 h-2 overflow-hidden rounded-full bg-line">
+        <section className="hero p-5 sm:p-6" aria-label="This month">
+          <div className="grid grid-cols-2 gap-x-5 gap-y-6 lg:grid-cols-4">
+            <Stat
+              label="Spent"
+              value={fmt(spend.total)}
+              note={
+                before > 0
+                  ? `${fmt(Math.abs(spend.total - before))} ${spend.total > before ? "more" : "less"} than ${money.startDay === 1 ? monthName(shiftMonth(month, -1)).split(" ")[0] : "the month before"}`
+                  : "Nothing the month before"
+              }
+            />
+            <Stat
+              label="Budget"
+              value={
+                spend.left === null
+                  ? "Not set"
+                  : spend.left >= 0
+                    ? `${fmt(spend.left)} left`
+                    : `${fmt(-spend.left)} over`
+              }
+              tone={spend.left !== null && spend.left < 0 ? "bad" : undefined}
+              note={
+                money.budget === null
+                  ? "Set one below"
+                  : spend.left !== null && spend.left >= 0
+                    ? `${fmt(spend.left)} left of ${fmt(money.budget)}`
+                    : `${fmt(-(spend.left ?? 0))} over your ${fmt(money.budget)} budget`
+              }
+            >
+              {money.budget !== null && (
                 <div
-                  className={`h-full rounded-full ${spend.left !== null && spend.left < 0 ? "bg-rose" : "bg-olive"}`}
-                  style={{ width: `${Math.min(100, (spend.total / money.budget) * 100)}%` }}
-                />
-              </div>
-              <p className="mt-1 text-meta text-inksoft tnum">
-                {spend.left !== null && spend.left >= 0
-                  ? `${fmt(spend.left)} left of ${fmt(money.budget)}`
-                  : `${fmt(-(spend.left ?? 0))} over your ${fmt(money.budget)} budget`}
-              </p>
-            </>
-          )}
+                  className="meter mt-2"
+                  role="progressbar"
+                  aria-label="Budget used"
+                  aria-valuenow={Math.round((spend.total / money.budget) * 100)}
+                >
+                  <div
+                    className={spend.left !== null && spend.left < 0 ? "bg-rose" : "bg-olive"}
+                    style={{ width: `${Math.min(100, (spend.total / money.budget) * 100)}%` }}
+                  />
+                </div>
+              )}
+            </Stat>
+            <Stat
+              label="A day, on average"
+              value={fmt(Math.round(spend.total / daysSoFar))}
+              note={isThisMonth ? `${fmt(spentToday)} today` : `Over ${daysSoFar} days`}
+            />
+            <Stat
+              label="Bills, next 30 days"
+              value={fmt(upcoming.reduce((s, u) => s + u.bill.amount, 0))}
+              note={
+                upcoming[0]
+                  ? `${upcoming[0].bill.name} on ${shortDate(upcoming[0].date)}`
+                  : "None coming up"
+              }
+            />
+          </div>
           {spend.over.length > 0 && (
-            <p className="mt-2 text-body-sm font-semibold text-rose">
+            <p className="mt-5 text-body-sm font-semibold text-rose">
               Over the limit on {spend.over.join(", ")}.
             </p>
           )}
         </section>
-
-        {month === monthOf(today) &&
-          (plan.goals.length > 0 || plan.allowance !== null || tip || pace) && (
-            <section className="card space-y-2 p-5" aria-label="Suggestions">
-              <h2 className="text-lead font-bold">Suggestions</h2>
-              {plan.allowance !== null && (
-                <p className="text-body-sm">
-                  {plan.allowance > 0 ? (
-                    <>
-                      You can spend about{" "}
-                      <strong className="tnum">{fmt(Math.floor(plan.allowance))}</strong> a day for
-                      the rest of the month
-                      {plan.saving > 0
-                        ? " and still put aside what your goals need"
-                        : " and stay within budget"}
-                      .
-                    </>
-                  ) : (
-                    <>
-                      This month's budget is used up
-                      {plan.saving > 0 ? " once your savings are put aside" : ""}. Easy days from
-                      here help.
-                    </>
-                  )}
-                </p>
-              )}
-              {pace && money.daily !== null && (
-                <>
-                  {pace.left >= 0 ? (
-                    <p className="text-body-sm">
-                      Today: <strong className="tnum">{fmt(spentToday)}</strong> of your{" "}
-                      {fmt(money.daily)} a day, so {fmt(pace.left)} to go.
-                    </p>
-                  ) : (
-                    <p className="text-body-sm font-semibold text-rose">
-                      Today is {fmt(-pace.left)} over your {fmt(money.daily)} a day.{" "}
-                      {pace.oneDayFix
-                        ? "A lighter day tomorrow evens it out."
-                        : "If it was a one-off, keep the next few days light."}
-                    </p>
-                  )}
-                  {pace.avg !== null && (
-                    <p className="text-body-sm">
-                      You've averaged <span className="tnum">{fmt(Math.round(pace.avg))}</span> a
-                      day this month
-                      {pace.monthly > 0
-                        ? `. Sticking to ${fmt(money.daily)} a day would save about ${fmt(pace.monthly)} a month.`
-                        : ", within your target."}
-                    </p>
-                  )}
-                  {pace.spare !== null && (
-                    <p className="text-body-sm">
-                      {pace.spare >= 0
-                        ? `Keep to it and about ${fmt(Math.floor(pace.spare))} of your budget is left to save this month.`
-                        : `At ${fmt(money.daily)} a day you'd end the month ${fmt(Math.ceil(-pace.spare))} over budget.${
-                            plan.allowance !== null && plan.allowance > 0
-                              ? ` About ${fmt(Math.floor(plan.allowance))} a day keeps you within it.`
-                              : ""
-                          }`}
-                    </p>
-                  )}
-                </>
-              )}
-              {plan.goals.map((g) => (
-                <p key={g.id} className="text-body-sm">
-                  {g.days > 0 ? (
-                    <>
-                      For <strong>{g.title}</strong>, put aside{" "}
-                      <strong className="tnum">{fmt(Math.ceil(g.perDay))}</strong> a day (
-                      <span className="tnum">{fmt(Math.ceil(g.perDay * 7))}</span> a week) to have{" "}
-                      {fmt(g.left)} more in {g.days} days.
-                    </>
-                  ) : (
-                    <>
-                      <strong>{g.title}</strong> is past its date with {fmt(g.left)} to go. Pick a
-                      new date for it under Saving for to get a daily amount.
-                    </>
-                  )}
-                </p>
-              ))}
-              {tip && (
-                <p className="text-body-sm text-inksoft">
-                  {tip.replace(/about (\d+)/, (_, n) => `about ${fmt(Number(n))}`)}
-                </p>
-              )}
-            </section>
-          )}
 
         <form
           className="card flex flex-wrap items-end gap-2 p-4"
@@ -313,31 +325,124 @@ function MoneyPage() {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <section className="card p-5" aria-label="By category">
-            <h2 className="text-lead font-bold">By category</h2>
-            {spend.categories.length ? (
-              <ul className="mt-3 space-y-3">
-                {spend.categories.map((x) => (
-                  <li key={x.name}>
-                    <div className="flex items-center justify-between gap-2 text-body-sm">
-                      <span className="font-semibold">{x.name}</span>
-                      <span className="tnum text-inksoft">
-                        {fmt(x.spent)}
-                        {x.limit !== null && ` of ${fmt(x.limit)}`}
-                      </span>
-                    </div>
-                    {x.limit !== null && (
-                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
-                        <div
-                          className={`h-full rounded-full ${x.spent > x.limit ? "bg-rose" : "bg-olive"}`}
-                          style={{ width: `${Math.min(100, (x.spent / x.limit) * 100)}%` }}
+            <h2 className="text-lead font-bold">Where it went</h2>
+            {spend.categories.some((x) => x.spent > 0) ? (
+              <div className="mt-4 grid grid-cols-1 items-center gap-5 sm:grid-cols-[160px_minmax(0,1fr)] lg:grid-cols-1 xl:grid-cols-[160px_minmax(0,1fr)]">
+                <Donut
+                  label={`Spending by category in ${monthName(month)}`}
+                  total={fmt(spend.total)}
+                  format={fmt}
+                  slices={slices}
+                />
+                <ul className="space-y-2.5">
+                  {spend.categories.map((x) => (
+                    <li key={x.name}>
+                      <div className="flex items-center gap-2 text-body-sm">
+                        <span
+                          aria-hidden
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ background: seriesColour(slotOf(x.name)) }}
                         />
+                        <span className="min-w-0 flex-1 truncate font-semibold">{x.name}</span>
+                        <span className="tnum text-inksoft">
+                          {spend.total > 0 ? `${Math.round((x.spent / spend.total) * 100)}%` : ""}
+                        </span>
+                        <span className="shrink-0 text-right tnum">
+                          {fmt(x.spent)}
+                          {x.limit !== null && (
+                            <span className="text-inksoft"> / {fmt(x.limit)}</span>
+                          )}
+                        </span>
                       </div>
-                    )}
+                      {x.limit !== null && (
+                        <div className="meter mt-1 ml-[18px] !h-1.5">
+                          <div
+                            className={x.spent > x.limit ? "bg-rose" : "bg-olive"}
+                            style={{ width: `${Math.min(100, (x.spent / x.limit) * 100)}%` }}
+                          />
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="mt-2 text-body-sm text-inksoft">Nothing spent this month yet.</p>
+            )}
+          </section>
+
+          <section className="card p-5" aria-label="Day by day">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lead font-bold">Day by day</h2>
+              {biggest && (
+                <p className="text-meta text-inksoft tnum">
+                  Biggest: {fmt(biggest.value)} on {biggest.label}
+                </p>
+              )}
+            </div>
+            <div className="mt-6">
+              <Columns
+                label={`Spending each day in ${monthName(month)}`}
+                columns={days}
+                format={fmt}
+                highlight={isThisMonth ? today : undefined}
+                target={pacePerDay}
+                targetLabel={
+                  pacePerDay
+                    ? `${money.daily !== null ? "Daily target" : "Even pace"} ${fmt(Math.round(pacePerDay))}`
+                    : undefined
+                }
+              />
+            </div>
+          </section>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <section className="card p-5" aria-label="Spending this month">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-lead font-bold">Recent</h2>
+              {inMonth.length > RECENT && (
+                <button
+                  type="button"
+                  onClick={() => setAllRecent(!allRecent)}
+                  className="text-meta font-semibold text-inksoft hover:text-ink"
+                >
+                  {allRecent ? "Show less" : `All ${inMonth.length}`}
+                </button>
+              )}
+            </div>
+            {inMonth.length ? (
+              <ul className="mt-2 divide-y divide-line">
+                {(allRecent ? inMonth : inMonth.slice(0, RECENT)).map((x) => (
+                  <li key={x.id} className="flex items-center gap-3 py-2 text-body-sm">
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ background: seriesColour(slotOf(x.category)) }}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{x.note || x.category}</span>
+                      <span className="block truncate text-meta text-inksoft">
+                        {x.note ? `${x.category} · ` : ""}
+                        {shortDate(x.date)}
+                      </span>
+                    </span>
+                    <span className="font-semibold tnum">{fmt(Number(x.amount))}</span>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${fmt(Number(x.amount))} on ${x.category}`}
+                      onClick={() => em.remove.mutate(x.id)}
+                      className="grid size-8 place-items-center rounded-full text-inksoft hover:bg-ink/5"
+                    >
+                      <X size={15} aria-hidden />
+                    </button>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-2 text-body-sm text-inksoft">Nothing spent this month yet.</p>
+              <EmptyState icon={Wallet} title="Nothing logged this month">
+                Add what you spend above and the month adds itself up.
+              </EmptyState>
             )}
           </section>
 
@@ -380,43 +485,96 @@ function MoneyPage() {
           </section>
         </div>
 
+        {isThisMonth && (plan.goals.length > 0 || plan.allowance !== null || tip || pace) && (
+          <section className="card space-y-2 p-5" aria-label="Suggestions">
+            <h2 className="text-lead font-bold">Suggestions</h2>
+            {plan.allowance !== null && (
+              <p className="text-body-sm">
+                {plan.allowance > 0 ? (
+                  <>
+                    You can spend about{" "}
+                    <strong className="tnum">{fmt(Math.floor(plan.allowance))}</strong> a day for
+                    the rest of the month
+                    {plan.saving > 0
+                      ? " and still put aside what your goals need"
+                      : " and stay within budget"}
+                    .
+                  </>
+                ) : (
+                  <>
+                    This month's budget is used up
+                    {plan.saving > 0 ? " once your savings are put aside" : ""}. Easy days from here
+                    help.
+                  </>
+                )}
+              </p>
+            )}
+            {pace && money.daily !== null && (
+              <>
+                {pace.left >= 0 ? (
+                  <p className="text-body-sm">
+                    Today: <strong className="tnum">{fmt(spentToday)}</strong> of your{" "}
+                    {fmt(money.daily)} a day, so {fmt(pace.left)} to go.
+                  </p>
+                ) : (
+                  <p className="text-body-sm font-semibold text-rose">
+                    Today is {fmt(-pace.left)} over your {fmt(money.daily)} a day.{" "}
+                    {pace.oneDayFix
+                      ? "A lighter day tomorrow evens it out."
+                      : "If it was a one-off, keep the next few days light."}
+                  </p>
+                )}
+                {pace.avg !== null && (
+                  <p className="text-body-sm">
+                    You've averaged <span className="tnum">{fmt(Math.round(pace.avg))}</span> a day
+                    this month
+                    {pace.monthly > 0
+                      ? `. Sticking to ${fmt(money.daily)} a day would save about ${fmt(pace.monthly)} a month.`
+                      : ", within your target."}
+                  </p>
+                )}
+                {pace.spare !== null && (
+                  <p className="text-body-sm">
+                    {pace.spare >= 0
+                      ? `Keep to it and about ${fmt(Math.floor(pace.spare))} of your budget is left to save this month.`
+                      : `At ${fmt(money.daily)} a day you'd end the month ${fmt(Math.ceil(-pace.spare))} over budget.${
+                          plan.allowance !== null && plan.allowance > 0
+                            ? ` About ${fmt(Math.floor(plan.allowance))} a day keeps you within it.`
+                            : ""
+                        }`}
+                  </p>
+                )}
+              </>
+            )}
+            {plan.goals.map((g) => (
+              <p key={g.id} className="text-body-sm">
+                {g.days > 0 ? (
+                  <>
+                    For <strong>{g.title}</strong>, put aside{" "}
+                    <strong className="tnum">{fmt(Math.ceil(g.perDay))}</strong> a day (
+                    <span className="tnum">{fmt(Math.ceil(g.perDay * 7))}</span> a week) to have{" "}
+                    {fmt(g.left)} more in {g.days} days.
+                  </>
+                ) : (
+                  <>
+                    <strong>{g.title}</strong> is past its date with {fmt(g.left)} to go. Pick a new
+                    date for it under Saving for to get a daily amount.
+                  </>
+                )}
+              </p>
+            ))}
+            {tip && (
+              <p className="text-body-sm text-inksoft">
+                {tip.replace(/about (\d+)/, (_, n) => `about ${fmt(Number(n))}`)}
+              </p>
+            )}
+          </section>
+        )}
+
         <Savings money={money} fmt={fmt} onChange={(savings) => setMoney({ savings })} />
 
-        <section className="card p-5" aria-label="Spending this month">
-          <h2 className="text-lead font-bold">Spending in {monthName(month)}</h2>
-          {inMonth.length ? (
-            <ul className="mt-2 divide-y divide-line">
-              {inMonth.map((x) => (
-                <li key={x.id} className="flex items-center gap-2 py-2 text-body-sm">
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">
-                      {fmt(Number(x.amount))} · {x.category}
-                    </span>
-                    <span className="block truncate text-meta text-inksoft">
-                      {longDate(x.date)}
-                      {x.note ? ` · ${x.note}` : ""}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Delete ${fmt(Number(x.amount))} on ${x.category}`}
-                    onClick={() => em.remove.mutate(x.id)}
-                    className="grid size-8 place-items-center rounded-full text-inksoft hover:bg-ink/5"
-                  >
-                    <X size={15} aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState icon={Wallet} title="Nothing logged this month">
-              Add what you spend above and the month adds itself up.
-            </EmptyState>
-          )}
-        </section>
-
         <section
-          className="card grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4"
+          className="card grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-5"
           aria-label="Money settings"
         >
           <label>
@@ -428,6 +586,23 @@ function MoneyPage() {
             >
               {CURRENCIES.map((x) => (
                 <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="field-label">Budget month starts on</span>
+            <select
+              value={money.startDay}
+              onChange={(e) => {
+                setMonth(null);
+                setMoney({ startDay: Number(e.target.value) });
+              }}
+              className="field w-full"
+            >
+              {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                <option key={d} value={d}>
+                  {d === 1 ? "The 1st (calendar month)" : `Day ${d}, such as payday`}
+                </option>
               ))}
             </select>
           </label>
@@ -591,7 +766,7 @@ function Savings({
                 {fmt(s.saved)} of {fmt(s.target)}
               </span>
             </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
+            <div className="mt-1 h-2 overflow-hidden rounded-full bg-ink/8">
               <div
                 className="h-full rounded-full bg-olive"
                 style={{ width: `${Math.min(100, (s.saved / s.target) * 100)}%` }}

@@ -2,7 +2,8 @@ import type { Block, Deadline, Task } from "@/lib/api";
 import type { BalanceRow } from "@/lib/balance";
 import type { Holiday } from "@/lib/holidays";
 import type { MoodReport } from "@/lib/mood";
-import { freeGaps, nextFreeSlot, taskSpan, type Gap } from "@/lib/scheduler";
+import { categoryGroup } from "@/lib/planner-rules";
+import { freeGaps, nextFreeSlot, taskLength, taskSpan, type Gap } from "@/lib/scheduler";
 import { WEEKDAY_FULL, daysUntil, fmtDuration, toMinutes, weekdayOf } from "@/lib/time";
 
 export type Mission = {
@@ -20,6 +21,8 @@ export type PlanBlock = {
   end: number;
   kind: "fixed" | "task" | "proposed";
   task?: Task;
+  /** a task too long for any one gap is split: which part this is, of how many */
+  part?: { n: number; of: number };
 };
 export type Briefing = {
   missions: Mission[];
@@ -39,10 +42,6 @@ const DEADLINE_VERB: Partial<Record<Deadline["type"], string>> = {
 };
 
 const isOpen = (t: Task) => t.status === "planned" || t.status === "paused";
-const minutesOf = (t: Task) => {
-  const span = taskSpan(t);
-  return span ? Math.min(180, span.end - span.start) : 45;
-};
 
 type Ctx = { date: string; deadlines: Deadline[]; behind: Set<string> };
 
@@ -99,7 +98,13 @@ export function buildBriefing(a: {
   wake: string;
   sleep: string;
   name: (key: string) => string;
+  /** typical minutes for a kind of task, from history */
+  usual?: (t: Task) => number | null;
+  /** minutes of the day: when deep work goes best, and from when only light jobs fit */
+  windows?: { focus: { from: number; to: number } | null; lightFrom: number | null };
 }): Briefing {
+  // its own time or estimate, else what that kind of task usually takes, four hours at most
+  const minutesOf = (t: Task) => Math.min(240, taskLength(t, a.usual?.(t) ?? null));
   const behind = new Set(a.balance.filter((r) => r.status === "behind").map((r) => r.categoryKey));
   const ctx: Ctx = { date: a.date, deadlines: a.deadlines, behind };
   const carryOver = a.overdue.filter(isOpen).sort((x, y) => y.date.localeCompare(x.date));
@@ -229,14 +234,96 @@ export function buildBriefing(a: {
     if (span) plan.push({ key: t.id, title: t.title, ...span, kind: "task", task: t });
   }
   const busy: Gap[] = [];
-  for (const t of toPlace) {
-    if (postponed.has(t.id)) continue;
-    const slot = nextFreeSlot(a.dayBlocks, kept, a.wake, a.sleep, minutesOf(t), after, busy);
-    if (!slot) continue;
-    const start = toMinutes(slot.start);
-    const end = toMinutes(slot.end);
-    busy.push({ start, end: end + 10 });
-    plan.push({ key: t.id, title: t.title, start, end, kind: "proposed", task: t });
+  const kind = (t: Task) => categoryGroup(t.category_key ?? t.category);
+  const focus = a.windows?.focus ?? null;
+  const lightFrom = a.windows?.lightFrom ?? null;
+  const slotFor = (t: Task, length: number, after: number) => {
+    // deep work goes into the hours you're sharpest, light jobs after you've said they fit
+    if (focus && kind(t) === "work") {
+      const s = nextFreeSlot(
+        a.dayBlocks,
+        kept,
+        a.wake,
+        a.sleep,
+        length,
+        Math.max(after, focus.from),
+        busy,
+      );
+      if (s && toMinutes(s.end) <= focus.to) return s;
+    }
+    if (lightFrom !== null && kind(t) === "chores") {
+      const s = nextFreeSlot(
+        a.dayBlocks,
+        kept,
+        a.wake,
+        a.sleep,
+        length,
+        Math.max(after, lightFrom),
+        busy,
+      );
+      if (s) return s;
+    }
+    return nextFreeSlot(a.dayBlocks, kept, a.wake, a.sleep, length, after, busy);
+  };
+  // when each task ends today, so a task that waits on another is placed after it
+  const endsAt = new Map<string, number>();
+  for (const t of kept) {
+    const span = taskSpan(t);
+    if (span) endsAt.set(t.id, span.end);
+  }
+  const byId = new Map([...a.tasks, ...a.overdue].map((t) => [t.id, t]));
+  const place = (t: Task, from: number): boolean => {
+    const slot = slotFor(t, minutesOf(t), from);
+    if (slot) {
+      const start = toMinutes(slot.start);
+      const end = toMinutes(slot.end);
+      busy.push({ start, end: end + 10 });
+      plan.push({ key: t.id, title: t.title, start, end, kind: "proposed", task: t });
+      endsAt.set(t.id, end);
+      return true;
+    }
+    // too long for any single gap: split it over the gaps there are, half an hour at least
+    const parts: Gap[] = [];
+    let left = minutesOf(t);
+    for (const g of freeGaps(a.dayBlocks, kept, a.wake, a.sleep, 35, { after: from, busy })) {
+      if (left <= 0) break;
+      const take = Math.min(left, g.end - g.start - 5);
+      if (take < 30) continue;
+      parts.push({ start: g.start + 5, end: g.start + 5 + take });
+      left -= take;
+    }
+    if (parts.length < 2 || left > 0) return false;
+    parts.forEach((p, i) => {
+      busy.push({ start: p.start, end: p.end + 10 });
+      plan.push({
+        key: `${t.id}:${i}`,
+        title: `${t.title} (part ${i + 1} of ${parts.length})`,
+        ...p,
+        kind: "proposed",
+        task: t,
+        part: { n: i + 1, of: parts.length },
+      });
+    });
+    endsAt.set(t.id, parts.at(-1)!.end);
+    return true;
+  };
+  // tasks waiting on something unfinished go once that's placed; a few rounds settle chains
+  let waiting = toPlace.filter((t) => !postponed.has(t.id));
+  for (let round = 0; round < 4 && waiting.length; round++) {
+    const next: Task[] = [];
+    for (const t of waiting) {
+      // a task it waits on that isn't in view was finished or moved long ago, so it's no block
+      const dep = t.depends_on ? byId.get(t.depends_on) : undefined;
+      if (!dep || dep.status === "done") place(t, after);
+      else if (endsAt.has(dep.id)) place(t, Math.max(after, endsAt.get(dep.id)! + 10));
+      else next.push(t);
+    }
+    if (next.length === waiting.length) break;
+    waiting = next;
+  }
+  for (const t of waiting) {
+    const dep = t.depends_on ? byId.get(t.depends_on) : undefined;
+    attention.push(`${t.title} waits on ${dep?.title ?? "another task"}, which isn't planned yet.`);
   }
   plan.sort((x, y) => x.start - y.start);
 

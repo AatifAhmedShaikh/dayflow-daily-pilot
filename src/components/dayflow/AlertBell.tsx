@@ -11,7 +11,7 @@ import { enableNotifications, notificationBlocker, notificationPermission } from
  * Tasks keep it on the task (notify at start); classes and Google events keep it in
  * your preferences, a Google event for its whole series.
  */
-export function AlertBell({ block, task }: { block?: Block; task?: Task }) {
+export function AlertBell({ block, task }: { block?: Block | undefined; task?: Task | undefined }) {
   const { ui } = useUi();
   const update = useUpdateUi();
   const taskM = useTaskMutations();

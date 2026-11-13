@@ -41,16 +41,17 @@ html.returning [data-landing] {
   --text-title--line-height: 1.3;
   --text-heading: 1.25rem;
   --text-heading--line-height: 1.25;
-  --text-display: 1.75rem;
-  --text-display--line-height: 1.08;
-  --text-display-lg: 2.125rem;
-  --text-display-lg--line-height: 1.05;
+  --text-display: 1.875rem;
+  --text-display--line-height: 1.06;
+  --text-display-lg: 2.375rem;
+  --text-display-lg--line-height: 1.03;
 
   --tracking-caps: 0.14em;
 
   --shadow-card:
-    0 1px 2px color-mix(in oklch, var(--shade) 5%, transparent),
-    0 8px 24px -14px color-mix(in oklch, var(--shade) 16%, transparent);
+    0 0 0 1px color-mix(in oklch, var(--shade) 3%, transparent),
+    0 1px 2px color-mix(in oklch, var(--shade) 6%, transparent),
+    0 14px 32px -18px color-mix(in oklch, var(--shade) 26%, transparent);
   --shadow-raised:
     0 2px 6px oklch(0.25 0.02 60 / 0.08), 0 18px 40px -12px oklch(0.25 0.02 60 / 0.22);
 }
@@ -70,6 +71,7 @@ html.returning [data-landing] {
   --color-inksoft: var(--inksoft);
   --color-paper: var(--paper);
   --color-cream: var(--cream);
+  --color-sand: var(--sand);
   --color-olive: var(--olive);
   --color-amber: var(--amber);
   --color-rose: var(--rose);
@@ -108,21 +110,36 @@ html.returning [data-landing] {
 }
 
 :root {
-  --radius: 0.75rem;
+  --radius: 0.875rem;
 
   --ink: oklch(0.2275 0.0217 60.06);
-  --inksoft: oklch(0.48 0.0218 56.89);
-  --paper: oklch(0.9603 0.0136 78.26);
-  --cream: oklch(0.9945 0.0057 84.57);
+  /* soft text, deep enough for 4.5:1 on the deeper paper below */
+  --inksoft: oklch(0.455 0.0218 56.89);
+  /* the page is a shade deeper than the cards on it, so surfaces read as layers */
+  --paper: oklch(0.945 0.0175 78.26);
+  --cream: oklch(0.9955 0.0055 84.57);
+  /* wells inside cards: a step between paper and cream */
+  --sand: oklch(0.968 0.0125 80);
   /* deep enough for 4.5:1 as text on paper and on its own tint */
-  --olive: oklch(0.5 0.095 154.63);
+  --olive: oklch(0.465 0.095 154.63);
   --amber: oklch(0.7838 0.1489 70.51);
   /* deep enough that red text reads at 4.5:1 on cream and paper */
   --rose: oklch(0.52 0.19 27);
   --sky: oklch(0.6452 0.0942 246.74);
-  --line: oklch(0.9031 0.0241 73.59);
+  --line: oklch(0.888 0.0265 73.59);
   --on-amber: oklch(0.2275 0.0217 60.06);
   --shade: oklch(0.2275 0.0217 60.06);
+  /* the corner glow on page tops and hero cards */
+  --glow: var(--amber);
+  /* chart series, in a fixed order checked for colour-blind separation */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
+  --series-7: #6250d6;
+  --series-8: #e34948;
 
   --background: var(--paper);
   --foreground: var(--ink);
@@ -148,16 +165,22 @@ html.returning [data-landing] {
 .dark,
 [data-theme="dark"] {
   color-scheme: dark;
-  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shadow-card: 0 0 0 1px oklch(1 0 0 / 0.03), 0 1px 2px oklch(0 0 0 / 0.35);
   --shade: oklch(0 0 0);
-  --ink: oklch(0.96 0.008 84);
-  --inksoft: oklch(0.72 0.018 70);
-  --paper: oklch(0.19 0.014 60);
-  --cream: oklch(0.24 0.016 60);
-  --line: oklch(0.32 0.016 65);
-  --olive: oklch(0.7 0.1 154);
-  --amber: oklch(0.8 0.14 70);
-  --rose: oklch(0.7 0.16 26);
+  /* cool graphite surfaces in three clear steps, so the warm accents carry the warmth
+     instead of everything reading brown */
+  --ink: oklch(0.955 0.005 250);
+  --inksoft: oklch(0.73 0.014 250);
+  --paper: oklch(0.165 0.01 260);
+  --sand: oklch(0.2 0.012 260);
+  --cream: oklch(0.225 0.013 258);
+  --line: oklch(0.32 0.014 258);
+  --olive: oklch(0.74 0.12 158);
+  --amber: oklch(0.81 0.14 72);
+  --rose: oklch(0.72 0.16 22);
+  --sky: oklch(0.74 0.11 240);
+  /* at night an amber glow over dark surfaces reads as brown, so it turns cool */
+  --glow: var(--sky);
 
   --background: var(--paper);
   --foreground: var(--ink);
@@ -175,12 +198,26 @@ html.returning [data-landing] {
   --input: var(--line);
 }
 
+/* the same eight chart hues, stepped for dark surfaces */
+[data-theme="dark"],
+[data-theme="contrast"] {
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #008300;
+  --series-7: #9085e9;
+  --series-8: #e66767;
+}
+
 /* quieter, cooler and lower-contrast: for long reading and revision */
 [data-theme="calm"] {
   --ink: oklch(0.33 0.025 230);
   --inksoft: oklch(0.55 0.02 220);
-  --paper: oklch(0.955 0.012 200);
-  --cream: oklch(0.985 0.006 200);
+  --paper: oklch(0.945 0.013 200);
+  --cream: oklch(0.99 0.005 200);
+  --sand: oklch(0.966 0.01 200);
   --line: oklch(0.9 0.015 210);
   --olive: oklch(0.58 0.06 180);
   --amber: oklch(0.82 0.09 75);
@@ -197,6 +234,7 @@ html.returning [data-landing] {
   --inksoft: oklch(0.86 0 0);
   --paper: oklch(0.13 0 0);
   --cream: oklch(0.18 0 0);
+  --sand: oklch(0.155 0 0);
   --line: oklch(0.46 0 0);
   --olive: oklch(0.83 0.19 150);
   --amber: oklch(0.88 0.17 90);
@@ -251,8 +289,9 @@ html.returning [data-landing] {
 /* a deeper lift for floating things: the phone tab bar and hero cards */
 @utility shadow-soft {
   box-shadow:
-    0 1px 2px color-mix(in oklch, var(--shade) 6%, transparent),
-    0 12px 32px -12px color-mix(in oklch, var(--shade) 22%, transparent);
+    0 0 0 1px color-mix(in oklch, var(--shade) 4%, transparent),
+    0 2px 4px color-mix(in oklch, var(--shade) 6%, transparent),
+    0 18px 40px -14px color-mix(in oklch, var(--shade) 30%, transparent);
 }
 
 /* warm glow behind hero areas; reads as paper catching light, not a gradient banner */
@@ -260,7 +299,7 @@ html.returning [data-landing] {
   background-image:
     radial-gradient(
       60% 50% at 85% 0%,
-      color-mix(in oklch, var(--amber) 22%, transparent),
+      color-mix(in oklch, var(--glow) 22%, transparent),
       transparent 70%
     ),
     radial-gradient(
@@ -297,7 +336,7 @@ html.returning [data-landing] {
 }
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in oklch, var(--olive) 55%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in oklch, currentColor 55%, transparent);
   }
   100% {
     box-shadow: 0 0 0 10px transparent;
@@ -333,9 +372,65 @@ html.returning [data-landing] {
 /* the one surface: cards, panels and sheets' inner blocks */
 @utility card {
   border-radius: var(--radius-2xl);
-  border: 1px solid var(--color-line);
+  border: 1px solid color-mix(in oklch, var(--color-line) 70%, transparent);
   background-color: var(--color-cream);
   box-shadow: var(--shadow-card);
+}
+
+/*
+ * The "right now" card: deep olive with near-white text in every theme. Dark themes keep
+ * it deep too, rather than turning it into a pale green panel.
+ */
+@utility now-card {
+  color: oklch(0.985 0.006 85);
+  background-color: oklch(0.43 0.085 154);
+  /* a soft ring of light in the corner gives it depth, drawn inside the card */
+  background-image:
+    radial-gradient(
+      circle at 100% 0%,
+      transparent 6.5rem,
+      oklch(1 0 0 / 0.07) 6.6rem,
+      oklch(1 0 0 / 0.07) 8.2rem,
+      transparent 8.3rem
+    ),
+    linear-gradient(155deg, oklch(0.36 0.075 154), oklch(0.48 0.095 154) 75%);
+}
+
+/* the headline card at the top of a page: the one number or state that matters most */
+@utility hero {
+  border-radius: calc(var(--radius) + 14px);
+  border: 1px solid color-mix(in oklch, var(--color-line) 70%, transparent);
+  background-color: var(--color-cream);
+  background-image:
+    radial-gradient(
+      80% 90% at 100% 0%,
+      color-mix(in oklch, var(--glow) 14%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      70% 80% at 0% 100%,
+      color-mix(in oklch, var(--olive) 10%, transparent),
+      transparent 60%
+    );
+  box-shadow: var(--shadow-card);
+}
+
+/* a quiet well inside a card: stats, totals and grouped rows */
+@utility well {
+  border-radius: var(--radius-xl);
+  background-color: var(--color-sand);
+}
+
+/* the track behind a progress bar, and the bar itself: thicker and rounder than a hairline */
+@utility meter {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: color-mix(in oklch, var(--color-ink) 9%, transparent);
+  & > * {
+    height: 100%;
+    border-radius: 999px;
+  }
 }
 
 /* status tags like FIXED or ON TRACK; colour comes from the classes beside it */
