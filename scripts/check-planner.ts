@@ -2784,12 +2784,14 @@ assert.deepEqual(
     amount: 250,
     category: "Food",
     note: "lunch",
+    currency: null,
   });
   assert.deepEqual(parseQuickLog("\u20b9120 uber to office"), {
     type: "expense",
     amount: 120,
     category: "Travel",
     note: "uber to office",
+    currency: "INR",
   });
   assert.equal(parseQuickLog("bought shoes for 2499")?.type, "expense");
   assert.deepEqual(parseQuickLog("ran 30 min"), {
@@ -3130,6 +3132,23 @@ assert.deepEqual(
     [8, 8, 3],
   );
   assert.deepEqual(splitDocument("", []), []);
+}
+
+// spending in another currency: noticed in quick log, converted, and the original kept
+{
+  const { parseQuickLog } = await import("@/lib/quick-log");
+  const { codeOf, converted } = await import("@/lib/fx");
+  const q = (t: string) => {
+    const r = parseQuickLog(t);
+    return r?.type === "expense" ? [r.amount, r.currency] : r;
+  };
+  assert.deepEqual(q("spent $12 on lunch"), [12, "USD"]);
+  assert.deepEqual(q("10 euros coffee"), [10, "EUR"]);
+  assert.deepEqual(q("paid 250 for groceries"), [250, null]);
+  assert.deepEqual(q("₹80 chai"), [80, "INR"]);
+  assert.equal(codeOf("₹"), "INR");
+  assert.equal(codeOf("SGD"), "SGD");
+  assert.deepEqual(converted(12, "USD", 83.25, "Lunch"), { amount: 999, note: "USD 12 · Lunch" });
 }
 
 console.log("planner checks passed");

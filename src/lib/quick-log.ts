@@ -5,7 +5,14 @@
  */
 
 export type QuickLog =
-  | { type: "expense"; amount: number; category: string; note: string | null }
+  | {
+      type: "expense";
+      amount: number;
+      category: string;
+      note: string | null;
+      /** the currency typed with it ("$12", "10 euros"), when there was one */
+      currency: string | null;
+    }
   | { type: "workout"; kind: string; minutes: number; note: string | null }
   | { type: "food"; title: string; calories: number | null; protein: number | null };
 
@@ -85,11 +92,22 @@ export function parseQuickLog(text: string): QuickLog | null {
           .replace(/\b(on|for|at)\b\s*$/i, " ")
           .replace(/^\s*(on|for|at)\b/i, " "),
       );
+      const said = (cash?.[0] ?? "").toLowerCase();
+      const currency = /₹|rs|inr|rupee/.test(said)
+        ? "INR"
+        : /\$|bucks|dollar/.test(said)
+          ? "USD"
+          : /€|euro/.test(said)
+            ? "EUR"
+            : /£|pound/.test(said)
+              ? "GBP"
+              : null;
       return {
         type: "expense",
         amount: Math.round(amount * 100) / 100,
         category,
         note: note || null,
+        currency,
       };
     }
   }
