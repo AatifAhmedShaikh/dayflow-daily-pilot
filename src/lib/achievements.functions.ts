@@ -6,7 +6,7 @@ import { loadAchievementData } from "@/lib/api";
 import { readUi } from "@/lib/modes";
 import { daysUntil, isoDate } from "@/lib/time";
 import { wellnessPrefs } from "@/lib/wellness";
-import { friendlyError } from "@/lib/errors";
+import { dbError } from "@/lib/errors";
 
 /**
  * Stores newly earned achievements and weekly challenges. Worked out here from the
@@ -30,7 +30,7 @@ export const unlockAchievements = createServerFn({ method: "POST" })
         .eq("user_id", context.userId)
         .maybeSingle(),
     ]);
-    if (prefs.error) throw new Error(friendlyError(prefs.error));
+    if (prefs.error) throw dbError(prefs.error);
     const ui = readUi(prefs.data?.ui_preferences);
     const result = evaluate(
       {
@@ -54,6 +54,6 @@ export const unlockAchievements = createServerFn({ method: "POST" })
     const saved = await supabaseAdmin
       .from("achievements")
       .upsert(rows, { onConflict: "user_id,key", ignoreDuplicates: true });
-    if (saved.error) throw new Error(friendlyError(saved.error));
+    if (saved.error) throw dbError(saved.error);
     return { added: rows.length };
   });

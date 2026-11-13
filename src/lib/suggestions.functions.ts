@@ -16,7 +16,8 @@ import {
   withTravel,
   type SuggestionPrefs,
 } from "@/lib/scheduler";
-import { readUi } from "@/lib/modes";
+import { readUi, zoneShift } from "@/lib/modes";
+import { localTask } from "@/lib/zone";
 import {
   WEEKDAY_FULL,
   addDays,
@@ -26,7 +27,7 @@ import {
   weekStart,
   weekdayOf,
 } from "@/lib/time";
-import { friendlyError } from "@/lib/errors";
+import { dbError } from "@/lib/errors";
 
 /**
  * The suggestion engine.
@@ -47,6 +48,12 @@ const Input = z.object({
   /** minutes from getTimezoneOffset(), to read timestamps on the person's clock */
   tz: z.number().int().min(-900).max(900).default(0),
   fresh: z.boolean().default(false),
+  /** the device's time zone, so a trip moves the fixed week and tasks like on the device */
+  zone: z
+    .string()
+    .regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/)
+    .max(64)
+    .optional(),
   /** Google Calendar events that day (local minutes), so suggestions stay out of their way */
   busy: z
     .array(
@@ -100,7 +107,7 @@ export const planDay = createServerFn({ method: "POST" })
       const local = (iso: string) => new Date(Date.parse(iso) - data.tz * 60_000).toISOString();
 
       const existing = await db.from("ai_suggestions").select("id,status").eq("date", date);
-      if (existing.error) throw new Error(friendlyError(existing.error));
+      if (existing.error) throw dbError(existing.error);
       if (!data.fresh && existing.data.length)
         return {
           source: "existing",
@@ -113,7 +120,7 @@ export const planDay = createServerFn({ method: "POST" })
           .delete()
           .eq("date", date)
           .eq("status", "pending");
-        if (cleared.error) throw new Error(friendlyError(cleared.error));
+        if (cleared.error) throw dbError(cleared.error);
       }
 
       const [
@@ -161,7 +168,7 @@ export const planDay = createServerFn({ method: "POST" })
         custom,
         dismissed,
       ]) {
-        if (r.error) throw new Error(friendlyError(r.error));
+        if (r.error) throw dbError(r.error);
       }
 
       const wake = fmtTime(profile.data?.wake_time) || "07:00";
@@ -180,17 +187,22 @@ export const planDay = createServerFn({ method: "POST" })
       ]);
       const nameOf = (k: string) => names.get(k) ?? categoryName(k);
 
-      const allTasks = tasks.data ?? [];
+      // on a trip: tasks and the fixed week in the time zone the person is in
+      const ui = readUi(prefsRow.data?.ui_preferences);
+      const allTasks = (tasks.data ?? []).map((t) => (data.zone ? localTask(t, ui, data.zone) : t));
+      const shift = data.zone ? zoneShift(ui, date, data.zone) : 0;
       const dayTasks = allTasks.filter((t) => t.date === date);
       const weekTasks = allTasks.filter((t) => t.date >= week && t.date <= addDays(week, 6));
       const calendarBlocks = asBlocks(data.busy, date);
       // travel time around classes counts as busy, like the classes themselves
-      const { commute, buffer } = readUi(prefsRow.data?.ui_preferences);
-      const travel = withTravel(blocksForDate(blocks.data ?? [], date), commute, buffer).filter(
-        (b) => b.id.startsWith("travel:"),
-      );
+      const { commute, buffer } = ui;
+      const travel = withTravel(
+        blocksForDate(blocks.data ?? [], date, shift),
+        commute,
+        buffer,
+      ).filter((b) => b.id.startsWith("travel:"));
       const dayBlocks = [
-        ...blocksForDate(blocks.data ?? [], date),
+        ...blocksForDate(blocks.data ?? [], date, shift),
         ...travel,
         ...calendarBlocks,
       ].sort((a, b) => a.start_time.localeCompare(b.start_time));
@@ -344,7 +356,7 @@ export const planDay = createServerFn({ method: "POST" })
             { onConflict: "user_id,date,rule_key", ignoreDuplicates: true },
           )
           .select("id");
-        if (saved.error) throw new Error(friendlyError(saved.error));
+        if (saved.error) throw dbError(saved.error);
       }
       return { source, count: chosen.length, note };
     },

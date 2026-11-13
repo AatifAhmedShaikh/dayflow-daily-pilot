@@ -9,8 +9,11 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { useEffect, useState, lazy, type ReactNode } from "react";
+import { keepWaiting, sendUnsent } from "@/lib/unsent";
+import { toast } from "sonner";
 import {
   cacheBelongsToSomeoneElse,
+  cacheOwner,
   forgetCache,
   makePersister,
   persistOptions,
@@ -152,10 +155,21 @@ function RootComponent() {
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       // data saved on this device for someone else is never shown to the next person
       if (session && cacheBelongsToSomeoneElse(session.user.id)) queryClient.clear();
+      // changes kept while the sign-in had run out go now, for the person they belong to
+      if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION"))
+        void sendUnsent(session.user.id).then((sent) => {
+          if (!sent) return;
+          toast.success(
+            `Sent ${sent} ${sent === 1 ? "change" : "changes"} made before you signed in again.`,
+          );
+          void queryClient.invalidateQueries();
+        });
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
       else {
+        // anything still waiting is set aside first; a sign-out on purpose has cleared it
+        keepWaiting(queryClient, cacheOwner());
         queryClient.clear();
         forgetCache();
       }

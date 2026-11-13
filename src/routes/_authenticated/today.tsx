@@ -328,6 +328,7 @@ function TodayPage() {
           date,
           now: isToday ? now : null,
           tz: new Date().getTimezoneOffset(),
+          zone: deviceZone(),
           fresh,
           busy: calendarToday.flatMap((e) =>
             e.start === null || e.end === null ? [] : [{ ...e, start: e.start, end: e.end }],

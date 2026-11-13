@@ -7,13 +7,17 @@
 /** A request that never reached the server: worth trying again, and never the person's fault. */
 export const isNetworkError = (e: unknown) =>
   /failed to fetch|networkerror|load failed|network request failed|fetch failed|internet_disconnected/i.test(
-    String((e as { message?: string } | null)?.message ?? e),
+    raw(e),
   );
+
+// what an error originally said: a DataError keeps it beside its plain message
+const raw = (e: unknown) =>
+  `${(e as { raw?: string } | null)?.raw ?? ""} ${(e as { message?: string } | null)?.message ?? e}`;
 
 /** The sign-in behind a request has run out, or was never there. */
 export const isAuthError = (e: unknown) =>
   /jwt|not signed in|pgrst30[123]|refresh token|invalid claim|auth session missing/i.test(
-    `${(e as { code?: string } | null)?.code ?? ""} ${(e as { message?: string } | null)?.message ?? e}`,
+    `${(e as { code?: string } | null)?.code ?? ""} ${raw(e)}`,
   );
 
 // the look of a message meant for developers, not people
@@ -45,3 +49,20 @@ export function friendlyError(
   }
   return message;
 }
+
+/**
+ * A database error to throw: its message is the plain one, while the original code and text
+ * stay on it, so retrying on a dropped connection and keeping changes when the sign-in has
+ * run out still work.
+ */
+export class DataError extends Error {
+  code: string | undefined;
+  raw: string;
+  constructor(error: { message: string; code?: string | undefined } | null | undefined) {
+    super(friendlyError(error));
+    this.code = error?.code;
+    this.raw = error?.message ?? "";
+  }
+}
+export const dbError = (error: { message: string; code?: string | undefined } | null | undefined) =>
+  new DataError(error);

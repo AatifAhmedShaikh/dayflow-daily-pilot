@@ -87,13 +87,19 @@ function contentPolicy(nonce: string, https: boolean): string {
 
 const newNonce = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
 
-function withSecurityHeaders(request: Request, response: Response, nonce?: string): Response {
+/** Local development and the editor's preview, which runs in a frame and isn't locked down. */
+function isPreview(request: Request): boolean {
   const host = new URL(request.url).hostname;
-  const preview =
+  return (
     host === "localhost" ||
     host === "127.0.0.1" ||
     host.startsWith("id-preview--") ||
-    host.endsWith(".lovableproject.com");
+    host.endsWith(".lovableproject.com")
+  );
+}
+
+function withSecurityHeaders(request: Request, response: Response, nonce?: string): Response {
+  const preview = isPreview(request);
   try {
     const out = new Response(response.body, response);
     out.headers.set("X-Content-Type-Options", "nosniff");
@@ -123,12 +129,18 @@ export default {
     try {
       const handler = await getServerEntry();
       // a fresh one-time value for each page; the router puts it on the page's own scripts
-      const nonce = request.method === "GET" ? newNonce() : undefined;
+      // (the editor's preview gets no content policy, so no nonce either)
+      let nonce = request.method === "GET" && !isPreview(request) ? newNonce() : undefined;
       let forward = request;
       if (nonce) {
-        const headers = new Headers(request.headers);
-        headers.set("x-dayflow-nonce", nonce);
-        forward = new Request(request, { headers });
+        try {
+          const headers = new Headers(request.headers);
+          headers.set("x-dayflow-nonce", nonce);
+          forward = new Request(request, { headers });
+        } catch {
+          // a runtime that can't copy the request still serves the page, with the basic policy
+          nonce = undefined;
+        }
       }
       const response = await handler.fetch(forward, env, ctx);
       return withSecurityHeaders(request, await normalizeCatastrophicSsrResponse(response), nonce);

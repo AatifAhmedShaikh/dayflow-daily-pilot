@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { friendlyError } from "@/lib/errors";
+import { dbError } from "@/lib/errors";
 
 /** Reading photos and planning with the AI: this many in any 24 hours, per person. */
 export const AI_DAILY_LIMIT = 30;
@@ -15,7 +15,7 @@ export async function spendAi(db: SupabaseClient<Database>, userId: string) {
   const { error } = await db.from("ai_usage").insert({ user_id: userId });
   if (!error) return true;
   if (error.message.includes("ai_limit")) return false;
-  throw new Error(friendlyError(error));
+  throw dbError(error);
 }
 
 /** The same, for the photo readers: stops with a plain message when the day's are used up. */

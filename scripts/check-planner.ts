@@ -1538,7 +1538,15 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   const FRI = "2026-10-30";
   // the older phrases never pick up tags, priority or unusual repeats by accident
   const q = (t: string) => {
-    const { everyWeeks, nth, tags, priority, category, estimate: _e, ...rest } = parseQuickAdd(t, FRI);
+    const {
+      everyWeeks,
+      nth,
+      tags,
+      priority,
+      category,
+      estimate: _e,
+      ...rest
+    } = parseQuickAdd(t, FRI);
     assert.deepEqual(
       { everyWeeks, nth, tags, priority, category },
       { everyWeeks: 1, nth: null, tags: [], priority: null, category: null },
@@ -2985,7 +2993,9 @@ assert.deepEqual(
     "no maths revision on or after the maths exam",
   );
   const minutes = (id: string) =>
-    sessions.filter((x) => x.examId === id).reduce((m, x) => m + toMinutes(x.end_time) - toMinutes(x.start_time), 0);
+    sessions
+      .filter((x) => x.examId === id)
+      .reduce((m, x) => m + toMinutes(x.end_time) - toMinutes(x.start_time), 0);
   assert.equal(minutes("maths"), 180);
   assert.equal(minutes("physics"), 180);
 }
@@ -3019,7 +3029,10 @@ assert.deepEqual(
     name: (k) => k,
   });
   const at = (id: string) => b.plan.find((x) => x.task?.id === id);
-  assert.ok(at("draft") && at("submit") && at("submit")!.start >= at("draft")!.end, "submit after draft");
+  assert.ok(
+    at("draft") && at("submit") && at("submit")!.start >= at("draft")!.end,
+    "submit after draft",
+  );
   assert.ok(at("notes") && at("notes")!.start >= 19 * 60 + 10, "notes after the fixed-time call");
 }
 
@@ -3037,17 +3050,27 @@ assert.deepEqual(
   assert.equal(essay.estimate, 120);
   assert.equal(essay.start, null);
   assert.equal(parseQuickAdd("Call bank !!", FRI).priority, 2);
-  assert.equal(parseQuickAdd("Gym 6pm for 90 min", FRI).estimate, null, "a timed task has its time");
+  assert.equal(
+    parseQuickAdd("Gym 6pm for 90 min", FRI).estimate,
+    null,
+    "a timed task has its time",
+  );
 
   const lab = parseQuickAdd("Lab report every other Thursday", FRI);
   assert.equal(lab.title, "Lab report");
   assert.deepEqual([lab.repeat, lab.everyWeeks, lab.nth], [[4], 2, null]);
   const fortnight = parseQuickAdd("Team sync every 3 weeks on mon 10am", FRI);
-  assert.deepEqual([fortnight.title, fortnight.repeat, fortnight.everyWeeks, fortnight.start], ["Team sync", [1], 3, "10:00"]);
+  assert.deepEqual(
+    [fortnight.title, fortnight.repeat, fortnight.everyWeeks, fortnight.start],
+    ["Team sync", [1], 3, "10:00"],
+  );
   assert.deepEqual(parseQuickAdd("Review budget every other week", FRI).everyWeeks, 2);
 
   const rent = parseQuickAdd("Pay rent first Monday of the month", FRI);
-  assert.deepEqual([rent.title, rent.repeat, rent.nth, rent.date], ["Pay rent", [1], 1, "2026-11-02"]);
+  assert.deepEqual(
+    [rent.title, rent.repeat, rent.nth, rent.date],
+    ["Pay rent", [1], 1, "2026-11-02"],
+  );
   const club = parseQuickAdd("Book club last friday", FRI);
   assert.deepEqual([club.repeat, club.nth, club.date], [[5], -1, "2026-10-30"]);
 
@@ -3122,11 +3145,20 @@ assert.deepEqual(
   const { splitDocument } = await import("@/lib/file-reader");
   const unit = (n: number) => `Unit ${n}\n${"x".repeat(30_000)}`;
   const text = Array.from({ length: 7 }, (_, i) => unit(i + 1)).join("\n\n");
-  const parts = splitDocument(text, Array.from({ length: 19 }, (_, i) => `img${i}`));
+  const parts = splitDocument(
+    text,
+    Array.from({ length: 19 }, (_, i) => `img${i}`),
+  );
   const texts = parts.filter((p) => p.text);
-  assert.ok(texts.every((p) => p.text.length <= 80_000), "a text part is too long");
+  assert.ok(
+    texts.every((p) => p.text.length <= 80_000),
+    "a text part is too long",
+  );
   assert.equal(texts.map((p) => p.text).join(""), text, "nothing lost or repeated");
-  assert.ok(texts.slice(1).every((p) => p.text.startsWith("\n\nUnit")), "parts break between units");
+  assert.ok(
+    texts.slice(1).every((p) => p.text.startsWith("\n\nUnit")),
+    "parts break between units",
+  );
   assert.deepEqual(
     parts.filter((p) => p.images.length).map((p) => p.images.length),
     [8, 8, 3],
@@ -3181,12 +3213,22 @@ assert.deepEqual(
 // a goal over a month counts the whole month, and paces against the days gone
 {
   const { computeBalance } = await import("@/lib/balance");
-  const goal = { id: "g", category: "study", category_key: "study", target_value: 10, target_unit: "hours" } as Goal;
+  const goal = {
+    id: "g",
+    category: "study",
+    category_key: "study",
+    target_value: 10,
+    target_unit: "hours",
+  } as Goal;
   const done = (date: string, s: string, e: string) =>
     task(date, s, e, { status: "done", category_key: "study", category: "study" });
   const [row] = computeBalance(
     [goal],
-    [done("2026-11-02", "09:00", "11:00"), done("2026-11-20", "09:00", "10:00"), done("2026-10-31", "09:00", "12:00")],
+    [
+      done("2026-11-02", "09:00", "11:00"),
+      done("2026-11-20", "09:00", "10:00"),
+      done("2026-10-31", "09:00", "12:00"),
+    ],
     [],
     { today: "2026-11-16", range: { from: "2026-11-01", to: "2026-11-30" } },
   );
@@ -3199,14 +3241,80 @@ assert.deepEqual(
 {
   const { friendlyError } = await import("@/lib/errors");
   const f = (code: string, message: string) => friendlyError({ code, message });
-  assert.equal(f("23505", "duplicate key value violates unique constraint \"x\""), "That's already saved.");
-  assert.match(f("42501", "new row violates row-level security policy for table \"tasks\""), /don't have access/);
+  assert.equal(
+    f("23505", 'duplicate key value violates unique constraint "x"'),
+    "That's already saved.",
+  );
+  assert.match(
+    f("42501", 'new row violates row-level security policy for table "tasks"'),
+    /don't have access/,
+  );
   assert.match(friendlyError({ message: "TypeError: Failed to fetch" }), /connection dropped/);
   assert.match(f("PGRST301", "JWT expired"), /sign-in has run out/);
-  assert.equal(f("P0001", "A task can only wait on another of your own tasks"), "A task can only wait on another of your own tasks");
-  assert.match(f("22P02", "invalid input syntax for type uuid: \"x\""), /values isn't allowed/);
-  assert.equal(friendlyError({ message: 'column "x" does not exist' }), "Something went wrong there. Try again.");
-  assert.equal(friendlyError({ message: "That isn't a Canvas, Moodle, Blackboard or Brightspace calendar link." }), "That isn't a Canvas, Moodle, Blackboard or Brightspace calendar link.");
+  assert.equal(
+    f("P0001", "A task can only wait on another of your own tasks"),
+    "A task can only wait on another of your own tasks",
+  );
+  assert.match(f("22P02", 'invalid input syntax for type uuid: "x"'), /values isn't allowed/);
+  assert.equal(
+    friendlyError({ message: 'column "x" does not exist' }),
+    "Something went wrong there. Try again.",
+  );
+  assert.equal(
+    friendlyError({
+      message: "That isn't a Canvas, Moodle, Blackboard or Brightspace calendar link.",
+    }),
+    "That isn't a Canvas, Moodle, Blackboard or Brightspace calendar link.",
+  );
+}
+
+// tasks on a trip: home tasks move into local time; ones set while away stay put
+{
+  const { localTask, zoneForNewTimes, viewingZone } = await import("@/lib/zone");
+  const away = { homeZone: "Asia/Kolkata", zoneView: "local" as const };
+  const gym = { date: "2026-11-16", start_time: "18:00:00", end_time: "19:00:00", zone: null };
+  assert.deepEqual(localTask(gym, away, "Asia/Dubai"), {
+    ...gym,
+    start_time: "16:30",
+    end_time: "17:30",
+  });
+  assert.deepEqual(
+    localTask(gym, { ...away, zoneView: "home" }, "Asia/Dubai"),
+    gym,
+    "home times chosen",
+  );
+  assert.deepEqual(localTask(gym, away, "Asia/Kolkata"), gym, "at home nothing moves");
+  const there = { ...gym, zone: "Asia/Dubai" };
+  assert.deepEqual(localTask(there, away, "Asia/Dubai"), there, "set while away, shown as set");
+  assert.deepEqual(
+    localTask(there, away, "Asia/Kolkata"),
+    { ...there, start_time: "19:30", end_time: "20:30" },
+    "back home, it shows in home time",
+  );
+  const early = { date: "2026-11-16", start_time: "00:30:00", end_time: "01:00:00", zone: null };
+  assert.deepEqual(localTask(early, away, "Asia/Dubai"), {
+    ...early,
+    date: "2026-11-15",
+    start_time: "23:00",
+    end_time: "23:30",
+  });
+  assert.equal(zoneForNewTimes(away, "Asia/Dubai"), "Asia/Dubai");
+  assert.equal(zoneForNewTimes(away, "Asia/Kolkata"), null);
+  assert.equal(zoneForNewTimes({ ...away, zoneView: "home" }, "Asia/Dubai"), null);
+  assert.equal(viewingZone({ homeZone: null, zoneView: "local" }, "Asia/Dubai"), null);
+}
+
+// a plain message never hides what kind of error it was: retries and kept changes rely on it
+{
+  const { dbError, isAuthError, isNetworkError } = await import("@/lib/errors");
+  const dropped = dbError({ message: "TypeError: Failed to fetch" });
+  assert.match(dropped.message, /connection dropped/);
+  assert.ok(isNetworkError(dropped), "a dropped connection is still retried");
+  const expired = dbError({ code: "PGRST301", message: "JWT expired" });
+  assert.match(expired.message, /sign-in has run out/);
+  assert.ok(isAuthError(expired), "an expired sign-in still keeps the change");
+  assert.ok(!isAuthError(dbError({ code: "23505", message: "duplicate key" })));
+  assert.ok(!isNetworkError(dbError({ code: "23505", message: "duplicate key" })));
 }
 
 console.log("planner checks passed");

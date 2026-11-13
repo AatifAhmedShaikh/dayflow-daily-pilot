@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
+import { dropUnsent } from "@/lib/unsent";
 import { supabase } from "@/integrations/supabase/client";
 import { forgetGuest, restoreGuest } from "@/lib/guest";
 
@@ -33,6 +34,8 @@ export async function signOut(): Promise<boolean> {
     if (!sure) return false;
     forgetGuest();
   }
+  // signing out on purpose leaves nothing behind to be sent later
+  dropUnsent();
   await supabase.auth.signOut();
   return true;
 }

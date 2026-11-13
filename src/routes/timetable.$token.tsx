@@ -6,7 +6,7 @@ import { DFButton } from "@/components/dayflow/Button";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { WEEKDAY_FULL } from "@/lib/time";
-import { friendlyError } from "@/lib/errors";
+import { dbError } from "@/lib/errors";
 
 type SharedBlock = {
   title: string;
@@ -40,7 +40,7 @@ function SharedTimetablePage() {
     queryFn: async () => {
       if (!/^[0-9a-f]{64}$/.test(token)) return null;
       const { data, error } = await supabase.rpc("shared_timetable", { share_token: token });
-      if (error) throw new Error(friendlyError(error));
+      if (error) throw dbError(error);
       return (data as SharedTimetable | null) ?? null;
     },
   });
@@ -53,7 +53,7 @@ function SharedTimetablePage() {
     mutationFn: async (blocks: SharedBlock[]) => {
       const uid = session.data!;
       const mine = await supabase.from("timetable_blocks").select("title,weekday,start_time");
-      if (mine.error) throw new Error(friendlyError(mine.error));
+      if (mine.error) throw dbError(mine.error);
       const have = new Set(
         (mine.data ?? []).map((b) => `${b.title}|${b.weekday}|${b.start_time.slice(0, 5)}`),
       );
@@ -72,7 +72,7 @@ function SharedTimetablePage() {
         }));
       if (rows.length) {
         const { error } = await supabase.from("timetable_blocks").insert(rows);
-        if (error) throw new Error(friendlyError(error));
+        if (error) throw dbError(error);
       }
       return rows.length;
     },

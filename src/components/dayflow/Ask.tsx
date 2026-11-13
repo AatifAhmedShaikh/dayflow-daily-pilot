@@ -11,7 +11,7 @@ import { ASK_LIMIT } from "@/lib/ask-limit";
 import { eventsOn } from "@/lib/calendar";
 import { categoryPayload } from "@/lib/categories";
 import { askGreeting, callName } from "@/lib/personal";
-import { addDays, isoDate, longDate, nowMinutes } from "@/lib/time";
+import { addDays, isoDate, longDate, nowMinutes, deviceZone } from "@/lib/time";
 
 const STARTERS = [
   "What should I focus on today?",
@@ -73,6 +73,7 @@ export function AskDayFlow() {
         question: text,
         today,
         now: nowMinutes(),
+        zone: deviceZone(),
         history: turns.slice(-4).map((t) => ({ q: t.q, a: t.r.answer })),
         busy: Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap((date) =>
           eventsOn(calendar.events, date).flatMap((e) =>

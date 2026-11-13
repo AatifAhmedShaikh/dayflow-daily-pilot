@@ -58,6 +58,9 @@ export function cacheBelongsToSomeoneElse(userId: string): boolean {
   return owner !== null && owner !== userId;
 }
 
+/** Who the data saved on this device belongs to, if anyone. */
+export const cacheOwner = () => storage()?.getItem(OWNER_KEY) ?? null;
+
 export function forgetCache() {
   const store = storage();
   store?.removeItem(CACHE_KEY);

@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
@@ -9,11 +9,14 @@ import {
   TASK_CREATE,
   TASK_UPDATE,
   createTask,
+  isAuthError,
   isNetworkError,
   removeOwn,
   saveOwn,
   updateTask,
 } from "@/lib/api";
+import { cacheOwner } from "@/lib/offline";
+import { keepUnsent, keepable } from "@/lib/unsent";
 
 /**
  * The one-time value that lets this page's own inline scripts run under the content
@@ -30,6 +33,13 @@ export const getRouter = () => {
   // what was just loaded is reused for half a minute, so moving between pages doesn't ask
   // the database for the same rows again; anything the person changes refreshes at once
   const queryClient = new QueryClient({
+    // a change refused because the sign-in ran out is kept and sent after signing in again
+    mutationCache: new MutationCache({
+      onError: (error, vars, _ctx, mutation) => {
+        if (isAuthError(error) && keepable(mutation.options.mutationKey))
+          keepUnsent([{ key: mutation.options.mutationKey, vars }], cacheOwner());
+      },
+    }),
     defaultOptions: {
       queries: { staleTime: 30_000 },
       // a save that didn't reach the server on patchy signal is tried again, a few times
