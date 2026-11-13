@@ -70,17 +70,26 @@ export function Launchpad({
   async function applyPlan() {
     try {
       await Promise.all(
-        proposed.map((b) =>
-          taskM.update.mutateAsync({
-            id: b.task!.id,
-            date,
-            start_time: fromMinutes(b.start),
-            end_time: fromMinutes(b.end),
-          }),
-        ),
+        proposed.map((b) => {
+          const t = b.task!;
+          const times = { date, start_time: fromMinutes(b.start), end_time: fromMinutes(b.end) };
+          // a split task keeps its first part; each later part becomes a task of its own
+          return b.part && b.part.n > 1
+            ? taskM.create.mutateAsync({
+                ...times,
+                title: `${t.title} (part ${b.part.n} of ${b.part.of})`,
+                category: t.category,
+                category_key: t.category_key,
+                priority: t.priority,
+                deadline_id: t.deadline_id,
+                source: "manual",
+                status: "planned",
+              })
+            : taskM.update.mutateAsync({ id: t.id, ...times });
+        }),
       );
       toast.success(
-        `Done. ${proposed.length} task${proposed.length === 1 ? " is" : "s are"} on your timeline${name ? `, ${name}` : ""}.`,
+        `Done. ${proposed.length} ${proposed.length === 1 ? "block is" : "blocks are"} on your timeline${name ? `, ${name}` : ""}.`,
       );
     } catch (e) {
       toast.error((e as Error).message);

@@ -2874,4 +2874,109 @@ assert.deepEqual(
   assert.deepEqual(full, [{ id: "x", date: TUE, start_time: null, end_time: null }]);
 }
 
+// breathing room around classes, and none where travel already covers it
+{
+  const { withTravel } = await import("@/lib/scheduler");
+  const padded = withTravel(
+    [block(1, "09:00", "10:00"), block(1, "10:20", "11:00"), block(1, "13:00", "14:00")],
+    0,
+    15,
+  ).filter((b) => b.title === "Buffer");
+  assert.deepEqual(
+    padded.map((b) => [b.start_time, b.end_time]),
+    [
+      ["08:45", "09:00"],
+      ["10:00", "10:15"],
+      ["10:15", "10:20"],
+      ["11:00", "11:15"],
+      ["12:45", "13:00"],
+      ["14:00", "14:15"],
+    ],
+  );
+  const withCommute = withTravel([block(1, "09:00", "10:00")], 30, 15);
+  assert.deepEqual(
+    withCommute.map((b) => b.title),
+    ["Travel", "Class", "Travel"],
+    "travel covers the ends of the day",
+  );
+}
+
+// deep work goes in the focus hours, light jobs late, and a long task is split over gaps
+{
+  const { buildBriefing } = await import("@/lib/briefing");
+  const plan = buildBriefing({
+    date: MON,
+    now: 7 * 60,
+    tasks: [
+      task(MON, null, null, { title: "Essay", category_key: "study", priority: 1 }),
+      task(MON, null, null, { title: "Laundry", category_key: "chores", priority: 3 }),
+    ],
+    overdue: [],
+    dayBlocks: [block(1, "08:00", "09:00"), block(1, "12:00", "17:00")],
+    deadlines: [],
+    balance: [],
+    wake: "07:00",
+    sleep: "22:00",
+    name: (k) => k,
+    usual: (t) => (t.category_key === "study" ? 60 : 30),
+    windows: { focus: { from: 9 * 60, to: 12 * 60 }, lightFrom: 19 * 60 },
+  }).plan.filter((b) => b.kind === "proposed");
+  const at = (title: string) => plan.find((b) => b.title === title)?.start;
+  assert.ok(at("Essay")! >= 9 * 60 && at("Essay")! < 12 * 60, "essay in the focus hours");
+  assert.ok(at("Laundry")! >= 19 * 60, "laundry after the light-jobs time");
+
+  const split = buildBriefing({
+    date: MON,
+    now: 7 * 60,
+    tasks: [task(MON, null, null, { title: "Thesis", category_key: "study", priority: 1 })],
+    overdue: [],
+    dayBlocks: [block(1, "09:00", "10:00"), block(1, "11:30", "14:00"), block(1, "15:30", "22:00")],
+    deadlines: [],
+    balance: [],
+    wake: "07:00",
+    sleep: "22:00",
+    name: (k) => k,
+    usual: () => 180,
+  }).plan.filter((b) => b.kind === "proposed");
+  assert.ok(split.length >= 2, "a three hour task with no three hour gap is split");
+  assert.equal(
+    split.reduce((m, b) => m + b.end - b.start, 0),
+    180,
+    "the parts add up to the whole",
+  );
+  assert.deepEqual(
+    split.map((b) => b.part?.n),
+    split.map((_, i) => i + 1),
+  );
+}
+
+// several exams: revision interleaves and the nearer exam is never starved
+{
+  const { planExams } = await import("@/lib/scheduler");
+  const { sessions, short } = planExams({
+    exams: [
+      { id: "maths", title: "Maths", date: addDays(MON, 2), minutes: 180 },
+      { id: "physics", title: "Physics", date: addDays(MON, 4), minutes: 180 },
+    ],
+    from: MON,
+    blocks: [],
+    tasksByDate: {},
+    wake: "08:00",
+    sleep: "22:00",
+    dailyCap: 180,
+    sessionMax: 60,
+  });
+  assert.deepEqual(short, {}, "everything fits");
+  const first = sessions.filter((x) => x.date === MON).map((x) => x.examId);
+  assert.ok(first.includes("maths") && first.includes("physics"), "both subjects on day one");
+  assert.ok(
+    sessions.every((x) => x.examId !== "maths" || x.date < addDays(MON, 2)),
+    "no maths revision on or after the maths exam",
+  );
+  const minutes = (id: string) =>
+    sessions.filter((x) => x.examId === id).reduce((m, x) => m + toMinutes(x.end_time) - toMinutes(x.start_time), 0);
+  assert.equal(minutes("maths"), 180);
+  assert.equal(minutes("physics"), 180);
+}
+
 console.log("planner checks passed");

@@ -88,6 +88,12 @@ export type UiPrefs = {
   commute: number;
   /** when something runs over, move the rest of the day without asking first */
   autoReplan: boolean;
+  /** minutes kept free around each class or meeting, for getting from one place to the next */
+  buffer: number;
+  /** when deep work goes best; plans put study and work here first */
+  focusHours: { from: string; to: string } | null;
+  /** from this time, only light jobs get planned */
+  lightFrom: string | null;
   /** rough location for the weather on Today, when switched on */
   weather: { lat: number; lon: number } | null;
   money: MoneyPrefs;
@@ -174,6 +180,18 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
         ? Math.round(r.commute)
         : 0,
     autoReplan: r.autoReplan === true,
+    buffer:
+      typeof r.buffer === "number" && r.buffer >= 0 && r.buffer <= 60 ? Math.round(r.buffer) : 0,
+    focusHours:
+      typeof r.focusHours?.from === "string" &&
+      typeof r.focusHours?.to === "string" &&
+      /^\d{2}:\d{2}$/.test(r.focusHours.from) &&
+      /^\d{2}:\d{2}$/.test(r.focusHours.to) &&
+      r.focusHours.from < r.focusHours.to
+        ? { from: r.focusHours.from, to: r.focusHours.to }
+        : null,
+    lightFrom:
+      typeof r.lightFrom === "string" && /^\d{2}:\d{2}$/.test(r.lightFrom) ? r.lightFrom : null,
     pronouns:
       r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
     vacation:

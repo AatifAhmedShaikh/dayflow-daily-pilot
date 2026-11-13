@@ -2,7 +2,8 @@ import type { Block, Deadline, Task } from "@/lib/api";
 import type { BalanceRow } from "@/lib/balance";
 import type { Holiday } from "@/lib/holidays";
 import type { MoodReport } from "@/lib/mood";
-import { freeGaps, nextFreeSlot, taskSpan, type Gap } from "@/lib/scheduler";
+import { categoryGroup } from "@/lib/planner-rules";
+import { freeGaps, nextFreeSlot, taskLength, taskSpan, type Gap } from "@/lib/scheduler";
 import { WEEKDAY_FULL, daysUntil, fmtDuration, toMinutes, weekdayOf } from "@/lib/time";
 
 export type Mission = {
@@ -20,6 +21,8 @@ export type PlanBlock = {
   end: number;
   kind: "fixed" | "task" | "proposed";
   task?: Task;
+  /** a task too long for any one gap is split: which part this is, of how many */
+  part?: { n: number; of: number };
 };
 export type Briefing = {
   missions: Mission[];
@@ -39,10 +42,6 @@ const DEADLINE_VERB: Partial<Record<Deadline["type"], string>> = {
 };
 
 const isOpen = (t: Task) => t.status === "planned" || t.status === "paused";
-const minutesOf = (t: Task) => {
-  const span = taskSpan(t);
-  return span ? Math.min(180, span.end - span.start) : 45;
-};
 
 type Ctx = { date: string; deadlines: Deadline[]; behind: Set<string> };
 
@@ -99,7 +98,13 @@ export function buildBriefing(a: {
   wake: string;
   sleep: string;
   name: (key: string) => string;
+  /** typical minutes for a kind of task, from history */
+  usual?: (t: Task) => number | null;
+  /** minutes of the day: when deep work goes best, and from when only light jobs fit */
+  windows?: { focus: { from: number; to: number } | null; lightFrom: number | null };
 }): Briefing {
+  // its own time or estimate, else what that kind of task usually takes, four hours at most
+  const minutesOf = (t: Task) => Math.min(240, taskLength(t, a.usual?.(t) ?? null));
   const behind = new Set(a.balance.filter((r) => r.status === "behind").map((r) => r.categoryKey));
   const ctx: Ctx = { date: a.date, deadlines: a.deadlines, behind };
   const carryOver = a.overdue.filter(isOpen).sort((x, y) => y.date.localeCompare(x.date));
@@ -229,14 +234,69 @@ export function buildBriefing(a: {
     if (span) plan.push({ key: t.id, title: t.title, ...span, kind: "task", task: t });
   }
   const busy: Gap[] = [];
+  const kind = (t: Task) => categoryGroup(t.category_key ?? t.category);
+  const focus = a.windows?.focus ?? null;
+  const lightFrom = a.windows?.lightFrom ?? null;
+  const slotFor = (t: Task, length: number) => {
+    // deep work goes into the hours you're sharpest, light jobs after you've said they fit
+    if (focus && kind(t) === "work") {
+      const s = nextFreeSlot(
+        a.dayBlocks,
+        kept,
+        a.wake,
+        a.sleep,
+        length,
+        Math.max(after, focus.from),
+        busy,
+      );
+      if (s && toMinutes(s.end) <= focus.to) return s;
+    }
+    if (lightFrom !== null && kind(t) === "chores") {
+      const s = nextFreeSlot(
+        a.dayBlocks,
+        kept,
+        a.wake,
+        a.sleep,
+        length,
+        Math.max(after, lightFrom),
+        busy,
+      );
+      if (s) return s;
+    }
+    return nextFreeSlot(a.dayBlocks, kept, a.wake, a.sleep, length, after, busy);
+  };
   for (const t of toPlace) {
     if (postponed.has(t.id)) continue;
-    const slot = nextFreeSlot(a.dayBlocks, kept, a.wake, a.sleep, minutesOf(t), after, busy);
-    if (!slot) continue;
-    const start = toMinutes(slot.start);
-    const end = toMinutes(slot.end);
-    busy.push({ start, end: end + 10 });
-    plan.push({ key: t.id, title: t.title, start, end, kind: "proposed", task: t });
+    const slot = slotFor(t, minutesOf(t));
+    if (slot) {
+      const start = toMinutes(slot.start);
+      const end = toMinutes(slot.end);
+      busy.push({ start, end: end + 10 });
+      plan.push({ key: t.id, title: t.title, start, end, kind: "proposed", task: t });
+      continue;
+    }
+    // too long for any single gap: split it over the gaps there are, half an hour at least
+    const parts: Gap[] = [];
+    let left = minutesOf(t);
+    for (const g of freeGaps(a.dayBlocks, kept, a.wake, a.sleep, 35, { after, busy })) {
+      if (left <= 0) break;
+      const take = Math.min(left, g.end - g.start - 5);
+      if (take < 30) continue;
+      parts.push({ start: g.start + 5, end: g.start + 5 + take });
+      left -= take;
+    }
+    if (parts.length < 2 || left > 0) continue;
+    parts.forEach((p, i) => {
+      busy.push({ start: p.start, end: p.end + 10 });
+      plan.push({
+        key: `${t.id}:${i}`,
+        title: `${t.title} (part ${i + 1} of ${parts.length})`,
+        ...p,
+        kind: "proposed",
+        task: t,
+        part: { n: i + 1, of: parts.length },
+      });
+    });
   }
   plan.sort((x, y) => x.start - y.start);
 

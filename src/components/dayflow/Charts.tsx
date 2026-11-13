@@ -166,10 +166,11 @@ export function Columns({
             )}
           </div>
         )}
-        <div className="absolute inset-0 flex items-end gap-[2px]">
+        <div role="list" className="absolute inset-0 flex items-end gap-[2px]">
           {columns.map((c) => (
             <div
               key={c.key}
+              role="listitem"
               tabIndex={0}
               aria-label={`${c.label}: ${format(c.value)}`}
               className="group relative flex h-full flex-1 items-end outline-none"

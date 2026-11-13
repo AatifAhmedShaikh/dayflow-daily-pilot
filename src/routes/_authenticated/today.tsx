@@ -9,6 +9,7 @@ import { ShareDay } from "@/components/dayflow/ShareDay";
 import { DFButton } from "@/components/dayflow/Button";
 import { Launchpad } from "@/components/dayflow/Launchpad";
 import { ModePanel, ModeSwitcher } from "@/components/dayflow/ModePanel";
+import { BalanceExams } from "@/components/dayflow/ExamPlanner";
 import { MoodCard } from "@/components/dayflow/MoodCard";
 import { NotificationNudge } from "@/components/dayflow/NotificationNudge";
 import { GuestNudge } from "@/components/dayflow/GuestNudge";
@@ -50,8 +51,10 @@ import {
   useUpdateUi,
   type Suggestion,
   type Task,
+  useHistory,
   useOwn,
 } from "@/lib/api";
+import { realDurations } from "@/lib/analytics";
 import { computeBalance } from "@/lib/balance";
 import { buildBriefing, type Mission } from "@/lib/briefing";
 import { asBlocks, eventsOn } from "@/lib/calendar";
@@ -177,21 +180,27 @@ function TodayPage() {
 
   // the timetable plus their own Google Calendar, if they've switched it on
   const calendarToday = useMemo(() => eventsOn(calendar.events, date), [calendar.events, date]);
+  // how long each kind of task really takes, from what's been finished lately
+  const history = useHistory(addDays(today, -56), today);
+  const usual = useMemo(() => {
+    const by = new Map(realDurations(history.data?.tasks ?? []).map((r) => [r.key, r.actual]));
+    return (t: Task) => by.get(t.category_key ?? t.category) ?? null;
+  }, [history.data]);
   const dayBlocks = useMemo(
     () =>
       [
-        ...withTravel(blocksForDate(blocks.data ?? [], date), ui.commute),
+        ...withTravel(blocksForDate(blocks.data ?? [], date), ui.commute, ui.buffer),
         ...asBlocks(calendarToday, date),
       ].sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time)),
-    [blocks.data, calendarToday, date, ui.commute],
+    [blocks.data, calendarToday, date, ui.commute, ui.buffer],
   );
   const tomorrowBlocks = useMemo(() => {
     const d = addDays(date, 1);
     return [
-      ...withTravel(blocksForDate(blocks.data ?? [], d), ui.commute),
+      ...withTravel(blocksForDate(blocks.data ?? [], d), ui.commute, ui.buffer),
       ...asBlocks(eventsOn(calendar.events, d), d),
     ];
-  }, [blocks.data, calendar.events, date, ui.commute]);
+  }, [blocks.data, calendar.events, date, ui.commute, ui.buffer]);
   const pendingSuggestions = useMemo(
     () => (suggestions.data ?? []).filter((s) => s.status === "pending"),
     [suggestions.data],
@@ -204,8 +213,17 @@ function TodayPage() {
   // on a low-energy day, plan for a bit less than the clock says is free
   const tired = energyLevel((moods.data ?? []).find((m) => m.date === date)?.energy) === "low";
   const load = useMemo(
-    () => dayLoad(dayBlocks, tasks.data ?? [], wake, sleep, isToday ? now : null, tired ? 0.8 : 1),
-    [dayBlocks, tasks.data, wake, sleep, isToday, now, tired],
+    () =>
+      dayLoad(
+        dayBlocks,
+        tasks.data ?? [],
+        wake,
+        sleep,
+        isToday ? now : null,
+        tired ? 0.8 : 1,
+        usual,
+      ),
+    [dayBlocks, tasks.data, wake, sleep, isToday, now, tired, usual],
   );
   // late in the evening there's nothing useful to say about fitting more in
   const showLoad =
@@ -266,6 +284,13 @@ function TodayPage() {
             wake,
             sleep,
             name: (k) => categories.find(k).name,
+            usual,
+            windows: {
+              focus: ui.focusHours
+                ? { from: toMinutes(ui.focusHours.from), to: toMinutes(ui.focusHours.to) }
+                : null,
+              lightFrom: ui.lightFrom ? toMinutes(ui.lightFrom) : null,
+            },
           })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -281,6 +306,9 @@ function TodayPage() {
       mood,
       wake,
       sleep,
+      usual,
+      ui.focusHours,
+      ui.lightFrom,
       categories.items,
       holidayQ.holidays,
     ],
@@ -450,7 +478,7 @@ function TodayPage() {
         .map((c) => list.find((t) => t.id === c.id)!)
         .filter(Boolean),
       tomorrow,
-      withTravel(blocksForDate(blocks.data ?? [], tomorrow), ui.commute),
+      withTravel(blocksForDate(blocks.data ?? [], tomorrow), ui.commute, ui.buffer),
       tomorrowTasks.data ?? [],
       wake,
       sleep,
@@ -677,6 +705,10 @@ function TodayPage() {
     (deadlines.data ?? []).find((d) => d.type === "exam" && daysUntil(d.date, date) <= 14) ??
     (deadlines.data ?? []).find((d) => daysUntil(d.date, date) <= 7);
   const examSessions = (planTasks.data ?? []).filter((t) => exam && t.deadline_id === exam.id);
+  // more than one exam in the next three weeks: offer one plan for all of them
+  const upcomingExams = (deadlines.data ?? []).filter(
+    (d) => d.type === "exam" && d.date > date && daysUntil(d.date, date) <= 21,
+  );
   const examToday = examSessions.filter((t) => t.date === date && t.status !== "done");
 
   /** A new task in the next free hour of the day on screen. */
@@ -1268,6 +1300,11 @@ function TodayPage() {
                   <p className="mt-1 text-body-sm text-inksoft">
                     No revision plan yet. DayFlow can spread it around your timetable.
                   </p>
+                )}
+                {upcomingExams.length > 1 && (
+                  <div className="mt-3">
+                    <BalanceExams exams={upcomingExams} />
+                  </div>
                 )}
                 <Link
                   to="/month"

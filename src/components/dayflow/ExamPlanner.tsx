@@ -14,7 +14,7 @@ import {
 } from "@/lib/api";
 import { readDocument } from "@/lib/file-reader";
 import { readSyllabus } from "@/lib/ocr.functions";
-import { planStudySessions, type StudyItem } from "@/lib/scheduler";
+import { planExams, planStudySessions, type StudyItem } from "@/lib/scheduler";
 import {
   addDays,
   daysUntil,
@@ -23,6 +23,7 @@ import {
   isoDate,
   longDate,
   nowMinutes,
+  toMinutes,
 } from "@/lib/time";
 
 type Topic = { title: string; hours: number };
@@ -413,3 +414,126 @@ export function ExamPlanner({
 
 const labelClass = "field-label";
 const inputClass = "field w-full";
+
+/**
+ * Several exams close together: one plan that interleaves revision for all of them,
+ * giving each slot to whichever subject is most behind for the days it has left.
+ */
+export function BalanceExams({ exams }: { exams: Deadline[] }) {
+  const [open, setOpen] = useState(false);
+  const [hours, setHours] = useState<Record<string, number>>({});
+  const today = isoDate();
+  const until = exams.reduce((m, e) => (e.date > m ? e.date : m), today);
+  const profile = useProfile();
+  const blocks = useBlocks();
+  const tasks = useTasks(today, until);
+  const savePlan = useSavePlan();
+  const ids = new Set(exams.map((e) => e.id));
+
+  const plan = useMemo(() => {
+    const byDate: Record<string, Task[]> = {};
+    for (const t of tasks.data ?? []) {
+      // these exams' unfinished sessions are about to be replaced
+      if (t.deadline_id && ids.has(t.deadline_id) && t.status === "planned") continue;
+      (byDate[t.date] ??= []).push(t);
+    }
+    return planExams({
+      exams: exams.map((e) => ({
+        id: e.id,
+        title: e.title,
+        date: e.date,
+        minutes: (hours[e.id] ?? 6) * 60,
+      })),
+      from: today,
+      blocks: blocks.data ?? [],
+      tasksByDate: byDate,
+      wake: fmtTime(profile.data?.wake_time) || "07:00",
+      sleep: fmtTime(profile.data?.sleep_time) || "23:00",
+      now: nowMinutes(),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exams, hours, tasks.data, blocks.data, profile.data, today]);
+
+  async function save() {
+    try {
+      for (const e of exams)
+        await savePlan.mutateAsync({
+          deadlineId: e.id,
+          rows: plan.sessions
+            .filter((s) => s.examId === e.id)
+            .map((s) => ({
+              title: s.title.slice(0, 120),
+              date: s.date,
+              start_time: s.start_time,
+              end_time: s.end_time,
+              category: "study" as const,
+              category_key: "study",
+              source: "exam_plan" as const,
+              status: "planned" as const,
+              priority: 1,
+            })),
+        });
+      toast.success(`${plan.sessions.length} sessions across ${exams.length} exams.`);
+      setOpen(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The plan didn't save. Try again.");
+    }
+  }
+
+  return (
+    <>
+      <DFButton size="sm" variant="outline" onClick={() => setOpen(true)}>
+        Balance all {exams.length} exams
+      </DFButton>
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Revise for every exam"
+        description="Sessions alternate between subjects, and the one most behind for its date goes first. Your fixed week and plans stay as they are."
+      >
+        <ul className="divide-y divide-line">
+          {exams.map((e) => {
+            const placed = plan.sessions
+              .filter((s) => s.examId === e.id)
+              .reduce((m, s) => m + toMinutes(s.end_time) - toMinutes(s.start_time), 0);
+            return (
+              <li key={e.id} className="flex items-center gap-3 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{e.title}</span>
+                  <span className="block text-meta text-inksoft tnum">
+                    {longDate(e.date)} · {fmtDuration(placed)} planned
+                    {plan.short[e.id] ? `, ${fmtDuration(plan.short[e.id]!)} didn't fit` : ""}
+                  </span>
+                </span>
+                <label className="flex items-center gap-1.5 text-meta">
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={hours[e.id] ?? 6}
+                    onChange={(x) =>
+                      setHours({
+                        ...hours,
+                        [e.id]: Math.max(1, Math.min(60, Number(x.target.value) || 1)),
+                      })
+                    }
+                    aria-label={`Hours for ${e.title}`}
+                    className="field-sm w-16 tnum"
+                  />
+                  h
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <DFButton
+          className="mt-4 w-full"
+          disabled={savePlan.isPending || !plan.sessions.length}
+          onClick={save}
+        >
+          Plan {plan.sessions.length} sessions
+        </DFButton>
+      </Sheet>
+    </>
+  );
+}

@@ -357,6 +357,7 @@ function SettingsPage() {
                 />
               </label>
               <TravelTime />
+              <PlanningRhythm />
               <WeatherSetting />
             </div>
           </section>
@@ -1884,6 +1885,74 @@ function TravelTime() {
         ))}
       </select>
     </label>
+  );
+}
+
+/** Breathing room around fixed things, and when deep work or only light jobs fit. */
+function PlanningRhythm() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  return (
+    <>
+      <label className="block">
+        <span className={label}>Breathing room around classes and meetings</span>
+        <select
+          value={ui.buffer}
+          onChange={(e) => updateUi.save({ buffer: Number(e.target.value) })}
+          className={input}
+        >
+          {[0, 5, 10, 15, 20, 30].map((m) => (
+            <option key={m} value={m}>
+              {m === 0 ? "None" : `${m} min before and after`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <fieldset className="block">
+        <legend className={label}>Best hours for deep work</legend>
+        <div className="flex items-center gap-2">
+          <input
+            type="time"
+            aria-label="Deep work from"
+            defaultValue={ui.focusHours?.from ?? ""}
+            onBlur={(e) => {
+              const to = ui.focusHours?.to ?? "12:00";
+              updateUi.save({
+                focusHours:
+                  e.target.value && e.target.value < to ? { from: e.target.value, to } : null,
+              });
+            }}
+            className={input}
+          />
+          <span className="text-meta text-inksoft">to</span>
+          <input
+            type="time"
+            aria-label="Deep work until"
+            defaultValue={ui.focusHours?.to ?? ""}
+            onBlur={(e) => {
+              const from = ui.focusHours?.from ?? "09:00";
+              updateUi.save({
+                focusHours:
+                  e.target.value && from < e.target.value ? { from, to: e.target.value } : null,
+              });
+            }}
+            className={input}
+          />
+        </div>
+        <p className="mt-1 text-caption text-inksoft">
+          Study and work get planned here first. Leave empty to plan them in any free time.
+        </p>
+      </fieldset>
+      <label className="block">
+        <span className={label}>Only light jobs after</span>
+        <input
+          type="time"
+          defaultValue={ui.lightFrom ?? ""}
+          onBlur={(e) => updateUi.save({ lightFrom: e.target.value || null })}
+          className={input}
+        />
+      </label>
+    </>
   );
 }
 
