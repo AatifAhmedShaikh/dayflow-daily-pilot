@@ -364,9 +364,7 @@ export function exercisePlan(goal: {
  * Birthdays and anniversaries from a contacts file (.vcf), as exported by Google Contacts,
  * iPhone and most phones. Contacts with neither are skipped; a year is kept when given.
  */
-export function readContacts(
-  vcf: string,
-): {
+export function readContacts(vcf: string): {
   title: string;
   kind: "birthday" | "anniversary";
   month: number;
@@ -380,7 +378,7 @@ export function readContacts(
     const field = (re: RegExp) => card.match(re)?.[1]?.trim();
     const name = (field(/^FN[^:\n]*:(.+)$/im) ?? "")
       .replace(/\\,/g, ",")
-      .replace(/\;/g, ";")
+      .replace(/\\;/g, ";")
       .slice(0, 80);
     if (!name) continue;
     const add = (raw: string | undefined, kind: "birthday" | "anniversary") => {

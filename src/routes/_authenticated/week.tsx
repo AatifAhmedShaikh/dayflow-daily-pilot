@@ -407,6 +407,18 @@ function WeekPage() {
                         >
                           {it.task ? (
                             <button
+                              draggable
+                              onDragStart={(e) => {
+                                if (!it.task) return;
+                                e.dataTransfer.setData("text/dayflow-task", it.task.id);
+                                // where in the block it was picked up, so it lands where it's let go
+                                const grab =
+                                  e.clientY - e.currentTarget.getBoundingClientRect().top;
+                                e.dataTransfer.setData(
+                                  "text/dayflow-grab",
+                                  String(Math.round((grab / HOUR) * 60)),
+                                );
+                              }}
                               onClick={() => setDraft(draftFromTask(it.task!))}
                               className={`block w-full text-left text-caption font-semibold leading-tight ${roomy ? "line-clamp-2" : "truncate"} ${it.done ? "line-through" : ""}`}
                             >
