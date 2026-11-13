@@ -591,6 +591,22 @@ export function QuickAddButton({ compact = false }: { compact?: boolean }) {
   const [draft, setDraft] = useState<TaskDraft | null>(null);
   const taskM = useTaskMutations();
   const open = () => setDraft(emptyDraft(isoDate()));
+  // "c" anywhere outside a text box starts something new, like most planners
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "c" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (
+        (e.target as HTMLElement | null)?.closest?.(
+          "input, textarea, select, [contenteditable], [role=dialog]",
+        )
+      )
+        return;
+      e.preventDefault();
+      setDraft(emptyDraft(isoDate()));
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const save = (d: TaskDraft) => {
     taskM.create.mutate(
       { ...draftPayload(d), source: "manual", status: "planned" },
@@ -615,6 +631,8 @@ export function QuickAddButton({ compact = false }: { compact?: boolean }) {
         size={compact ? "sm" : "md"}
         className={compact ? "max-sm:px-3 min-[900px]:h-10" : ""}
         onClick={open}
+        aria-keyshortcuts="C"
+        title="Add (C)"
       >
         <Plus size={16} strokeWidth={2.25} aria-hidden />
         Add

@@ -2,9 +2,11 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { Search as SearchIcon, Sparkles } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { openAsk } from "./Ask";
+import { supabase } from "@/integrations/supabase/client";
 import { typeLabel, useAllDeadlines, useTasks, useUi } from "@/lib/api";
 import { addDays, fmtTime, isoDate, shortDate } from "@/lib/time";
 
@@ -76,6 +78,155 @@ export function SearchButton() {
   );
 }
 
+type Found = {
+  id: string;
+  label: string;
+  detail: string;
+  to: string;
+  search?: Record<string, string>;
+};
+
+/**
+ * Past the few months of tasks kept on hand: every task ever, the journal, spending,
+ * bills, workouts, reflections, special dates and big goals. Only your own rows come back.
+ */
+function useEverywhere(text: string) {
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setQ(text.trim()), 250);
+    return () => clearTimeout(id);
+  }, [text]);
+  // characters that mean something in a filter are searched as spaces
+  const term = q.replace(/[%,()*\\:."']/g, " ").trim();
+  return useQuery({
+    queryKey: ["search-everywhere", term],
+    enabled: term.length >= 2,
+    staleTime: 30_000,
+    queryFn: async (): Promise<Found[]> => {
+      const like = `%${term}%`;
+      const tag = term.replace(/^#/, "").toLowerCase();
+      const [tasks, tagged, journal, spent, bills, workouts, reviews, dates, goals] =
+        await Promise.all([
+          supabase
+            .from("tasks")
+            .select("id,title,date,status")
+            .ilike("title", like)
+            .order("date", { ascending: false })
+            .limit(15),
+          /^[a-z0-9_-]{1,30}$/.test(tag)
+            ? supabase
+                .from("tasks")
+                .select("id,title,date,status")
+                .contains("tags", [tag])
+                .order("date", { ascending: false })
+                .limit(15)
+            : Promise.resolve({
+                data: [] as { id: string; title: string; date: string; status: string }[],
+              }),
+          supabase
+            .from("journal_entries")
+            .select("id,date,body,gratitude")
+            .or(`body.ilike.${like},gratitude.ilike.${like}`)
+            .order("date", { ascending: false })
+            .limit(8),
+          supabase
+            .from("expenses")
+            .select("id,date,amount,category,note")
+            .or(`note.ilike.${like},category.ilike.${like}`)
+            .order("date", { ascending: false })
+            .limit(8),
+          supabase.from("bills").select("id,name,amount,day").ilike("name", like).limit(5),
+          supabase
+            .from("workouts")
+            .select("id,date,kind,minutes,note")
+            .or(`kind.ilike.${like},note.ilike.${like}`)
+            .order("date", { ascending: false })
+            .limit(8),
+          supabase
+            .from("reviews")
+            .select("id,period,starts,answers")
+            .order("starts", { ascending: false })
+            .limit(60),
+          supabase.from("special_dates").select("id,title,day,month").ilike("title", like).limit(5),
+          supabase.from("life_goals").select("id,title,due").ilike("title", like).limit(5),
+        ]);
+      const lower = term.toLowerCase();
+      const snippet = (body: string) => {
+        const i = body.toLowerCase().indexOf(lower);
+        return i < 0 ? body.slice(0, 60) : `…${body.slice(Math.max(0, i - 20), i + 40)}…`;
+      };
+      const seen = new Set<string>();
+      const out: Found[] = [];
+      for (const t of [...(tasks.data ?? []), ...(tagged.data ?? [])]) {
+        if (seen.has(t.id)) continue;
+        seen.add(t.id);
+        out.push({
+          id: t.id,
+          label: t.title,
+          detail: `Task, ${shortDate(t.date)}${t.status === "done" ? ", done" : ""}`,
+          to: "/today",
+          search: { date: t.date },
+        });
+      }
+      for (const j of journal.data ?? [])
+        out.push({
+          id: j.id,
+          label: snippet(j.body || j.gratitude),
+          detail: `Journal, ${shortDate(j.date)}`,
+          to: "/journal",
+        });
+      for (const e of spent.data ?? [])
+        out.push({
+          id: e.id,
+          label: e.note || e.category,
+          detail: `Spent ${e.amount} on ${e.category}, ${shortDate(e.date)}`,
+          to: "/money",
+        });
+      for (const b of bills.data ?? [])
+        out.push({
+          id: b.id,
+          label: b.name,
+          detail: `Bill, day ${b.day} each month`,
+          to: "/money",
+        });
+      for (const w of workouts.data ?? [])
+        out.push({
+          id: w.id,
+          label: w.note ? `${w.kind}: ${w.note}` : w.kind,
+          detail: `Workout, ${w.minutes} min, ${shortDate(w.date)}`,
+          to: "/fitness",
+        });
+      for (const r of reviews.data ?? []) {
+        const said = Object.values((r.answers ?? {}) as Record<string, unknown>)
+          .filter((v): v is string => typeof v === "string")
+          .find((v) => v.toLowerCase().includes(lower));
+        if (said)
+          out.push({
+            id: r.id,
+            label: snippet(said),
+            detail: `Reflection, ${r.period} of ${shortDate(r.starts)}`,
+            to: "/reflection",
+          });
+      }
+      for (const d of dates.data ?? [])
+        out.push({
+          id: d.id,
+          label: d.title,
+          detail: `Special date, ${d.day}/${d.month}`,
+          to: "/dates",
+        });
+      for (const g of goals.data ?? [])
+        out.push({
+          id: g.id,
+          label: g.title,
+          detail: g.due ? `Big goal, by ${shortDate(g.due)}` : "Big goal",
+          to: "/balance#big-goals",
+        });
+      return out;
+    },
+  });
+}
+
 const item =
   "flex cursor-pointer items-baseline gap-2 rounded-lg px-3 py-2.5 text-body-sm aria-selected:bg-ink/8";
 const group =
@@ -89,6 +240,7 @@ function Results({ onPick }: { onPick: () => void }) {
   const deadlines = useAllDeadlines();
   const { ui } = useUi();
   const [text, setText] = useState("");
+  const far = useEverywhere(text);
   const go = (to: string, search?: Record<string, string>) => {
     onPick();
     // a page can name a part of itself after "#", such as the Goals page's big goals
@@ -104,7 +256,7 @@ function Results({ onPick }: { onPick: () => void }) {
           autoFocus
           value={text}
           onValueChange={setText}
-          placeholder="Search tasks, deadlines and pages"
+          placeholder="Search tasks, notes, spending and pages"
           className="h-14 w-full bg-transparent text-lead outline-none placeholder:text-inksoft"
         />
       </div>
@@ -184,6 +336,25 @@ function Results({ onPick }: { onPick: () => void }) {
                 {x.title}
               </Command.Item>
             ))}
+          </Command.Group>
+        )}
+        {(far.data?.length ?? 0) > 0 && (
+          <Command.Group heading="Everything else" className={group}>
+            {(far.data ?? [])
+              // tasks from the last few months are listed above already
+              .filter((f) => !(tasks.data ?? []).some((t) => t.id === f.id))
+              .map((f) => (
+                <Command.Item
+                  key={`far-${f.id}`}
+                  // the typed words lead the value, so the list's own filter keeps every match
+                  value={`${text} ${f.label} ${f.detail} ${f.id}`}
+                  onSelect={() => go(f.to, f.search)}
+                  className={item}
+                >
+                  <span className="min-w-0 flex-1 truncate">{f.label}</span>
+                  <span className="shrink-0 text-caption text-inksoft">{f.detail}</span>
+                </Command.Item>
+              ))}
           </Command.Group>
         )}
         <Command.Group heading="Pages" className={group}>

@@ -8,6 +8,7 @@ import {
   DEADLINE_TYPES,
   typeLabel,
   useDeadlineMutations,
+  useAllDeadlines,
   useDeadlines,
   type Deadline,
   usePlanTasks,
@@ -366,6 +367,8 @@ function DeadlinesPage() {
           <DeadlineUpload existing={deadlines.data ?? []} source="any" />
           <DeadlineUpload existing={deadlines.data ?? []} source="classroom" />
         </div>
+
+        <PastDeadlines today={today} />
       </div>
     </AppShell>
   );
@@ -561,5 +564,36 @@ function DeadlineUpload({
         </>
       )}
     </section>
+  );
+}
+
+/** What's already been and gone: kept as a record instead of disappearing once it passes. */
+function PastDeadlines({ today }: { today: string }) {
+  const all = useAllDeadlines();
+  const past = (all.data ?? []).filter((d) => d.date < today).reverse();
+  if (!past.length) return null;
+  return (
+    <details className="card p-5">
+      <summary className="cursor-pointer text-lead font-bold">
+        Past <span className="text-meta font-semibold text-inksoft">({past.length})</span>
+      </summary>
+      <ul className="mt-3 divide-y divide-line">
+        {past.map((d) => (
+          <li key={d.id} className="flex items-center gap-3 py-2 text-body-sm">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{d.title}</span>
+              <span className="block text-meta text-inksoft">
+                {typeLabel(d.type)}, {longDate(d.date)}
+              </span>
+            </span>
+            {(d.type === "exam" || d.type === "assignment") && (
+              <Link to="/academics" className="text-meta font-semibold text-olive underline">
+                Add the mark
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
