@@ -1,5 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { routeTree } from "./routeTree.gen";
 import {
   OWN_REMOVE,
@@ -12,6 +14,17 @@ import {
   saveOwn,
   updateTask,
 } from "@/lib/api";
+
+/**
+ * The one-time value that lets this page's own inline scripts run under the content
+ * policy: from the request on the server, and from the page itself in the browser.
+ */
+const cspNonce = createIsomorphicFn()
+  .server(() => getRequest().headers.get("x-dayflow-nonce") ?? undefined)
+  .client(
+    () =>
+      document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.content || undefined,
+  );
 
 export const getRouter = () => {
   // what was just loaded is reused for half a minute, so moving between pages doesn't ask
@@ -47,6 +60,10 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    ssr: (() => {
+      const nonce = cspNonce();
+      return nonce ? { nonce } : {};
+    })(),
     defaultPreloadStaleTime: 0,
   });
 

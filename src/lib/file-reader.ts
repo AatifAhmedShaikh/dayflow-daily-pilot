@@ -69,7 +69,10 @@ async function readPdf(
   pdfjs.GlobalWorkerOptions.workerSrc = (
     await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url")
   ).default;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const doc = await pdfjs.getDocument({
+    data: new Uint8Array(await file.arrayBuffer()),
+    isEvalSupported: false,
+  }).promise;
   const count = Math.min(doc.numPages, 80);
   let text = "";
   for (let i = 1; i <= count; i++) {
