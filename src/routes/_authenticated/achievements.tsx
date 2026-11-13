@@ -95,7 +95,7 @@ function Body({ result }: { result: Result }) {
 
   return (
     <>
-      <section className="card rounded-3xl p-6" aria-label="Your level">
+      <section className="hero p-6 sm:p-7" aria-label="Your level">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="caps text-olive">Level {level}</p>
@@ -147,7 +147,7 @@ function Body({ result }: { result: Result }) {
                   {c.value}/{c.goal}
                 </span>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-ink/8">
                 <div
                   className="h-full rounded-full bg-olive"
                   style={{ width: `${(c.value / c.goal) * 100}%` }}
@@ -220,7 +220,7 @@ function Body({ result }: { result: Result }) {
                       !hidden &&
                       a.goal > 1 && (
                         <div className="mt-3 flex items-center gap-2">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
+                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-ink/8">
                             <div
                               className="h-full rounded-full bg-olive"
                               style={{ width: `${(a.progress / a.goal) * 100}%` }}

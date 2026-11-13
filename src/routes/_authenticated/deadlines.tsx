@@ -183,7 +183,7 @@ function DeadlinesPage() {
                       {countdown(ms)}
                     </p>
                   </div>
-                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-line">
+                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink/8">
                     <div className={`h-full rounded-full ${t.bar}`} style={{ width: `${fill}%` }} />
                   </div>
                   <p className="mt-1.5 text-caption text-inksoft">

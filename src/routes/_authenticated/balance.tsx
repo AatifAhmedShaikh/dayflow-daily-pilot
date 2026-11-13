@@ -168,7 +168,7 @@ function BalancePage() {
                     {r.planned > 0 && ` · ${r.planned} planned`}
                   </p>
                 </div>
-                <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-line" aria-hidden>
+                <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-ink/8" aria-hidden>
                   <div
                     className={`h-full ${r.status === "behind" ? "bg-rose" : "bg-olive"}`}
                     style={{ width: `${r.pct}%` }}

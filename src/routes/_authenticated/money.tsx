@@ -111,7 +111,7 @@ function MoneyPage() {
           )}
         </div>
 
-        <section className="card rounded-3xl p-6" aria-label="This month">
+        <section className="hero p-6 sm:p-7" aria-label="This month">
           <p className="caps text-olive">Spent</p>
           <p className="mt-1 font-display text-display font-extrabold tnum">{fmt(spend.total)}</p>
           <p className="text-body-sm text-inksoft tnum">
@@ -121,7 +121,7 @@ function MoneyPage() {
           </p>
           {money.budget !== null && (
             <>
-              <div className="mt-4 h-2 overflow-hidden rounded-full bg-line">
+              <div className="mt-4 h-2 overflow-hidden rounded-full bg-ink/8">
                 <div
                   className={`h-full rounded-full ${spend.left !== null && spend.left < 0 ? "bg-rose" : "bg-olive"}`}
                   style={{ width: `${Math.min(100, (spend.total / money.budget) * 100)}%` }}
@@ -326,7 +326,7 @@ function MoneyPage() {
                       </span>
                     </div>
                     {x.limit !== null && (
-                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
+                      <div className="mt-1 h-2 overflow-hidden rounded-full bg-ink/8">
                         <div
                           className={`h-full rounded-full ${x.spent > x.limit ? "bg-rose" : "bg-olive"}`}
                           style={{ width: `${Math.min(100, (x.spent / x.limit) * 100)}%` }}
@@ -591,7 +591,7 @@ function Savings({
                 {fmt(s.saved)} of {fmt(s.target)}
               </span>
             </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
+            <div className="mt-1 h-2 overflow-hidden rounded-full bg-ink/8">
               <div
                 className="h-full rounded-full bg-olive"
                 style={{ width: `${Math.min(100, (s.saved / s.target) * 100)}%` }}

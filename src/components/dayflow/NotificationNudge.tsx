@@ -46,9 +46,11 @@ export function NotificationNudge({ name }: { name: string }) {
   return (
     <section
       aria-label="Turn on notifications"
-      className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber/50 bg-amber/15 p-4"
+      className="card flex flex-wrap items-center gap-3 p-4"
     >
-      <BellRing size={20} className="shrink-0 text-amber" aria-hidden />
+      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-amber/20 text-ink">
+        <BellRing size={19} aria-hidden />
+      </span>
       <p className="min-w-0 flex-1 text-body-sm leading-snug">{text}</p>
       {state.permission === "default" && !state.blocker && (
         <DFButton

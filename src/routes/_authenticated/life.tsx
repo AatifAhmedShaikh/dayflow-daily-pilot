@@ -182,7 +182,7 @@ function GoalCard({ goal }: { goal: Goal }) {
           <X size={16} aria-hidden />
         </button>
       </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink/8">
         <div className="h-full rounded-full bg-olive" style={{ width: `${pct}%` }} />
       </div>
       {stalled(goal, today) && (

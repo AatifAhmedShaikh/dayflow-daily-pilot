@@ -182,7 +182,7 @@ function NutritionTracker() {
           {goal ? ` / ${goal.toLocaleString()}` : ""} {unit}
         </span>
       </div>
-      <div className="mt-1 h-2 overflow-hidden rounded-full bg-line">
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-ink/8">
         <div
           className={`h-full rounded-full ${goal && have > goal * 1.1 ? "bg-amber" : "bg-olive"}`}
           style={{ width: `${goal ? Math.min(100, (have / goal) * 100) : have ? 100 : 0}%` }}

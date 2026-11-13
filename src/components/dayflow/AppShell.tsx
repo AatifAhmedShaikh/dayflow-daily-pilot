@@ -193,8 +193,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[232px_minmax(0,1fr)]">
-      <aside className="sticky top-0 z-30 border-b border-line bg-cream px-4 py-2.5 min-[900px]:flex min-[900px]:h-screen min-[900px]:flex-col min-[900px]:overflow-y-auto min-[900px]:border-b-0 min-[900px]:border-r min-[900px]:bg-cream min-[900px]:px-4 min-[900px]:py-6">
+    <div className="min-h-screen bg-paper text-ink min-[900px]:grid min-[900px]:grid-cols-[260px_minmax(0,1fr)]">
+      {/* phones: a frosted bar. Wider screens: a panel that floats on the page */}
+      <aside className="sticky top-0 z-30 border-b border-line/70 bg-cream/85 px-4 py-2.5 backdrop-blur-md min-[900px]:top-3 min-[900px]:my-3 min-[900px]:ml-3 min-[900px]:flex min-[900px]:h-[calc(100dvh-1.5rem)] min-[900px]:flex-col min-[900px]:overflow-y-auto min-[900px]:rounded-[28px] min-[900px]:border min-[900px]:border-line/70 min-[900px]:bg-cream min-[900px]:px-4 min-[900px]:py-6 min-[900px]:shadow-card min-[900px]:backdrop-blur-none">
         <div className="flex items-center justify-between gap-2 min-[900px]:block">
           <Link to="/today" className="flex items-center gap-2.5 min-[900px]:px-2">
             <img src="/logo.png" alt="" width={36} height={36} className="size-8 shrink-0" />
@@ -218,11 +219,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-current={on ? "page" : undefined}
                 className={`relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-body-sm transition-colors ${
                   on
-                    ? "bg-olive/12 font-semibold text-ink before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-olive"
+                    ? "bg-ink font-semibold text-cream shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_8px_16px_-10px_rgb(0_0_0/0.5)]"
                     : "text-inksoft hover:bg-ink/5 hover:text-ink"
                 }`}
               >
-                <s.icon size={18} className={on ? "text-olive" : ""} aria-hidden />
+                <s.icon size={18} aria-hidden />
                 <span className="flex-1">{s.label}</span>
                 {s.key === "today" && pending > 0 && (
                   <span
@@ -272,7 +273,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <nav
         aria-label="Sections"
-        className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+10px)] z-20 rounded-[22px] border border-line bg-cream/90 px-1 shadow-soft backdrop-blur-md min-[900px]:hidden"
+        className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+10px)] z-20 rounded-[26px] border border-line/70 bg-cream/90 px-1.5 py-0.5 shadow-soft backdrop-blur-md min-[900px]:hidden"
       >
         <div className="flex items-stretch">
           {tabs.map((s) => {
@@ -387,14 +388,14 @@ function SectionTabs({ section }: { section: Section }) {
   return (
     <nav
       aria-label={section.label}
-      className="mb-6 flex w-full gap-1 overflow-x-auto rounded-full bg-ink/6 p-1 [scrollbar-width:none] sm:w-fit"
+      className="mb-6 flex w-full gap-1 overflow-x-auto rounded-full border border-line/70 bg-cream p-1 shadow-card [scrollbar-width:none] sm:w-fit"
     >
       {section.pages.map((p) => (
         <Link
           key={p.to}
           to={p.to}
           className="flex h-9 flex-1 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2 text-meta font-semibold text-inksoft transition-colors hover:text-ink sm:flex-none sm:px-4"
-          activeProps={{ className: "bg-cream !text-ink shadow-sm" }}
+          activeProps={{ className: "bg-ink !text-cream shadow-sm" }}
         >
           {p.label}
         </Link>
@@ -430,11 +431,11 @@ export function PageHeader({
   return (
     <header className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <p className="inline-flex items-center gap-2 text-meta font-semibold text-olive">
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-olive/10 py-1 pl-2 pr-2.5 text-caption font-semibold text-olive">
           <span className="size-1.5 rounded-full bg-olive" aria-hidden />
           {eyebrow}
         </p>
-        <h1 className="mt-1.5 text-display font-extrabold leading-[1.05] tracking-tight sm:text-display-lg">
+        <h1 className="mt-2.5 text-display font-extrabold tracking-[-0.03em] sm:text-display-lg">
           {title}
         </h1>
         {subtitle && (

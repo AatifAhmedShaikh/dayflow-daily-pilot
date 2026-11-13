@@ -90,7 +90,7 @@ export function RoutineTicks({
   return (
     <>
       {bar && (
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink/8">
           <div
             className="h-full rounded-full bg-olive transition-[width]"
             style={{ width: `${items.length ? (done.size / items.length) * 100 : 0}%` }}
@@ -417,7 +417,7 @@ function RoutineCard({ routine, list, date }: { routine: Routine; list: Checklis
           </div>
         )}
       </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line">
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink/8">
         <div
           className="h-full rounded-full bg-olive transition-[width]"
           style={{ width: `${pct}%` }}

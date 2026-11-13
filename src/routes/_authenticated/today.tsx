@@ -814,16 +814,21 @@ function TodayPage() {
             {isToday && now !== null && !runningTask.data && (
               <section
                 aria-label="Right now"
-                className="rounded-3xl border border-olive/25 bg-cream bg-[radial-gradient(120%_120%_at_0%_0%,color-mix(in_oklch,var(--olive)_16%,transparent),transparent_60%)] p-5 shadow-soft sm:p-6"
+                className="now-card relative overflow-hidden rounded-[28px] p-5 shadow-soft sm:p-7"
               >
-                <p className="caps flex items-center gap-2 text-olive">
-                  <span className="size-2 rounded-full bg-olive animate-pulse-ring" aria-hidden />
+                {/* a soft ring of light in the corner, so the card has some depth */}
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full border-[28px] border-white/6"
+                />
+                <p className="caps relative flex items-center gap-2 text-white/85">
+                  <span className="size-2 rounded-full bg-white animate-pulse-ring" aria-hidden />
                   Right now
                 </p>
-                <p className="mt-1.5 font-display text-display font-extrabold tracking-tight">
+                <p className="relative mt-2 font-display text-display font-extrabold tracking-[-0.03em] sm:text-display-lg">
                   {current ? current.title : next ? "Free time" : "The rest of today is yours"}
                 </p>
-                <p className="mt-0.5 text-body-sm text-inksoft tnum">
+                <p className="relative mt-1 text-body text-white/90 tnum">
                   {current
                     ? `Until ${fromMinutes(current.end)} · ${fmtDuration(current.end - now)} left`
                     : next
@@ -835,10 +840,10 @@ function TodayPage() {
                     role="progressbar"
                     aria-label={`${current.title} progress`}
                     aria-valuenow={currentPct}
-                    className="mt-3 h-1.5 overflow-hidden rounded-full bg-olive/15"
+                    className="relative mt-4 h-2 overflow-hidden rounded-full bg-white/20"
                   >
                     <div
-                      className="h-full rounded-full bg-olive transition-[width] duration-700 animate-fill"
+                      className="h-full rounded-full bg-white transition-[width] duration-700 animate-fill"
                       style={{ width: `${currentPct}%` }}
                     />
                   </div>
@@ -1236,7 +1241,7 @@ function TodayPage() {
                           aria-label={`${t.name} target progress`}
                           aria-valuenow={done}
                           aria-valuemax={t.target}
-                          className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"
+                          className="mt-1.5 h-2 overflow-hidden rounded-full bg-ink/8"
                         >
                           <div
                             className="h-full rounded-full bg-olive transition-[width]"
@@ -1369,12 +1374,12 @@ function BulkBar({
 function RunningLate({ onPush }: { onPush: (minutes: number) => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2 text-meta">
+    <div className="relative mt-4 flex flex-wrap items-center gap-2 text-meta">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="font-semibold text-inksoft underline"
+        className="font-semibold text-white/90 underline underline-offset-2"
       >
         Running late?
       </button>
@@ -1387,7 +1392,7 @@ function RunningLate({ onPush }: { onPush: (minutes: number) => void }) {
               setOpen(false);
               onPush(m);
             }}
-            className="h-8 rounded-full border border-line px-3 font-semibold hover:bg-ink/5"
+            className="h-8 rounded-full border border-white/40 px-3 font-semibold text-white hover:bg-white/15"
           >
             Push back {m === 60 ? "1 hour" : `${m} min`}
           </button>

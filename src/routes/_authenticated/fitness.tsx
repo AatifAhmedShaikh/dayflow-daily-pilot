@@ -82,7 +82,7 @@ function FitnessPage() {
           title="Fitness"
           subtitle="A weekly plan with rest days, a log of what you did, and a word when it's time to recover."
         />
-        <section className="card rounded-3xl p-6" aria-label="Today">
+        <section className="hero p-6 sm:p-7" aria-label="Today">
           <p className="caps text-olive">Today</p>
           <p className="mt-1 text-heading font-bold">
             {planned === "rest" ? "Rest day" : planned ? planned : "Nothing planned"}
