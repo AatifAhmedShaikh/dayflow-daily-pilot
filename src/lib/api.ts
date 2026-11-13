@@ -57,10 +57,20 @@ export const CATEGORIES: Category[] = [
 ];
 
 export async function currentUserId(): Promise<string> {
+  // the saved session answers without a round trip, so changes made offline can be queued;
+  // every write is still checked against the signed-in account by the database
+  const session = (await supabase.auth.getSession()).data.session;
+  if (session?.user.id) return session.user.id;
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new Error("Not signed in");
   return data.user.id;
 }
+
+/** A request that never reached the server: worth trying again, and never the person's fault. */
+export const isNetworkError = (e: unknown) =>
+  /failed to fetch|networkerror|load failed|network request failed|fetch failed|internet_disconnected/i.test(
+    String((e as { message?: string } | null)?.message ?? e),
+  );
 
 function unwrap<R extends { data: unknown; error: { message: string; code?: string } | null }>(
   res: R,
@@ -226,6 +236,105 @@ export function useTasks(
   });
 }
 
+type TaskCreate = Omit<Insert<"tasks">, "user_id"> & {
+  repeat?: number[] | undefined;
+  /** every n weeks, or the nth weekday of the month */
+  rule?: { everyWeeks?: number; nth?: number | null } | undefined;
+};
+type TaskUpdate = Update<"tasks"> & { id: string; repeat?: number[] | undefined };
+
+// fixed names for the changes that are kept on the device and sent later when offline
+export const TASK_CREATE = ["tasks", "create"] as const;
+export const TASK_UPDATE = ["tasks", "update"] as const;
+
+export async function createTask({ repeat, rule, ...row }: TaskCreate) {
+  const uid = await currentUserId();
+  if (repeat?.length) {
+    const first = await createSeries(uid, row, repeat, isoDate(), rule);
+    if (!first) throw new Error("None of those days are coming up in the next two weeks.");
+    return first;
+  }
+  return unwrap(
+    await supabase
+      .from("tasks")
+      .insert({ ...row, user_id: uid })
+      .select()
+      .single(),
+  );
+}
+
+export async function updateTask({ id, repeat: _repeat, ...patch }: TaskUpdate) {
+  // a copy of a repeating task moved to another day becomes a one-off there
+  const row = patch.date ? { ...patch, series_id: null } : patch;
+  return unwrap(await supabase.from("tasks").update(row).eq("id", id).select().single());
+}
+
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** A new task in every loaded day list it belongs to, before the server has it. */
+function addTaskToCaches(qc: ReturnType<typeof useQueryClient>, row: TaskCreate) {
+  const now = new Date().toISOString();
+  const task = {
+    category: "personal",
+    category_key: null,
+    completed_at: null,
+    created_at: now,
+    deadline_id: null,
+    depends_on: null,
+    description: null,
+    elapsed_seconds: 0,
+    end_time: null,
+    estimate_minutes: null,
+    postpone_count: 0,
+    priority: 2,
+    remind_before: null,
+    resumed_at: null,
+    series_id: null,
+    source: "manual",
+    start_time: null,
+    started_at: null,
+    status: "planned",
+    steps: [],
+    tags: [],
+    updated_at: now,
+    user_id: "",
+    ...row,
+  } as Task;
+  for (const [key, data] of qc.getQueriesData<Task[]>({ queryKey: ["tasks"] })) {
+    const [, from, to = from] = key;
+    if (!Array.isArray(data) || !isDay(from) || !isDay(to)) continue;
+    if (task.date >= from && task.date <= to && !data.some((t) => t.id === task.id))
+      qc.setQueryData(key, [...data, task]);
+  }
+}
+
+/** A change to a task in every loaded list, before the server has it. */
+function patchTaskCaches(
+  qc: ReturnType<typeof useQueryClient>,
+  id: string,
+  patch: Update<"tasks">,
+) {
+  qc.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) =>
+    Array.isArray(old) ? old.map((t) => (t.id === id ? ({ ...t, ...patch } as Task) : t)) : old,
+  );
+}
+
+/** New tasks get their id on the device, so the one shown now is the one saved later. */
+function withId<
+  M extends {
+    mutate: (v: TaskCreate, o?: never) => void;
+    mutateAsync: (v: TaskCreate, o?: never) => Promise<unknown>;
+  },
+>(m: M): M {
+  const give = (v: TaskCreate) =>
+    v.repeat?.length || v.id ? v : { ...v, id: crypto.randomUUID() };
+  return {
+    ...m,
+    mutate: ((v: TaskCreate, o?: never) => m.mutate(give(v), o)) as M["mutate"],
+    mutateAsync: ((v: TaskCreate, o?: never) => m.mutateAsync(give(v), o)) as M["mutateAsync"],
+  };
+}
+
 export function useTaskMutations() {
   const qc = useQueryClient();
   const done = () => {
@@ -234,32 +343,18 @@ export function useTaskMutations() {
     qc.invalidateQueries({ queryKey: ["running-task"] });
   };
   return {
-    create: useMutation({
-      mutationFn: async ({
-        repeat,
-        rule,
-        ...row
-      }: Omit<Insert<"tasks">, "user_id"> & {
-        repeat?: number[] | undefined;
-        /** every n weeks, or the nth weekday of the month */
-        rule?: { everyWeeks?: number; nth?: number | null } | undefined;
-      }) => {
-        const uid = await currentUserId();
-        if (repeat?.length) {
-          const first = await createSeries(uid, row, repeat, isoDate(), rule);
-          if (!first) throw new Error("None of those days are coming up in the next two weeks.");
-          return first;
-        }
-        return unwrap(
-          await supabase
-            .from("tasks")
-            .insert({ ...row, user_id: uid })
-            .select()
-            .single(),
-        );
-      },
-      onSuccess: done,
-    }),
+    create: withId(
+      useMutation({
+        mutationKey: TASK_CREATE,
+        mutationFn: createTask,
+        // a one-off task shows at once, even with no signal; a repeating one waits for its copies
+        onMutate: (row) => {
+          if (!row.repeat?.length) addTaskToCaches(qc, row);
+        },
+        onSuccess: done,
+        onError: done,
+      }),
+    ),
     createMany: useMutation({
       mutationFn: async (rows: Omit<Insert<"tasks">, "user_id">[]) => {
         const uid = await currentUserId();
@@ -273,16 +368,11 @@ export function useTaskMutations() {
       onSuccess: done,
     }),
     update: useMutation({
-      mutationFn: async ({
-        id,
-        repeat: _repeat,
-        ...patch
-      }: Update<"tasks"> & { id: string; repeat?: number[] | undefined }) => {
-        // a copy of a repeating task moved to another day becomes a one-off there
-        const row = patch.date ? { ...patch, series_id: null } : patch;
-        return unwrap(await supabase.from("tasks").update(row).eq("id", id).select().single());
-      },
+      mutationKey: TASK_UPDATE,
+      mutationFn: updateTask,
+      onMutate: ({ id, repeat: _repeat, ...patch }) => patchTaskCaches(qc, id, patch),
       onSuccess: done,
+      onError: done,
     }),
     remove: useMutation({
       mutationFn: async (id: string) => {
@@ -1444,32 +1534,60 @@ export function useOwn<T extends OwnTable>(
  * Saving and deleting for those tables. A row with an id is updated; one without is added,
  * or merged into the row it would clash with when `onConflict` names the unique columns.
  */
+type OwnSave = { table: OwnTable; row: Record<string, unknown>; onConflict?: string | undefined };
+type OwnRemove = { table: OwnTable; id: string };
+export const OWN_SAVE = ["own", "save"] as const;
+export const OWN_REMOVE = ["own", "remove"] as const;
+
+// the table travels with each change, so one kept on the device can be sent after a reload
+export async function saveOwn({ table, row, onConflict }: OwnSave) {
+  const uid = await currentUserId();
+  const q = supabase
+    .from(table as "meals")
+    .upsert({ ...row, user_id: uid } as never, onConflict ? { onConflict } : undefined);
+  return unwrap(await q.select().single());
+}
+export async function removeOwn({ table, id }: OwnRemove) {
+  const { error } = await supabase
+    .from(table as "meals")
+    .delete()
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
 export function useOwnMutations<T extends OwnTable>(table: T, onConflict?: string) {
   const qc = useQueryClient();
   const done = () => qc.invalidateQueries({ queryKey: [table] });
   const fail = (e: Error) => toast.error(e.message);
+  const save = useMutation({
+    mutationKey: OWN_SAVE,
+    mutationFn: saveOwn,
+    onSuccess: done,
+    onError: fail,
+  });
+  const remove = useMutation({
+    mutationKey: OWN_REMOVE,
+    mutationFn: removeOwn,
+    onSuccess: done,
+    onError: fail,
+  });
+  type SaveOpts = Parameters<typeof save.mutate>[1];
+  type RemoveOpts = Parameters<typeof remove.mutate>[1];
   return {
-    save: useMutation({
-      mutationFn: async (row: Omit<Insert<T>, "user_id">) => {
-        const uid = await currentUserId();
-        const q = supabase
-          .from(table as "meals")
-          .upsert({ ...row, user_id: uid } as never, onConflict ? { onConflict } : undefined);
-        return unwrap(await q.select().single()) as unknown as Row<T>;
-      },
-      onSuccess: done,
-      onError: fail,
-    }),
-    remove: useMutation({
-      mutationFn: async (id: string) => {
-        const { error } = await supabase
-          .from(table as "meals")
-          .delete()
-          .eq("id", id);
-        if (error) throw new Error(error.message);
-      },
-      onSuccess: done,
-      onError: fail,
-    }),
+    save: {
+      ...save,
+      mutate: (row: Omit<Insert<T>, "user_id">, o?: SaveOpts) =>
+        save.mutate({ table, row: row as Record<string, unknown>, onConflict }, o),
+      mutateAsync: async (row: Omit<Insert<T>, "user_id">, o?: SaveOpts) =>
+        (await save.mutateAsync(
+          { table, row: row as Record<string, unknown>, onConflict },
+          o,
+        )) as unknown as Row<T>,
+    },
+    remove: {
+      ...remove,
+      mutate: (id: string, o?: RemoveOpts) => remove.mutate({ table, id }, o),
+      mutateAsync: (id: string, o?: RemoveOpts) => remove.mutateAsync({ table, id }, o),
+    },
   };
 }

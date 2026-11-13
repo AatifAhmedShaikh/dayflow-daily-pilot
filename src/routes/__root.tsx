@@ -176,8 +176,11 @@ function RootComponent() {
     <PersistQueryClientProvider
       client={queryClient}
       persistOptions={{ ...persistOptions, persister: persister ?? NO_PERSIST }}
-      // what was saved shows straight away, then everything is refreshed from the server
-      onSuccess={() => void queryClient.invalidateQueries()}
+      // what was saved shows straight away; changes made offline are sent, then everything
+      // is refreshed from the server
+      onSuccess={() =>
+        void queryClient.resumePausedMutations().then(() => queryClient.invalidateQueries())
+      }
     >
       <Outlet />
       {/* sits below the phone top bar so it never covers Start now / Add */}

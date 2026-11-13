@@ -11,7 +11,7 @@ const subscribe = (cb: () => void) => {
   };
 };
 
-/** Says when there's no signal, and that changes made now are sent once it's back. */
+/** Says when there's no signal, and that changes made now are kept and sent once it's back. */
 export function OfflineBar() {
   const online = useSyncExternalStore(
     subscribe,
@@ -30,8 +30,8 @@ export function OfflineBar() {
         <span className="font-semibold">You're offline.</span> You're seeing what was last loaded on
         this device.{" "}
         {waiting > 0
-          ? `${waiting} ${waiting === 1 ? "change is" : "changes are"} waiting and will be sent when you're back online, so keep DayFlow open until then.`
-          : "Changes you make now are sent when you're back online, so keep DayFlow open until then."}
+          ? `${waiting} ${waiting === 1 ? "change is" : "changes are"} saved on this device and will be sent when you're back online, even if you close DayFlow.`
+          : "Changes you make now are saved on this device and sent when you're back online."}
       </p>
     </div>
   );
