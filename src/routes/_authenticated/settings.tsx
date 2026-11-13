@@ -988,7 +988,7 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
       <input
         type="password"
         required
-        minLength={6}
+        minLength={8}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         aria-label="New password"
@@ -1816,6 +1816,7 @@ const EXPORT_TABLES = [
   "reviews",
   "achievements",
   "trash",
+  "shared_days",
 ] as const;
 
 /** Everything DayFlow holds for you, as one file you keep. */

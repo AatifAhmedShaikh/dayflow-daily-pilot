@@ -40,7 +40,7 @@ function ResetPassword() {
       <div className="mx-auto w-full max-w-[26rem]">
         <h1 className="text-display font-extrabold leading-tight">Choose a new password</h1>
         <p className="mt-2 text-body text-inksoft">
-          Pick something you'll remember, at least 6 characters.
+          Pick something you'll remember, at least 8 characters.
         </p>
         <form onSubmit={submit} className="mt-8 space-y-4">
           <label className="block">
@@ -49,7 +49,7 @@ function ResetPassword() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              minLength={6}
+              minLength={8}
               required
               autoComplete="new-password"
               className="h-11 w-full rounded-xl border border-line bg-cream px-3.5 text-body outline-none focus:border-ink"
