@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { toastUndo } from "@/lib/undo";
+import { zoneShift } from "@/lib/modes";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
@@ -13,6 +14,7 @@ import {
   typeLabel,
   useAllDeadlines,
   useBlocks,
+  useUi,
   useCalendarEvents,
   useHolidays,
   usePlanTasks,
@@ -88,6 +90,7 @@ function MonthPage() {
   const holidays = useHolidays(monthFirst, addDays(monthLast, 1));
   const calendar = useCalendarEvents(monthFirst, addDays(monthLast, 1));
   const blocks = useBlocks();
+  const { ui } = useUi();
   const deadlines = useAllDeadlines();
   const planTasks = usePlanTasks();
   const taskM = useTaskMutations();
@@ -353,7 +356,7 @@ function MonthPage() {
               ))}
               {[
                 ...[
-                  ...blocksForDate(blocks.data ?? [], selected),
+                  ...blocksForDate(blocks.data ?? [], selected, zoneShift(ui, selected)),
                   ...asBlocks(eventsOn(calendar.events, selected), selected),
                 ].map((b) => ({
                   at: toMinutes(b.start_time),
@@ -423,7 +426,7 @@ function MonthPage() {
                     </li>
                   ) : null,
                 )}
-              {!blocksForDate(blocks.data ?? [], selected).length &&
+              {!blocksForDate(blocks.data ?? [], selected, zoneShift(ui, selected)).length &&
                 !(tasksByDate[selected] ?? []).length &&
                 !(deadlinesByDate[selected] ?? []).length && (
                   <li className="py-3 text-body-sm text-inksoft">Nothing planned yet.</li>

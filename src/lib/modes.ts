@@ -3,6 +3,7 @@ import type { Pronouns } from "@/lib/personal";
 import { readAlarms, type Alarm } from "@/lib/alarms";
 import type { HeatmapActivity } from "@/lib/analytics";
 import { readYearCalendars, type YearCalendar } from "@/lib/year-calendar";
+import { deviceZone, zoneOffset } from "@/lib/time";
 
 export type Mode = "general" | "study" | "builder" | "training" | "planning";
 export type ThemeName = "light" | "calm" | "dark" | "contrast";
@@ -96,6 +97,10 @@ export type UiPrefs = {
   lightFrom: string | null;
   /** how grades turn into letters and grade points */
   gradeScale: "4" | "10";
+  /** the time zone the fixed week is set in; noted once from the device */
+  homeZone: string | null;
+  /** away from home: show the fixed week in local time, or keep home times */
+  zoneView: "local" | "home";
   /** rough location for the weather on Today, when switched on */
   weather: { lat: number; lon: number } | null;
   money: MoneyPrefs;
@@ -185,6 +190,11 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
         : 0,
     autoReplan: r.autoReplan === true,
     gradeScale: r.gradeScale === "4" ? "4" : "10",
+    homeZone:
+      typeof r.homeZone === "string" && /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(r.homeZone)
+        ? r.homeZone
+        : null,
+    zoneView: r.zoneView === "home" ? "home" : "local",
     buffer:
       typeof r.buffer === "number" && r.buffer >= 0 && r.buffer <= 60 ? Math.round(r.buffer) : 0,
     focusHours:
@@ -305,4 +315,17 @@ function readFitnessGoal(raw: unknown): FitnessGoal | null {
   if (!g || !["lose", "muscle", "fitter", "maintain"].includes(g.kind as string)) return null;
   const kg = (v: unknown) => (typeof v === "number" && v >= 25 && v <= 300 ? v : null);
   return { kind: g.kind as FitnessGoal["kind"], weight: kg(g.weight), target: kg(g.target) };
+}
+
+/**
+ * Minutes to move the fixed week by on a date: the difference between where the device is
+ * and the timetable's home zone, unless they're the same or home times were chosen.
+ */
+export function zoneShift(
+  ui: Pick<UiPrefs, "homeZone" | "zoneView">,
+  date: string,
+  here = deviceZone(),
+): number {
+  if (!ui.homeZone || ui.zoneView === "home" || ui.homeZone === here) return 0;
+  return zoneOffset(here, date) - zoneOffset(ui.homeZone, date);
 }

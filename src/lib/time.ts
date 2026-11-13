@@ -189,3 +189,19 @@ export function readWhen(
   out.title = rest.replace(/\s+/g, " ").trim();
   return out.title ? out : null;
 }
+
+/** The time zone this device is set to, such as "Asia/Kolkata". */
+export const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** Minutes ahead of UTC a time zone is at midday on a date (daylight saving included). */
+export function zoneOffset(zone: string, date: string): number {
+  try {
+    const name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" })
+      .formatToParts(new Date(`${date}T12:00:00Z`))
+      .find((p) => p.type === "timeZoneName")?.value;
+    const m = name?.match(/GMT([+-])(\d{2}):?(\d{2})?/);
+    return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0)) : 0;
+  } catch {
+    return 0;
+  }
+}

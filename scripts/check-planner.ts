@@ -3151,4 +3151,31 @@ assert.deepEqual(
   assert.deepEqual(converted(12, "USD", 83.25, "Lunch"), { amount: 999, note: "USD 12 · Lunch" });
 }
 
+// travelling: the fixed week moves by the time difference, across midnight where it must
+{
+  const { zoneOffset } = await import("@/lib/time");
+  const { zoneShift } = await import("@/lib/modes");
+  const { blocksForDate } = await import("@/lib/scheduler");
+  assert.equal(zoneOffset("Asia/Kolkata", "2026-11-16"), 330);
+  assert.equal(zoneOffset("Europe/London", "2026-07-01"), 60, "summer time counted");
+  assert.equal(zoneOffset("Europe/London", "2026-12-01"), 0);
+  const home = { homeZone: "Asia/Kolkata", zoneView: "local" as const };
+  assert.equal(zoneShift(home, "2026-11-16", "Asia/Dubai"), -90);
+  assert.equal(zoneShift(home, "2026-11-16", "Asia/Kolkata"), 0, "at home nothing moves");
+  assert.equal(zoneShift({ ...home, zoneView: "home" }, "2026-11-16", "Asia/Dubai"), 0);
+  assert.equal(zoneShift({ homeZone: null, zoneView: "local" }, "2026-11-16", "Asia/Dubai"), 0);
+  // a Monday 09:00 class seen from Dubai is at 07:30; a Monday 00:30 one lands late on Sunday
+  const MON16 = "2026-11-16";
+  const week = [block(1, "09:00", "10:00"), block(1, "00:30", "01:30", "Night lab")];
+  assert.deepEqual(
+    blocksForDate(week, MON16, -90).map((b) => [b.title, b.start_time, b.end_time]),
+    [["Class", "07:30", "08:30"]],
+  );
+  assert.deepEqual(
+    blocksForDate(week, "2026-11-15", -90).map((b) => [b.title, b.start_time, b.end_time]),
+    [["Night lab", "23:00", "23:59"]],
+  );
+  assert.equal(blocksForDate(week, MON16).length, 2, "no shift, as before");
+}
+
 console.log("planner checks passed");

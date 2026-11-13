@@ -50,7 +50,7 @@ import { icalUrl, type CalendarProvider } from "@/lib/calendar";
 import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readCalendar } from "@/lib/calendar.functions";
 import { callName } from "@/lib/personal";
-import { addDays, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
+import { addDays, deviceZone, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
 import { readRotation } from "@/lib/scheduler";
 import { CALENDAR_STEPS } from "@/components/dayflow/ConnectSteps";
 import { haptic } from "@/lib/haptics";
@@ -1899,6 +1899,15 @@ function TravelTime() {
 function PlanningRhythm() {
   const { ui } = useUi();
   const updateUi = useUpdateUi();
+  const zones = [
+    ...new Set([
+      deviceZone(),
+      ...(ui.homeZone ? [ui.homeZone] : []),
+      ...((Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.(
+        "timeZone",
+      ) ?? []),
+    ]),
+  ].sort();
   return (
     <>
       <label className="block">
@@ -1950,6 +1959,25 @@ function PlanningRhythm() {
           Study and work get planned here first. Leave empty to plan them in any free time.
         </p>
       </fieldset>
+      <label className="block">
+        <span className={label}>Your fixed week's time zone</span>
+        <select
+          value={ui.homeZone ?? deviceZone()}
+          onChange={(e) => updateUi.save({ homeZone: e.target.value })}
+          className={input}
+        >
+          {zones.map((z) => (
+            <option key={z} value={z}>
+              {z.replace(/_/g, " ")}
+              {z === deviceZone() ? " (this device)" : ""}
+            </option>
+          ))}
+        </select>
+        <span className="mt-1 block text-caption text-inksoft">
+          When you travel, your classes and other fixed times move to local time on Today, Week and
+          Month, and so do their reminders.
+        </span>
+      </label>
       <label className="block">
         <span className={label}>Only light jobs after</span>
         <input

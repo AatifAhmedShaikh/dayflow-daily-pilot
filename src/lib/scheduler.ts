@@ -76,10 +76,29 @@ export function rotationLabel(raw: unknown): string | null {
   return `${r.on} of every ${r.every} days`;
 }
 
-export function blocksForDate(blocks: Block[], date: string): Block[] {
-  return blocks
-    .filter((b) => blockOn(b, date))
-    .sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
+export function blocksForDate(blocks: Block[], date: string, shift = 0): Block[] {
+  const on = (d: string) => blocks.filter((b) => blockOn(b, d));
+  if (!shift) return on(date).sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
+  // away from home: each fixed time moved by the time difference, so a late class at home
+  // can land on this morning here and an early one on the evening before
+  const out: Block[] = [];
+  for (const [d, dayOffset] of [
+    [addDays(date, -1), -1440],
+    [date, 0],
+    [addDays(date, 1), 1440],
+  ] as const) {
+    for (const b of on(d)) {
+      const start = toMinutes(b.start_time) + shift + dayOffset;
+      const end = toMinutes(b.end_time) + shift + dayOffset;
+      if (end <= 0 || start >= 1440) continue;
+      out.push({
+        ...b,
+        start_time: fromMinutes(Math.max(0, start)),
+        end_time: fromMinutes(Math.min(1439, end)),
+      });
+    }
+  }
+  return out.sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
 }
 
 export function taskSpan(t: Pick<Task, "start_time" | "end_time">): Gap | null {

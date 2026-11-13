@@ -27,8 +27,8 @@ import { signOut } from "@/hooks/useAuth";
 import { useFocusState } from "@/lib/focus-timer";
 import { resolveTheme } from "@/lib/modes";
 import { REMEMBERED_NAME, callName } from "@/lib/personal";
-import { useProfile, useSuggestions, useUi } from "@/lib/api";
-import { isoDate, nowMinutes } from "@/lib/time";
+import { useProfile, useSuggestions, useUi, useUpdateUi } from "@/lib/api";
+import { deviceZone, isoDate, nowMinutes } from "@/lib/time";
 import { topUpSeries } from "@/lib/repeat";
 import { useInstall } from "@/lib/install";
 import { useQueryClient } from "@tanstack/react-query";
@@ -141,7 +141,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const inMore = !!active && more.includes(active);
 
   // theme rules: a running focus session, then the mode, then the time of day
-  const { ui } = useUi();
+  const { ui, isSuccess: prefsReady } = useUi();
+  const updateUi = useUpdateUi();
+  // the time zone the fixed week belongs to is noted once, from this device, so travel
+  // later can be told apart from home
+  useEffect(() => {
+    if (prefsReady && !ui.homeZone) updateUi.save({ homeZone: deviceZone() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefsReady, ui.homeZone]);
   const focus = useFocusState();
   const [minute, setMinute] = useState<number | null>(null);
   useEffect(() => {

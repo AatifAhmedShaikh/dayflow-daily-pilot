@@ -12,7 +12,7 @@ import {
 } from "@/lib/api";
 import { readFocus, useFocusState, writeFocus } from "@/lib/focus-timer";
 import { ringTimes } from "@/lib/alarms";
-import { readUi } from "@/lib/modes";
+import { readUi, zoneShift } from "@/lib/modes";
 import { alertKey, asBlocks, eventsOn } from "@/lib/calendar";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -92,7 +92,11 @@ export function useReminders() {
             ...Array.from({ length: 7 }, (_, i) => addDays(today, i)).flatMap((date) =>
               planReminders({
                 date,
-                blocks: blocksForDate(blocks.data ?? [], date),
+                blocks: blocksForDate(
+                  blocks.data ?? [],
+                  date,
+                  zoneShift(readUi(prefs.data?.ui_preferences), date),
+                ),
                 // today's list refreshes every minute; later days come from the week query
                 tasks:
                   date === today
