@@ -3195,4 +3195,18 @@ assert.deepEqual(
   assert.equal(row!.daysLeft, 15);
 }
 
+// database and connection errors read as plain sentences; DayFlow's own messages pass through
+{
+  const { friendlyError } = await import("@/lib/errors");
+  const f = (code: string, message: string) => friendlyError({ code, message });
+  assert.equal(f("23505", "duplicate key value violates unique constraint \"x\""), "That's already saved.");
+  assert.match(f("42501", "new row violates row-level security policy for table \"tasks\""), /don't have access/);
+  assert.match(friendlyError({ message: "TypeError: Failed to fetch" }), /connection dropped/);
+  assert.match(f("PGRST301", "JWT expired"), /sign-in has run out/);
+  assert.equal(f("P0001", "A task can only wait on another of your own tasks"), "A task can only wait on another of your own tasks");
+  assert.match(f("22P02", "invalid input syntax for type uuid: \"x\""), /values isn't allowed/);
+  assert.equal(friendlyError({ message: 'column "x" does not exist' }), "Something went wrong there. Try again.");
+  assert.equal(friendlyError({ message: "That isn't a Canvas, Moodle, Blackboard or Brightspace calendar link." }), "That isn't a Canvas, Moodle, Blackboard or Brightspace calendar link.");
+}
+
 console.log("planner checks passed");

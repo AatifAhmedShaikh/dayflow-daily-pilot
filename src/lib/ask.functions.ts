@@ -21,6 +21,7 @@ import {
   toMinutes,
   weekdayOf,
 } from "@/lib/time";
+import { friendlyError } from "@/lib/errors";
 
 /**
  * Ask DayFlow: questions about your own plan in plain words ("when am I free?", "move my
@@ -90,7 +91,7 @@ async function recentAsks(db: SupabaseClient<Database>, userId: string, nowMs: n
     .gte("asked_at", new Date(nowMs - ASK_WINDOW_MS).toISOString())
     .order("asked_at", { ascending: false })
     .limit(ASK_LIMIT);
-  if (r.error) throw new Error(r.error.message);
+  if (r.error) throw new Error(friendlyError(r.error));
   return (r.data ?? []).map((x) => x.asked_at);
 }
 
@@ -131,7 +132,7 @@ export const askPlanner = createServerFn({ method: "POST" })
       db.from("user_preferences").select("ui_preferences").maybeSingle(),
     ]);
     for (const r of [profile, blocks, tasks, deadlines, custom, mood, prefs])
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw new Error(friendlyError(r.error));
 
     const wake = fmtTime(profile.data?.wake_time) || "07:00";
     const { commute, buffer } = readUi(prefs.data?.ui_preferences);

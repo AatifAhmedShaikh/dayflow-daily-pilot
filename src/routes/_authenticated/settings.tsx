@@ -59,6 +59,7 @@ import { removeWithUndo } from "@/lib/undo";
 import { readWellness, wellnessPrefs, WELLNESS_DEFAULTS } from "@/lib/wellness";
 import { Stepper } from "@/components/dayflow/Stepper";
 import { Plus, X } from "lucide-react";
+import { friendlyError } from "@/lib/errors";
 
 const TABS = [
   { key: "you", label: "You" },
@@ -1668,7 +1669,7 @@ function CalendarFeedSettings() {
     queryKey: ["calendar-feed"],
     queryFn: async () => {
       const { data, error } = await supabase.from("calendar_feeds").select("token").maybeSingle();
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(friendlyError(error));
       return data?.token ?? null;
     },
   });
@@ -1680,10 +1681,10 @@ function CalendarFeedSettings() {
     try {
       const uid = await currentUserId();
       const del = await supabase.from("calendar_feeds").delete().eq("user_id", uid);
-      if (del.error) throw new Error(del.error.message);
+      if (del.error) throw new Error(friendlyError(del.error));
       if (make) {
         const ins = await supabase.from("calendar_feeds").insert({ user_id: uid });
-        if (ins.error) throw new Error(ins.error.message);
+        if (ins.error) throw new Error(friendlyError(ins.error));
       }
       await qc.invalidateQueries({ queryKey: ["calendar-feed"] });
       toast.success(
@@ -1841,7 +1842,7 @@ function DownloadData() {
           const out: Record<string, unknown> = { exported_at: new Date().toISOString() };
           for (const table of EXPORT_TABLES) {
             const { data, error } = await supabase.from(table as "tasks").select("*");
-            if (error) throw new Error(error.message);
+            if (error) throw new Error(friendlyError(error));
             out[table] = data;
           }
           const href = URL.createObjectURL(

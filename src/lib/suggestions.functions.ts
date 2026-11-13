@@ -26,6 +26,7 @@ import {
   weekStart,
   weekdayOf,
 } from "@/lib/time";
+import { friendlyError } from "@/lib/errors";
 
 /**
  * The suggestion engine.
@@ -99,7 +100,7 @@ export const planDay = createServerFn({ method: "POST" })
       const local = (iso: string) => new Date(Date.parse(iso) - data.tz * 60_000).toISOString();
 
       const existing = await db.from("ai_suggestions").select("id,status").eq("date", date);
-      if (existing.error) throw new Error(existing.error.message);
+      if (existing.error) throw new Error(friendlyError(existing.error));
       if (!data.fresh && existing.data.length)
         return {
           source: "existing",
@@ -112,7 +113,7 @@ export const planDay = createServerFn({ method: "POST" })
           .delete()
           .eq("date", date)
           .eq("status", "pending");
-        if (cleared.error) throw new Error(cleared.error.message);
+        if (cleared.error) throw new Error(friendlyError(cleared.error));
       }
 
       const [
@@ -160,7 +161,7 @@ export const planDay = createServerFn({ method: "POST" })
         custom,
         dismissed,
       ]) {
-        if (r.error) throw new Error(r.error.message);
+        if (r.error) throw new Error(friendlyError(r.error));
       }
 
       const wake = fmtTime(profile.data?.wake_time) || "07:00";
@@ -343,7 +344,7 @@ export const planDay = createServerFn({ method: "POST" })
             { onConflict: "user_id,date,rule_key", ignoreDuplicates: true },
           )
           .select("id");
-        if (saved.error) throw new Error(saved.error.message);
+        if (saved.error) throw new Error(friendlyError(saved.error));
       }
       return { source, count: chosen.length, note };
     },

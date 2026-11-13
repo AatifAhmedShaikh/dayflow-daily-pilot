@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { currentUserId, useOwn, useOwnMutations, type Row } from "@/lib/api";
 import { shrinkPhoto } from "@/lib/file-reader";
 import { addDays, daysUntil, isoDate, longDate } from "@/lib/time";
+import { friendlyError } from "@/lib/errors";
 
 export const Route = createFileRoute("/_authenticated/journal")({
   head: () => ({
@@ -144,7 +145,7 @@ function EntryEditor({ date, entry }: { date: string; entry: Entry | undefined }
     staleTime: 50 * 60_000,
     queryFn: async () => {
       const { data, error } = await supabase.storage.from("journal").createSignedUrls(photos, 3600);
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(friendlyError(error));
       return new Map(data.map((d) => [d.path ?? "", d.signedUrl]));
     },
   });
@@ -173,7 +174,7 @@ function EntryEditor({ date, entry }: { date: string; entry: Entry | undefined }
         const { error } = await supabase.storage
           .from("journal")
           .upload(path, body, { contentType: small ? "image/jpeg" : f.type });
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyError(error));
         paths.push(path);
       }
       await save({ photos: [...photos, ...paths] });

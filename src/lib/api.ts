@@ -66,23 +66,14 @@ export async function currentUserId(): Promise<string> {
   return data.user.id;
 }
 
-/** A request that never reached the server: worth trying again, and never the person's fault. */
-export const isNetworkError = (e: unknown) =>
-  /failed to fetch|networkerror|load failed|network request failed|fetch failed|internet_disconnected/i.test(
-    String((e as { message?: string } | null)?.message ?? e),
-  );
+export { friendlyError, isAuthError, isNetworkError } from "@/lib/errors";
+import { friendlyError } from "@/lib/errors";
 
 function unwrap<R extends { data: unknown; error: { message: string; code?: string } | null }>(
   res: R,
 ): NonNullable<R["data"]> {
   if (res.error) throw new Error(friendlyError(res.error));
   return res.data as NonNullable<R["data"]>;
-}
-
-export function friendlyError(error: { message: string; code?: string }): string {
-  if (error.code === "23505" && error.message.includes("one_live_task"))
-    return "Something is already running. Finish or pause it first.";
-  return error.message;
 }
 
 /* ---------------- profile & preferences ---------------- */
@@ -93,7 +84,7 @@ export function useProfile() {
     queryFn: async () => {
       const uid = await currentUserId();
       const res = await supabase.from("profiles").select("*").eq("id", uid).maybeSingle();
-      if (res.error) throw new Error(res.error.message);
+      if (res.error) throw new Error(friendlyError(res.error));
       if (res.data) return res.data;
       // trigger normally creates this row; self-heal for legacy accounts
       return unwrap(await supabase.from("profiles").insert({ id: uid }).select().single());
@@ -121,7 +112,7 @@ const prefsQuery = {
       .select("*")
       .eq("user_id", uid)
       .maybeSingle();
-    if (res.error) throw new Error(res.error.message);
+    if (res.error) throw new Error(friendlyError(res.error));
     if (res.data) return res.data;
     return unwrap(
       await supabase.from("user_preferences").insert({ user_id: uid }).select().single(),
@@ -190,7 +181,7 @@ export function useBlockMutations() {
     remove: useMutation({
       mutationFn: async (id: string) => {
         const { error } = await supabase.from("timetable_blocks").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyError(error));
       },
       onSuccess: done,
     }),
@@ -199,7 +190,7 @@ export function useBlockMutations() {
       mutationFn: async (rows: Omit<Insert<"timetable_blocks">, "user_id">[]) => {
         const uid = await currentUserId();
         const { error } = await supabase.from("timetable_blocks").delete().eq("user_id", uid);
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyError(error));
         if (!rows.length) return [];
         return unwrap(
           await supabase
@@ -377,7 +368,7 @@ export function useTaskMutations() {
     remove: useMutation({
       mutationFn: async (id: string) => {
         const { error } = await supabase.from("tasks").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyError(error));
       },
       onSuccess: done,
     }),
@@ -386,15 +377,15 @@ export function useTaskMutations() {
       mutationFn: async (id: string) => {
         const uid = await currentUserId();
         const row = await supabase.from("tasks").select("*").eq("id", id).maybeSingle();
-        if (row.error) throw new Error(row.error.message);
+        if (row.error) throw new Error(friendlyError(row.error));
         if (row.data) {
           const kept = await supabase
             .from("trash")
             .insert({ user_id: uid, kind: "task", data: row.data });
-          if (kept.error) throw new Error(kept.error.message);
+          if (kept.error) throw new Error(friendlyError(kept.error));
         }
         const { error } = await supabase.from("tasks").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyError(error));
       },
       onSuccess: () => {
         done();
@@ -436,9 +427,9 @@ export function useTrashMutations() {
         // a repeating task may have made a fresh copy for that day since; keep this one apart
         if (back.error?.code === "23505")
           back = await supabase.from("tasks").insert({ ...row, series_id: null });
-        if (back.error) throw new Error(back.error.message);
+        if (back.error) throw new Error(friendlyError(back.error));
         const gone = await supabase.from("trash").delete().eq("id", item.id);
-        if (gone.error) throw new Error(gone.error.message);
+        if (gone.error) throw new Error(friendlyError(gone.error));
       },
       onSuccess: done,
       onError: (e: Error) => toast.error(e.message),
@@ -447,7 +438,7 @@ export function useTrashMutations() {
       mutationFn: async (id: string | "all") => {
         const q = supabase.from("trash").delete();
         const { error } = id === "all" ? await q.not("id", "is", null) : await q.eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyError(error));
       },
       onSuccess: done,
       onError: (e: Error) => toast.error(e.message),
@@ -776,9 +767,9 @@ export function useDeadlineMutations() {
           .delete()
           .eq("deadline_id", id)
           .eq("status", "planned");
-        if (cleared.error) throw new Error(cleared.error.message);
+        if (cleared.error) throw new Error(friendlyError(cleared.error));
         const { error } = await supabase.from("exams_deadlines").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyError(error));
       },
       onSuccess: () => {
         done();
@@ -806,7 +797,7 @@ export function useSavePlan() {
         .eq("deadline_id", deadlineId)
         .eq("status", "planned")
         .gte("date", isoDate());
-      if (cleared.error) throw new Error(cleared.error.message);
+      if (cleared.error) throw new Error(friendlyError(cleared.error));
       if (!rows.length) return [];
       return unwrap(
         await supabase
@@ -1215,7 +1206,7 @@ export function useChecklistMutations() {
           .from("checklists")
           .update({ active: false })
           .eq("title", row.title);
-        if (off.error) throw new Error(off.error.message);
+        if (off.error) throw new Error(friendlyError(off.error));
         return unwrap(
           await supabase
             .from("checklists")
@@ -1239,7 +1230,7 @@ export function useChecklistMutations() {
           .from("checklists")
           .update({ active: false })
           .eq("title", c.title);
-        if (off.error) throw new Error(off.error.message);
+        if (off.error) throw new Error(friendlyError(off.error));
         return unwrap(
           await supabase
             .from("checklists")
@@ -1255,7 +1246,7 @@ export function useChecklistMutations() {
     remove: useMutation({
       mutationFn: async (id: string) => {
         const { error } = await supabase.from("checklists").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyError(error));
       },
       onSuccess: done,
       onError: fail,
@@ -1349,7 +1340,7 @@ export function useCourseMutations() {
     remove: useMutation({
       mutationFn: async (id: string) => {
         const { error } = await supabase.from("courses").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyError(error));
       },
       onSuccess: done,
       onError: fail,
@@ -1464,15 +1455,15 @@ export function useResetAccount() {
       const uid = await currentUserId();
       // journal photos are files, so they go before the entries that point to them
       const entries = await supabase.from("journal_entries").select("photos").eq("user_id", uid);
-      if (entries.error) throw new Error(entries.error.message);
+      if (entries.error) throw new Error(friendlyError(entries.error));
       const photos = entries.data.flatMap((e) => (Array.isArray(e.photos) ? e.photos : []));
       if (photos.length) {
         const gone = await supabase.storage.from("journal").remove(photos as string[]);
-        if (gone.error) throw new Error(gone.error.message);
+        if (gone.error) throw new Error(friendlyError(gone.error));
       }
       for (const table of MY_TABLES) {
         const { error } = await supabase.from(table).delete().eq("user_id", uid);
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyError(error));
       }
       const prefs = await supabase
         .from("user_preferences")
@@ -1483,12 +1474,12 @@ export function useResetAccount() {
           ui_preferences: {},
         })
         .eq("user_id", uid);
-      if (prefs.error) throw new Error(prefs.error.message);
+      if (prefs.error) throw new Error(friendlyError(prefs.error));
       const profile = await supabase
         .from("profiles")
         .update({ onboarded: false, priorities: [], preferred_name: null })
         .eq("id", uid);
-      if (profile.error) throw new Error(profile.error.message);
+      if (profile.error) throw new Error(friendlyError(profile.error));
       // this device's timers, checklists of the day and so on
       try {
         for (const key of Object.keys(localStorage))
@@ -1552,7 +1543,7 @@ export async function removeOwn({ table, id }: OwnRemove) {
     .from(table as "meals")
     .delete()
     .eq("id", id);
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(friendlyError(error));
 }
 
 export function useOwnMutations<T extends OwnTable>(table: T, onConflict?: string) {
