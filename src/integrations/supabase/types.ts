@@ -237,10 +237,10 @@ export type Database = {
       }
       courses: {
         Row: {
-          credits: number | null
           assessments: Json
           attended: number
           created_at: string
+          credits: number | null
           id: string
           name: string
           target_pct: number
@@ -249,10 +249,10 @@ export type Database = {
           user_id: string
         }
         Insert: {
-          credits?: number | null
           assessments?: Json
           attended?: number
           created_at?: string
+          credits?: number | null
           id?: string
           name: string
           target_pct?: number
@@ -261,10 +261,10 @@ export type Database = {
           user_id: string
         }
         Update: {
-          credits?: number | null
           assessments?: Json
           attended?: number
           created_at?: string
+          credits?: number | null
           id?: string
           name?: string
           target_pct?: number
@@ -750,24 +750,6 @@ export type Database = {
         }
         Relationships: []
       }
-      shared_timetables: {
-        Row: {
-          created_at: string
-          token: string
-          user_id: string
-        }
-        Insert: {
-          created_at?: string
-          token?: string
-          user_id: string
-        }
-        Update: {
-          created_at?: string
-          token?: string
-          user_id?: string
-        }
-        Relationships: []
-      }
       shared_days: {
         Row: {
           created_at: string
@@ -784,6 +766,24 @@ export type Database = {
         Update: {
           created_at?: string
           date?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      shared_timetables: {
+        Row: {
+          created_at: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          token?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
           token?: string
           user_id?: string
         }
@@ -827,14 +827,14 @@ export type Database = {
       }
       task_series: {
         Row: {
-          every_weeks: number
-          nth_of_month: number | null
           category: Database["public"]["Enums"]["activity_category"]
           category_key: string | null
           created_at: string
           end_time: string | null
+          every_weeks: number
           id: string
           materialized_until: string | null
+          nth_of_month: number | null
           priority: number
           remind_before: number | null
           start_time: string | null
@@ -845,14 +845,14 @@ export type Database = {
           weekdays: number[]
         }
         Insert: {
-          every_weeks?: number
-          nth_of_month?: number | null
           category?: Database["public"]["Enums"]["activity_category"]
           category_key?: string | null
           created_at?: string
           end_time?: string | null
+          every_weeks?: number
           id?: string
           materialized_until?: string | null
+          nth_of_month?: number | null
           priority?: number
           remind_before?: number | null
           start_time?: string | null
@@ -863,14 +863,14 @@ export type Database = {
           weekdays: number[]
         }
         Update: {
-          every_weeks?: number
-          nth_of_month?: number | null
           category?: Database["public"]["Enums"]["activity_category"]
           category_key?: string | null
           created_at?: string
           end_time?: string | null
+          every_weeks?: number
           id?: string
           materialized_until?: string | null
+          nth_of_month?: number | null
           priority?: number
           remind_before?: number | null
           start_time?: string | null
@@ -884,18 +884,17 @@ export type Database = {
       }
       tasks: {
         Row: {
-          depends_on: string | null
-          estimate_minutes: number | null
-          tags: string[]
           category: Database["public"]["Enums"]["activity_category"]
           category_key: string | null
           completed_at: string | null
           created_at: string
           date: string
           deadline_id: string | null
+          depends_on: string | null
           description: string | null
           elapsed_seconds: number
           end_time: string | null
+          estimate_minutes: number | null
           id: string
           postpone_count: number
           priority: number
@@ -907,23 +906,23 @@ export type Database = {
           started_at: string | null
           status: Database["public"]["Enums"]["task_status"]
           steps: Json
+          tags: string[]
           title: string
           updated_at: string
           user_id: string
         }
         Insert: {
-          depends_on?: string | null
-          estimate_minutes?: number | null
-          tags?: string[]
           category?: Database["public"]["Enums"]["activity_category"]
           category_key?: string | null
           completed_at?: string | null
           created_at?: string
           date: string
           deadline_id?: string | null
+          depends_on?: string | null
           description?: string | null
           elapsed_seconds?: number
           end_time?: string | null
+          estimate_minutes?: number | null
           id?: string
           postpone_count?: number
           priority?: number
@@ -935,23 +934,23 @@ export type Database = {
           started_at?: string | null
           status?: Database["public"]["Enums"]["task_status"]
           steps?: Json
+          tags?: string[]
           title: string
           updated_at?: string
           user_id: string
         }
         Update: {
-          depends_on?: string | null
-          estimate_minutes?: number | null
-          tags?: string[]
           category?: Database["public"]["Enums"]["activity_category"]
           category_key?: string | null
           completed_at?: string | null
           created_at?: string
           date?: string
           deadline_id?: string | null
+          depends_on?: string | null
           description?: string | null
           elapsed_seconds?: number
           end_time?: string | null
+          estimate_minutes?: number | null
           id?: string
           postpone_count?: number
           priority?: number
@@ -963,6 +962,7 @@ export type Database = {
           started_at?: string | null
           status?: Database["public"]["Enums"]["task_status"]
           steps?: Json
+          tags?: string[]
           title?: string
           updated_at?: string
           user_id?: string
@@ -973,6 +973,13 @@ export type Database = {
             columns: ["deadline_id"]
             isOneToOne: false
             referencedRelation: "exams_deadlines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_depends_on_fkey"
+            columns: ["depends_on"]
+            isOneToOne: false
+            referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
           {
@@ -990,8 +997,8 @@ export type Database = {
           end_time: string
           id: string
           location: string | null
-          rotation: Json | null
           locked: boolean
+          rotation: Json | null
           start_time: string
           title: string
           type: Database["public"]["Enums"]["block_type"]
@@ -1004,8 +1011,8 @@ export type Database = {
           end_time: string
           id?: string
           location?: string | null
-          rotation?: Json | null
           locked?: boolean
+          rotation?: Json | null
           start_time: string
           title: string
           type?: Database["public"]["Enums"]["block_type"]
@@ -1018,8 +1025,8 @@ export type Database = {
           end_time?: string
           id?: string
           location?: string | null
-          rotation?: Json | null
           locked?: boolean
+          rotation?: Json | null
           start_time?: string
           title?: string
           type?: Database["public"]["Enums"]["block_type"]
@@ -1133,9 +1140,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      block_on: {
+        Args: {
+          b: Database["public"]["Tables"]["timetable_blocks"]["Row"]
+          d: string
+        }
+        Returns: boolean
+      }
       calendar_feed: { Args: { feed_token: string }; Returns: Json }
-      shared_timetable: { Args: { share_token: string }; Returns: Json }
-      shared_day: { Args: { share_token: string }; Returns: Json }
       delete_custom_category: {
         Args: { category_uuid: string }
         Returns: undefined
@@ -1149,9 +1161,11 @@ export type Database = {
           created_at: string
           date: string
           deadline_id: string | null
+          depends_on: string | null
           description: string | null
           elapsed_seconds: number
           end_time: string | null
+          estimate_minutes: number | null
           id: string
           postpone_count: number
           priority: number
@@ -1163,6 +1177,7 @@ export type Database = {
           started_at: string | null
           status: Database["public"]["Enums"]["task_status"]
           steps: Json
+          tags: string[]
           title: string
           updated_at: string
           user_id: string
@@ -1188,6 +1203,8 @@ export type Database = {
         Args: { sub_auth: string; sub_endpoint: string; sub_p256dh: string }
         Returns: undefined
       }
+      shared_day: { Args: { share_token: string }; Returns: Json }
+      shared_timetable: { Args: { share_token: string }; Returns: Json }
     }
     Enums: {
       activity_category:
