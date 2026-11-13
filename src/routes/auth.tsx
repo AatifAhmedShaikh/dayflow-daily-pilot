@@ -127,13 +127,13 @@ function AuthPage() {
     }
   }
 
-  async function oauth(provider: "google" | "apple") {
+  async function google() {
     setBusy(true);
-    const result = await lovable.auth.signInWithOAuth(provider, {
+    const result = await lovable.auth.signInWithOAuth("google", {
       redirect_uri: window.location.origin,
     });
     if (result.error) {
-      toast.error(`${provider === "apple" ? "Apple" : "Google"} sign-in didn't complete.`);
+      toast.error("Google sign-in didn't complete.");
       setBusy(false);
       return;
     }
@@ -292,32 +292,13 @@ function AuthPage() {
             or
             <span className="h-px flex-1 bg-line" />
           </div>
-          {/* each in its brand's standard style: Apple black (white on dark themes), Google's
-              neutral button with its light and dark colours */}
+          {/* Google's neutral button, with its light and dark colours */}
           <DFButton
             variant="outline"
             block
             size="lg"
-            className="border-black bg-black text-white hover:border-black hover:bg-black/85 dark:border-white dark:bg-white dark:text-black dark:hover:bg-white/90"
-            onClick={() => oauth("apple")}
-            disabled={busy}
-          >
-            <svg
-              viewBox="0 0 17 20"
-              className="size-[18px] -mt-0.5"
-              fill="currentColor"
-              aria-hidden
-            >
-              <path d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.5 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4zM11.6 3c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z" />
-            </svg>
-            Continue with Apple
-          </DFButton>
-          <DFButton
-            variant="outline"
-            block
-            size="lg"
-            className="mt-3 border-[#747775] bg-white text-[#1F1F1F] hover:border-[#747775] hover:bg-[#F2F2F2] dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1F1F20]"
-            onClick={() => oauth("google")}
+            className="border-[#747775] bg-white text-[#1F1F1F] hover:border-[#747775] hover:bg-[#F2F2F2] dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1F1F20]"
+            onClick={google}
             disabled={busy}
           >
             <svg viewBox="0 0 48 48" className="size-[18px]" aria-hidden>
@@ -342,8 +323,8 @@ function AuthPage() {
           </DFButton>
           {inApp && (
             <p className="mt-2 text-meta text-inksoft">
-              Google and Apple sign-in don't work inside Instagram and other in-app browsers. Open
-              this page in Safari or Chrome to use it.
+              Google sign-in doesn't work inside Instagram and other in-app browsers. Open this page
+              in Safari or Chrome to use it.
             </p>
           )}
           <DFButton
