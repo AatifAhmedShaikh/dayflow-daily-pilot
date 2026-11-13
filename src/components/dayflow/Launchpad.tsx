@@ -116,7 +116,7 @@ export function Launchpad({
           <button
             onClick={toggle}
             aria-expanded={open}
-            className="shrink-0 text-meta font-semibold text-inksoft hover:text-ink"
+            className="more-link shrink-0 text-meta font-semibold text-inksoft hover:text-ink"
           >
             {open ? "Show less" : "Show more"}
           </button>
