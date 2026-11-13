@@ -291,11 +291,13 @@ function AuthPage() {
             or
             <span className="h-px flex-1 bg-line" />
           </div>
-          {/* outlined with each brand's own logo, which both Apple's and Google's guidelines allow */}
+          {/* each in its brand's standard style: Apple black (white on dark themes), Google's
+              neutral button with its light and dark colours */}
           <DFButton
             variant="outline"
             block
             size="lg"
+            className="border-black bg-black text-white hover:border-black hover:bg-black/85 dark:border-white dark:bg-white dark:text-black dark:hover:bg-white/90"
             onClick={() => oauth("apple")}
             disabled={busy}
           >
@@ -313,7 +315,7 @@ function AuthPage() {
             variant="outline"
             block
             size="lg"
-            className="mt-3"
+            className="mt-3 border-[#747775] bg-white text-[#1F1F1F] hover:border-[#747775] hover:bg-[#F2F2F2] dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1F1F20]"
             onClick={() => oauth("google")}
             disabled={busy}
           >
