@@ -177,6 +177,22 @@ function RootComponent() {
     return () => sub.subscription.unsubscribe();
   }, [queryClient, router]);
 
+  // Google or Apple sign-in that failed comes back with the reason in the address: say it
+  // on the sign-in page instead of landing on the home page with nothing shown
+  useEffect(() => {
+    const back = new URLSearchParams(window.location.hash.slice(1));
+    if (!back.get("error")) return;
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    const why = back.get("error_description") ?? "";
+    const provider = /apple/i.test(why) ? "Apple" : /google/i.test(why) ? "Google" : null;
+    toast.error(
+      /not supported|not enabled/i.test(why) && provider
+        ? `${provider} sign-in isn't switched on for DayFlow yet. Use email or another option for now.`
+        : "Sign-in didn't complete. Try again.",
+    );
+    void router.navigate({ to: "/auth", replace: true });
+  }, [router]);
+
   // the app's own files are kept by the service worker, so it opens without signal
   useEffect(() => {
     if (import.meta.env.PROD && "serviceWorker" in navigator)
