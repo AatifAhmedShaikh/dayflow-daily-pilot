@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Wallet, X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -13,6 +14,7 @@ import { readReceipt } from "@/lib/life-ocr.functions";
 import { EXPENSE_CATEGORIES } from "@/lib/life";
 import { PhotoButton } from "@/components/dayflow/PhotoButton";
 import type { MoneyPrefs } from "@/lib/modes";
+import { FX_CURRENCIES, codeOf, converted, fxRate } from "@/lib/fx";
 import { addDays, daysUntil, isoDate, longDate, parseISODate, shortDate } from "@/lib/time";
 
 export const Route = createFileRoute("/_authenticated/money")({
@@ -144,6 +146,17 @@ function MoneyPage() {
   const [category, setCategory] = useState("Food");
   const [note, setNote] = useState("");
   const [on, setOn] = useState(today);
+  // spending in another currency is converted to yours at today's rate when added
+  const home = codeOf(c);
+  const [cur, setCur] = useState<string | null>(null);
+  const spentIn = cur ?? home;
+  const fx = useQuery({
+    queryKey: ["fx", spentIn, home],
+    enabled: spentIn !== home,
+    staleTime: 6 * 60 * 60_000,
+    retry: 1,
+    queryFn: () => fxRate(spentIn, home),
+  });
 
   return (
     <AppShell>
@@ -247,11 +260,21 @@ function MoneyPage() {
             e.preventDefault();
             const n = Number(amount);
             if (!(n > 0)) return;
+            if (spentIn !== home && !fx.data) {
+              toast.error(
+                fx.error?.message ?? "Getting today's exchange rate. Try again in a moment.",
+              );
+              return;
+            }
+            const entry =
+              spentIn === home
+                ? { amount: n, note: note.trim() || null }
+                : converted(n, spentIn, fx.data!, note.trim() || null);
             em.save.mutate(
-              { date: on, amount: n, category, note: note.trim() || null },
+              { date: on, amount: entry.amount, category, note: entry.note },
               {
                 onSuccess: () => {
-                  toast.success(`${fmt(n)} on ${category} added.`);
+                  toast.success(`${fmt(entry.amount)} on ${category} added.`);
                   setAmount("");
                   setNote("");
                 },
@@ -259,18 +282,45 @@ function MoneyPage() {
             );
           }}
         >
-          <label>
-            <span className="field-label">Amount ({c})</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0.01}
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="field w-32"
-            />
-          </label>
+          {/* two fields under one heading, each with its own name */}
+          <div>
+            <span className="field-label" aria-hidden>
+              Amount
+            </span>
+            <span className="flex">
+              <select
+                value={spentIn}
+                onChange={(e) => setCur(e.target.value === home ? null : e.target.value)}
+                aria-label="Currency"
+                className="field w-[5.5rem] rounded-r-none border-r-0 px-2"
+              >
+                {[home, ...FX_CURRENCIES.filter((x) => x !== home)].map((x) => (
+                  <option key={x} value={x}>
+                    {x === home ? `${c} ${x}` : x}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0.01}
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                aria-label={`Amount in ${spentIn}`}
+                className="field w-28 rounded-l-none"
+              />
+            </span>
+            {spentIn !== home && (
+              <span className="mt-1 block text-caption text-inksoft tnum">
+                {fx.data
+                  ? `${Number(amount) > 0 ? `≈ ${fmt(Math.round(Number(amount) * fx.data * 100) / 100)} · ` : ""}1 ${spentIn} = ${fx.data.toFixed(2)} ${home}`
+                  : fx.isError
+                    ? "No rate right now"
+                    : "Getting today's rate…"}
+              </span>
+            )}
+          </div>
           <label>
             <span className="field-label">On</span>
             <select

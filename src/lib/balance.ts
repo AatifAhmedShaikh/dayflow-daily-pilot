@@ -42,14 +42,21 @@ export function computeBalance(
   goals: Goal[],
   tasks: Task[],
   habits: Habit[],
-  opts: { week?: string; today?: string; focus?: FocusSession[] } = {},
+  opts: {
+    week?: string;
+    today?: string;
+    focus?: FocusSession[];
+    /** any stretch of days instead of a week, such as a month or a term */
+    range?: { from: string; to: string };
+  } = {},
 ): BalanceRow[] {
   const today = opts.today ?? isoDate();
-  const week = opts.week ?? weekStart(today);
-  const end = addDays(week, 6);
+  const week = opts.range?.from ?? opts.week ?? weekStart(today);
+  const end = opts.range?.to ?? addDays(week, 6);
+  const length = daysUntil(end, week) + 1;
   const inWeek = (d: string) => d >= week && d <= end;
-  const passed = Math.min(7, Math.max(0, daysUntil(today, week)));
-  const daysLeft = 7 - passed;
+  const passed = Math.min(length, Math.max(0, daysUntil(today, week)));
+  const daysLeft = length - passed;
   const weekTasks = tasks.filter((t) => inWeek(t.date));
   const focus = (opts.focus ?? []).filter(
     (f) => !f.task_id && inWeek(isoDate(new Date(f.started_at))),
@@ -82,7 +89,7 @@ export function computeBalance(
       planned = round1(ahead.reduce((s, t) => s + taskMinutes(t), 0) / 60);
     }
     const target = Number(g.target_value);
-    const expected = round1((target * passed) / 7);
+    const expected = round1((target * passed) / length);
     const remaining = round1(Math.max(0, target - actual));
     const status: BalanceStatus =
       actual >= target

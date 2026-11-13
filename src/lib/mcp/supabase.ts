@@ -34,7 +34,7 @@ function supabasePublishableKey(): string {
       const parsed: unknown = JSON.parse(keyset);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         const keys = parsed as Record<string, unknown>;
-        const key = [keys.default, ...Object.values(keys)].find(
+        const key = [keys["default"], ...Object.values(keys)].find(
           (value): value is string =>
             typeof value === "string" && value.trim().startsWith("sb_publishable_"),
         );

@@ -9,15 +9,19 @@ import { daysUntil, isoDate } from "@/lib/time";
 
 const HIDDEN = "dayflow:guest-nudge-hidden";
 
-/** Every fourth day, on Today, a guest is reminded that Settings can keep their progress. */
-export function GuestNudge() {
+/**
+ * As soon as a guest has something worth keeping, Today says plainly that it lives only in
+ * this browser until an email is added. "Not now" puts it away for three days.
+ */
+export function GuestNudge({ worthKeeping }: { worthKeeping: boolean }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const today = isoDate();
   const [hidden, setHidden] = useState(true);
   useEffect(() => {
     try {
-      setHidden(localStorage.getItem(HIDDEN) === today);
+      const until = localStorage.getItem(HIDDEN);
+      setHidden(!!until && daysUntil(today, until) < 3);
     } catch {
       setHidden(false);
     }
@@ -25,7 +29,7 @@ export function GuestNudge() {
 
   if (!user?.is_anonymous || hidden) return null;
   const since = isoDate(new Date(user.created_at));
-  if (!isGuestReminderDay(since, today)) return null;
+  if (!worthKeeping && !isGuestReminderDay(since, today)) return null;
 
   return (
     <section
@@ -35,12 +39,13 @@ export function GuestNudge() {
       <div className="flex items-start gap-3">
         <UserRoundPlus size={20} className="mt-0.5 shrink-0" aria-hidden />
         <p className="min-w-0 flex-1 text-body-sm leading-snug">
-          You've been using DayFlow as a guest for {daysUntil(today, since)} days. Add your email in
-          Settings to keep everything safe in an account.
+          <span className="font-semibold">Your plans are only in this browser for now.</span>{" "}
+          Clearing your browsing data, a private window or a new phone would lose them. Add your
+          email to keep everything safe and open it anywhere.
         </p>
       </div>
       <div className="mt-3 flex gap-2 pl-8">
-        <DFButton size="sm" onClick={() => navigate({ to: "/settings" })}>
+        <DFButton size="sm" onClick={() => navigate({ to: "/settings", search: { tab: "you" } })}>
           Save my progress
         </DFButton>
         <DFButton
@@ -48,6 +53,7 @@ export function GuestNudge() {
           variant="quiet"
           onClick={() => {
             setHidden(true);
+            // back in three days
             try {
               localStorage.setItem(HIDDEN, today);
             } catch {

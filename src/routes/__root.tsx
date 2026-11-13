@@ -9,8 +9,11 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { useEffect, useState, lazy, type ReactNode } from "react";
+import { keepWaiting, sendUnsent } from "@/lib/unsent";
+import { toast } from "sonner";
 import {
   cacheBelongsToSomeoneElse,
+  cacheOwner,
   forgetCache,
   makePersister,
   persistOptions,
@@ -152,10 +155,21 @@ function RootComponent() {
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       // data saved on this device for someone else is never shown to the next person
       if (session && cacheBelongsToSomeoneElse(session.user.id)) queryClient.clear();
+      // changes kept while the sign-in had run out go now, for the person they belong to
+      if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION"))
+        void sendUnsent(session.user.id).then((sent) => {
+          if (!sent) return;
+          toast.success(
+            `Sent ${sent} ${sent === 1 ? "change" : "changes"} made before you signed in again.`,
+          );
+          void queryClient.invalidateQueries();
+        });
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
       else {
+        // anything still waiting is set aside first; a sign-out on purpose has cleared it
+        keepWaiting(queryClient, cacheOwner());
         queryClient.clear();
         forgetCache();
       }
@@ -163,10 +177,29 @@ function RootComponent() {
     return () => sub.subscription.unsubscribe();
   }, [queryClient, router]);
 
+  // Google or Apple sign-in that failed comes back with the reason in the address: say it
+  // on the sign-in page instead of landing on the home page with nothing shown
+  useEffect(() => {
+    const back = new URLSearchParams(window.location.hash.slice(1));
+    if (!back.get("error")) return;
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    const why = back.get("error_description") ?? "";
+    const provider = /apple/i.test(why) ? "Apple" : /google/i.test(why) ? "Google" : null;
+    toast.error(
+      /not supported|not enabled/i.test(why) && provider
+        ? `${provider} sign-in isn't switched on for DayFlow yet. Use email or another option for now.`
+        : "Sign-in didn't complete. Try again.",
+    );
+    void router.navigate({ to: "/auth", replace: true });
+  }, [router]);
+
   // the app's own files are kept by the service worker, so it opens without signal
   useEffect(() => {
     if (import.meta.env.PROD && "serviceWorker" in navigator)
       void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // asks the browser not to clear DayFlow's saved data when space runs low, which keeps a
+    // guest's way back in and the offline copy; browsers decide quietly, nothing is shown
+    void navigator.storage?.persist?.().catch(() => {});
   }, []);
 
   // what was last loaded is kept on the device (none on the server, where there's no device)
@@ -176,8 +209,11 @@ function RootComponent() {
     <PersistQueryClientProvider
       client={queryClient}
       persistOptions={{ ...persistOptions, persister: persister ?? NO_PERSIST }}
-      // what was saved shows straight away, then everything is refreshed from the server
-      onSuccess={() => void queryClient.invalidateQueries()}
+      // what was saved shows straight away; changes made offline are sent, then everything
+      // is refreshed from the server
+      onSuccess={() =>
+        void queryClient.resumePausedMutations().then(() => queryClient.invalidateQueries())
+      }
     >
       <Outlet />
       {/* sits below the phone top bar so it never covers Start now / Add */}

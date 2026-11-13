@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { readSteps } from "@/lib/steps";
 import { addDays, daysUntil, weekdayOf } from "@/lib/time";
+import { dbError } from "@/lib/errors";
 
 type Series = Database["public"]["Tables"]["task_series"]["Row"];
 type TaskInsert = Omit<Database["public"]["Tables"]["tasks"]["Insert"], "user_id">;
@@ -99,14 +100,14 @@ export async function materialize(series: Series[], today: string): Promise<numb
       const { error } = await supabase
         .from("tasks")
         .upsert(rows, { onConflict: "series_id,date", ignoreDuplicates: true });
-      if (error) throw new Error(error.message);
+      if (error) throw dbError(error);
       made += rows.length;
     }
     const { error } = await supabase
       .from("task_series")
       .update({ materialized_until: to })
       .eq("id", s.id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
   }
   return made;
 }
@@ -138,7 +139,7 @@ export async function createSeries(
     })
     .select()
     .single();
-  if (error) throw new Error(error.message);
+  if (error) throw dbError(error);
   await materialize([series], today);
   const { data: first } = await supabase
     .from("tasks")
@@ -158,9 +159,9 @@ export async function stopSeries(seriesId: string, from: string) {
     .eq("series_id", seriesId)
     .gte("date", from)
     .eq("status", "planned");
-  if (del.error) throw new Error(del.error.message);
+  if (del.error) throw dbError(del.error);
   const { error } = await supabase.from("task_series").delete().eq("id", seriesId);
-  if (error) throw new Error(error.message);
+  if (error) throw dbError(error);
 }
 
 let ranFor = "";
@@ -174,7 +175,7 @@ export async function topUpSeries(today: string): Promise<number> {
     .or(`materialized_until.is.null,materialized_until.lt.${addDays(today, HORIZON)}`);
   if (error) {
     ranFor = "";
-    throw new Error(error.message);
+    throw dbError(error);
   }
   return data.length ? materialize(data, today) : 0;
 }

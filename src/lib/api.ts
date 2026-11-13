@@ -5,7 +5,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { Constants, type Database, type Json } from "@/integrations/supabase/types";
@@ -57,22 +57,24 @@ export const CATEGORIES: Category[] = [
 ];
 
 export async function currentUserId(): Promise<string> {
+  // the saved session answers without a round trip, so changes made offline can be queued;
+  // every write is still checked against the signed-in account by the database
+  const session = (await supabase.auth.getSession()).data.session;
+  if (session?.user.id) return session.user.id;
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new Error("Not signed in");
   return data.user.id;
 }
 
+export { friendlyError, isAuthError, isNetworkError } from "@/lib/errors";
+import { localTask, zoneForNewTimes, type ZoneView } from "@/lib/zone";
+import { dbError } from "@/lib/errors";
+
 function unwrap<R extends { data: unknown; error: { message: string; code?: string } | null }>(
   res: R,
 ): NonNullable<R["data"]> {
-  if (res.error) throw new Error(friendlyError(res.error));
+  if (res.error) throw dbError(res.error);
   return res.data as NonNullable<R["data"]>;
-}
-
-export function friendlyError(error: { message: string; code?: string }): string {
-  if (error.code === "23505" && error.message.includes("one_live_task"))
-    return "Something is already running. Finish or pause it first.";
-  return error.message;
 }
 
 /* ---------------- profile & preferences ---------------- */
@@ -83,7 +85,7 @@ export function useProfile() {
     queryFn: async () => {
       const uid = await currentUserId();
       const res = await supabase.from("profiles").select("*").eq("id", uid).maybeSingle();
-      if (res.error) throw new Error(res.error.message);
+      if (res.error) throw dbError(res.error);
       if (res.data) return res.data;
       // trigger normally creates this row; self-heal for legacy accounts
       return unwrap(await supabase.from("profiles").insert({ id: uid }).select().single());
@@ -111,7 +113,7 @@ const prefsQuery = {
       .select("*")
       .eq("user_id", uid)
       .maybeSingle();
-    if (res.error) throw new Error(res.error.message);
+    if (res.error) throw dbError(res.error);
     if (res.data) return res.data;
     return unwrap(
       await supabase.from("user_preferences").insert({ user_id: uid }).select().single(),
@@ -180,7 +182,7 @@ export function useBlockMutations() {
     remove: useMutation({
       mutationFn: async (id: string) => {
         const { error } = await supabase.from("timetable_blocks").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw dbError(error);
       },
       onSuccess: done,
     }),
@@ -189,7 +191,7 @@ export function useBlockMutations() {
       mutationFn: async (rows: Omit<Insert<"timetable_blocks">, "user_id">[]) => {
         const uid = await currentUserId();
         const { error } = await supabase.from("timetable_blocks").delete().eq("user_id", uid);
-        if (error) throw new Error(error.message);
+        if (error) throw dbError(error);
         if (!rows.length) return [];
         return unwrap(
           await supabase
@@ -210,8 +212,16 @@ export function useTasks(
   toDate: string = fromDate,
   opts: { refetchInterval?: number } = {},
 ) {
+  // on a trip, every task is shown in the time zone being viewed, like the fixed week
+  const { ui } = useUi();
+  const { homeZone, zoneView } = ui;
+  const select = useCallback(
+    (rows: Task[]) => rows.map((t) => localTask(t, { homeZone, zoneView })),
+    [homeZone, zoneView],
+  );
   return useQuery({
     ...opts,
+    select,
     queryKey: ["tasks", fromDate, toDate],
     queryFn: async () =>
       unwrap(
@@ -226,68 +236,176 @@ export function useTasks(
   });
 }
 
+type TaskCreate = Omit<Insert<"tasks">, "user_id"> & {
+  repeat?: number[] | undefined;
+  /** every n weeks, or the nth weekday of the month */
+  rule?: { everyWeeks?: number; nth?: number | null } | undefined;
+};
+type TaskUpdate = Update<"tasks"> & { id: string; repeat?: number[] | undefined };
+
+// fixed names for the changes that are kept on the device and sent later when offline
+export const TASK_CREATE = ["tasks", "create"] as const;
+export const TASK_UPDATE = ["tasks", "update"] as const;
+
+export async function createTask({ repeat, rule, ...row }: TaskCreate) {
+  const uid = await currentUserId();
+  if (repeat?.length) {
+    const first = await createSeries(uid, row, repeat, isoDate(), rule);
+    if (!first) throw new Error("None of those days are coming up in the next two weeks.");
+    return first;
+  }
+  return unwrap(
+    await supabase
+      .from("tasks")
+      .insert({ ...row, user_id: uid })
+      .select()
+      .single(),
+  );
+}
+
+export async function updateTask({ id, repeat: _repeat, ...patch }: TaskUpdate) {
+  // a copy of a repeating task moved to another day becomes a one-off there
+  const row = patch.date ? { ...patch, series_id: null } : patch;
+  return unwrap(await supabase.from("tasks").update(row).eq("id", id).select().single());
+}
+
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** A new task in every loaded day list it belongs to, before the server has it. */
+function addTaskToCaches(qc: ReturnType<typeof useQueryClient>, row: TaskCreate) {
+  const now = new Date().toISOString();
+  const task = {
+    category: "personal",
+    category_key: null,
+    completed_at: null,
+    created_at: now,
+    deadline_id: null,
+    depends_on: null,
+    description: null,
+    elapsed_seconds: 0,
+    end_time: null,
+    estimate_minutes: null,
+    postpone_count: 0,
+    priority: 2,
+    remind_before: null,
+    resumed_at: null,
+    series_id: null,
+    source: "manual",
+    start_time: null,
+    started_at: null,
+    status: "planned",
+    steps: [],
+    tags: [],
+    updated_at: now,
+    user_id: "",
+    ...row,
+  } as Task;
+  for (const [key, data] of qc.getQueriesData<Task[]>({ queryKey: ["tasks"] })) {
+    const [, from, to = from] = key;
+    if (!Array.isArray(data) || !isDay(from) || !isDay(to)) continue;
+    if (task.date >= from && task.date <= to && !data.some((t) => t.id === task.id))
+      qc.setQueryData(key, [...data, task]);
+  }
+}
+
+/** A change to a task in every loaded list, before the server has it. */
+function patchTaskCaches(
+  qc: ReturnType<typeof useQueryClient>,
+  id: string,
+  patch: Update<"tasks">,
+) {
+  qc.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) =>
+    Array.isArray(old) ? old.map((t) => (t.id === id ? ({ ...t, ...patch } as Task) : t)) : old,
+  );
+}
+
+/** New tasks get their id on the device, so the one shown now is the one saved later. */
+function withId<
+  M extends {
+    mutate: (v: TaskCreate, o?: never) => void;
+    mutateAsync: (v: TaskCreate, o?: never) => Promise<unknown>;
+  },
+>(m: M, ui: ZoneView): M {
+  const give = (v: TaskCreate) =>
+    withZone(v.repeat?.length || v.id ? v : { ...v, id: crypto.randomUUID() }, ui);
+  return {
+    ...m,
+    mutate: ((v: TaskCreate, o?: never) => m.mutate(give(v), o)) as M["mutate"],
+    mutateAsync: ((v: TaskCreate, o?: never) => m.mutateAsync(give(v), o)) as M["mutateAsync"],
+  };
+}
+
+/** Changes to a task's time carry the zone they were typed in, before the instant update. */
+function zonedUpdate<
+  M extends {
+    mutate: (v: TaskUpdate, o?: never) => void;
+    mutateAsync: (v: TaskUpdate, o?: never) => Promise<unknown>;
+  },
+>(m: M, ui: ZoneView): M {
+  return {
+    ...m,
+    mutate: ((v: TaskUpdate, o?: never) => m.mutate(withZone(v, ui), o)) as M["mutate"],
+    mutateAsync: ((v: TaskUpdate, o?: never) =>
+      m.mutateAsync(withZone(v, ui), o)) as M["mutateAsync"],
+  };
+}
+
+/** A time typed now belongs to the zone it was typed in (home unless away). */
+function withZone<V extends { start_time?: string | null; end_time?: string | null }>(
+  v: V,
+  ui: ZoneView,
+): V {
+  return "start_time" in v || "end_time" in v ? { ...v, zone: zoneForNewTimes(ui) } : v;
+}
+
 export function useTaskMutations() {
   const qc = useQueryClient();
+  const { ui } = useUi();
   const done = () => {
     qc.invalidateQueries({ queryKey: ["tasks"] });
     qc.invalidateQueries({ queryKey: ["balance"] });
     qc.invalidateQueries({ queryKey: ["running-task"] });
   };
   return {
-    create: useMutation({
-      mutationFn: async ({
-        repeat,
-        rule,
-        ...row
-      }: Omit<Insert<"tasks">, "user_id"> & {
-        repeat?: number[] | undefined;
-        /** every n weeks, or the nth weekday of the month */
-        rule?: { everyWeeks?: number; nth?: number | null } | undefined;
-      }) => {
-        const uid = await currentUserId();
-        if (repeat?.length) {
-          const first = await createSeries(uid, row, repeat, isoDate(), rule);
-          if (!first) throw new Error("None of those days are coming up in the next two weeks.");
-          return first;
-        }
-        return unwrap(
-          await supabase
-            .from("tasks")
-            .insert({ ...row, user_id: uid })
-            .select()
-            .single(),
-        );
-      },
-      onSuccess: done,
-    }),
+    create: withId(
+      useMutation({
+        mutationKey: TASK_CREATE,
+        mutationFn: createTask,
+        // a one-off task shows at once, even with no signal; a repeating one waits for its copies
+        onMutate: (row) => {
+          if (!row.repeat?.length) addTaskToCaches(qc, row);
+        },
+        onSuccess: done,
+        onError: done,
+      }),
+      ui,
+    ),
     createMany: useMutation({
       mutationFn: async (rows: Omit<Insert<"tasks">, "user_id">[]) => {
         const uid = await currentUserId();
         return unwrap(
           await supabase
             .from("tasks")
-            .insert(rows.map((r) => ({ ...r, user_id: uid })))
+            .insert(rows.map((r) => ({ ...withZone(r, ui), user_id: uid })))
             .select(),
         );
       },
       onSuccess: done,
     }),
-    update: useMutation({
-      mutationFn: async ({
-        id,
-        repeat: _repeat,
-        ...patch
-      }: Update<"tasks"> & { id: string; repeat?: number[] | undefined }) => {
-        // a copy of a repeating task moved to another day becomes a one-off there
-        const row = patch.date ? { ...patch, series_id: null } : patch;
-        return unwrap(await supabase.from("tasks").update(row).eq("id", id).select().single());
-      },
-      onSuccess: done,
-    }),
+    update: zonedUpdate(
+      useMutation({
+        mutationKey: TASK_UPDATE,
+        mutationFn: updateTask,
+        onMutate: ({ id, repeat: _repeat, ...patch }) => patchTaskCaches(qc, id, patch),
+        onSuccess: done,
+        onError: done,
+      }),
+      ui,
+    ),
     remove: useMutation({
       mutationFn: async (id: string) => {
         const { error } = await supabase.from("tasks").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw dbError(error);
       },
       onSuccess: done,
     }),
@@ -296,15 +414,15 @@ export function useTaskMutations() {
       mutationFn: async (id: string) => {
         const uid = await currentUserId();
         const row = await supabase.from("tasks").select("*").eq("id", id).maybeSingle();
-        if (row.error) throw new Error(row.error.message);
+        if (row.error) throw dbError(row.error);
         if (row.data) {
           const kept = await supabase
             .from("trash")
             .insert({ user_id: uid, kind: "task", data: row.data });
-          if (kept.error) throw new Error(kept.error.message);
+          if (kept.error) throw dbError(kept.error);
         }
         const { error } = await supabase.from("tasks").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw dbError(error);
       },
       onSuccess: () => {
         done();
@@ -346,9 +464,9 @@ export function useTrashMutations() {
         // a repeating task may have made a fresh copy for that day since; keep this one apart
         if (back.error?.code === "23505")
           back = await supabase.from("tasks").insert({ ...row, series_id: null });
-        if (back.error) throw new Error(back.error.message);
+        if (back.error) throw dbError(back.error);
         const gone = await supabase.from("trash").delete().eq("id", item.id);
-        if (gone.error) throw new Error(gone.error.message);
+        if (gone.error) throw dbError(gone.error);
       },
       onSuccess: done,
       onError: (e: Error) => toast.error(e.message),
@@ -357,7 +475,7 @@ export function useTrashMutations() {
       mutationFn: async (id: string | "all") => {
         const q = supabase.from("trash").delete();
         const { error } = id === "all" ? await q.not("id", "is", null) : await q.eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw dbError(error);
       },
       onSuccess: done,
       onError: (e: Error) => toast.error(e.message),
@@ -686,9 +804,9 @@ export function useDeadlineMutations() {
           .delete()
           .eq("deadline_id", id)
           .eq("status", "planned");
-        if (cleared.error) throw new Error(cleared.error.message);
+        if (cleared.error) throw dbError(cleared.error);
         const { error } = await supabase.from("exams_deadlines").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw dbError(error);
       },
       onSuccess: () => {
         done();
@@ -701,6 +819,7 @@ export function useDeadlineMutations() {
 /** Replaces the unfinished sessions of a study plan with a freshly computed set. */
 export function useSavePlan() {
   const qc = useQueryClient();
+  const { ui } = useUi();
   return useMutation({
     mutationFn: async ({
       deadlineId,
@@ -716,12 +835,12 @@ export function useSavePlan() {
         .eq("deadline_id", deadlineId)
         .eq("status", "planned")
         .gte("date", isoDate());
-      if (cleared.error) throw new Error(cleared.error.message);
+      if (cleared.error) throw dbError(cleared.error);
       if (!rows.length) return [];
       return unwrap(
         await supabase
           .from("tasks")
-          .insert(rows.map((r) => ({ ...r, user_id: uid, deadline_id: deadlineId })))
+          .insert(rows.map((r) => ({ ...withZone(r, ui), user_id: uid, deadline_id: deadlineId })))
           .select(),
       );
     },
@@ -1125,7 +1244,7 @@ export function useChecklistMutations() {
           .from("checklists")
           .update({ active: false })
           .eq("title", row.title);
-        if (off.error) throw new Error(off.error.message);
+        if (off.error) throw dbError(off.error);
         return unwrap(
           await supabase
             .from("checklists")
@@ -1149,7 +1268,7 @@ export function useChecklistMutations() {
           .from("checklists")
           .update({ active: false })
           .eq("title", c.title);
-        if (off.error) throw new Error(off.error.message);
+        if (off.error) throw dbError(off.error);
         return unwrap(
           await supabase
             .from("checklists")
@@ -1165,7 +1284,7 @@ export function useChecklistMutations() {
     remove: useMutation({
       mutationFn: async (id: string) => {
         const { error } = await supabase.from("checklists").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw dbError(error);
       },
       onSuccess: done,
       onError: fail,
@@ -1259,7 +1378,7 @@ export function useCourseMutations() {
     remove: useMutation({
       mutationFn: async (id: string) => {
         const { error } = await supabase.from("courses").delete().eq("id", id);
-        if (error) throw new Error(error.message);
+        if (error) throw dbError(error);
       },
       onSuccess: done,
       onError: fail,
@@ -1374,15 +1493,15 @@ export function useResetAccount() {
       const uid = await currentUserId();
       // journal photos are files, so they go before the entries that point to them
       const entries = await supabase.from("journal_entries").select("photos").eq("user_id", uid);
-      if (entries.error) throw new Error(entries.error.message);
+      if (entries.error) throw dbError(entries.error);
       const photos = entries.data.flatMap((e) => (Array.isArray(e.photos) ? e.photos : []));
       if (photos.length) {
         const gone = await supabase.storage.from("journal").remove(photos as string[]);
-        if (gone.error) throw new Error(gone.error.message);
+        if (gone.error) throw dbError(gone.error);
       }
       for (const table of MY_TABLES) {
         const { error } = await supabase.from(table).delete().eq("user_id", uid);
-        if (error) throw new Error(error.message);
+        if (error) throw dbError(error);
       }
       const prefs = await supabase
         .from("user_preferences")
@@ -1393,12 +1512,12 @@ export function useResetAccount() {
           ui_preferences: {},
         })
         .eq("user_id", uid);
-      if (prefs.error) throw new Error(prefs.error.message);
+      if (prefs.error) throw dbError(prefs.error);
       const profile = await supabase
         .from("profiles")
         .update({ onboarded: false, priorities: [], preferred_name: null })
         .eq("id", uid);
-      if (profile.error) throw new Error(profile.error.message);
+      if (profile.error) throw dbError(profile.error);
       // this device's timers, checklists of the day and so on
       try {
         for (const key of Object.keys(localStorage))
@@ -1444,32 +1563,60 @@ export function useOwn<T extends OwnTable>(
  * Saving and deleting for those tables. A row with an id is updated; one without is added,
  * or merged into the row it would clash with when `onConflict` names the unique columns.
  */
+type OwnSave = { table: OwnTable; row: Record<string, unknown>; onConflict?: string | undefined };
+type OwnRemove = { table: OwnTable; id: string };
+export const OWN_SAVE = ["own", "save"] as const;
+export const OWN_REMOVE = ["own", "remove"] as const;
+
+// the table travels with each change, so one kept on the device can be sent after a reload
+export async function saveOwn({ table, row, onConflict }: OwnSave) {
+  const uid = await currentUserId();
+  const q = supabase
+    .from(table as "meals")
+    .upsert({ ...row, user_id: uid } as never, onConflict ? { onConflict } : undefined);
+  return unwrap(await q.select().single());
+}
+export async function removeOwn({ table, id }: OwnRemove) {
+  const { error } = await supabase
+    .from(table as "meals")
+    .delete()
+    .eq("id", id);
+  if (error) throw dbError(error);
+}
+
 export function useOwnMutations<T extends OwnTable>(table: T, onConflict?: string) {
   const qc = useQueryClient();
   const done = () => qc.invalidateQueries({ queryKey: [table] });
   const fail = (e: Error) => toast.error(e.message);
+  const save = useMutation({
+    mutationKey: OWN_SAVE,
+    mutationFn: saveOwn,
+    onSuccess: done,
+    onError: fail,
+  });
+  const remove = useMutation({
+    mutationKey: OWN_REMOVE,
+    mutationFn: removeOwn,
+    onSuccess: done,
+    onError: fail,
+  });
+  type SaveOpts = Parameters<typeof save.mutate>[1];
+  type RemoveOpts = Parameters<typeof remove.mutate>[1];
   return {
-    save: useMutation({
-      mutationFn: async (row: Omit<Insert<T>, "user_id">) => {
-        const uid = await currentUserId();
-        const q = supabase
-          .from(table as "meals")
-          .upsert({ ...row, user_id: uid } as never, onConflict ? { onConflict } : undefined);
-        return unwrap(await q.select().single()) as unknown as Row<T>;
-      },
-      onSuccess: done,
-      onError: fail,
-    }),
-    remove: useMutation({
-      mutationFn: async (id: string) => {
-        const { error } = await supabase
-          .from(table as "meals")
-          .delete()
-          .eq("id", id);
-        if (error) throw new Error(error.message);
-      },
-      onSuccess: done,
-      onError: fail,
-    }),
+    save: {
+      ...save,
+      mutate: (row: Omit<Insert<T>, "user_id">, o?: SaveOpts) =>
+        save.mutate({ table, row: row as Record<string, unknown>, onConflict }, o),
+      mutateAsync: async (row: Omit<Insert<T>, "user_id">, o?: SaveOpts) =>
+        (await save.mutateAsync(
+          { table, row: row as Record<string, unknown>, onConflict },
+          o,
+        )) as unknown as Row<T>,
+    },
+    remove: {
+      ...remove,
+      mutate: (id: string, o?: RemoveOpts) => remove.mutate({ table, id }, o),
+      mutateAsync: (id: string, o?: RemoveOpts) => remove.mutateAsync({ table, id }, o),
+    },
   };
 }

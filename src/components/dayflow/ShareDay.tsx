@@ -8,6 +8,7 @@ import { Sheet } from "./Sheet";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserId } from "@/lib/api";
 import { longDate } from "@/lib/time";
+import { dbError } from "@/lib/errors";
 
 /**
  * Shares one day as a read-only link: the times and titles of fixed things and tasks,
@@ -26,7 +27,7 @@ export function ShareDay({ date }: { date?: string }) {
       const { data, error } = week
         ? await supabase.from("shared_timetables").select("token").maybeSingle()
         : await supabase.from("shared_days").select("token").eq("date", date).maybeSingle();
-      if (error) throw new Error(error.message);
+      if (error) throw dbError(error);
       return data?.token ?? null;
     },
   });
@@ -36,7 +37,7 @@ export function ShareDay({ date }: { date?: string }) {
       const { data, error } = week
         ? await supabase.from("shared_timetables").insert({ user_id }).select("token").single()
         : await supabase.from("shared_days").insert({ user_id, date }).select("token").single();
-      if (error) throw new Error(error.message);
+      if (error) throw dbError(error);
       return data.token;
     },
     onSuccess: (token) => qc.setQueryData(key, token),
@@ -47,7 +48,7 @@ export function ShareDay({ date }: { date?: string }) {
       const { error } = week
         ? await supabase.from("shared_timetables").delete().not("token", "is", null)
         : await supabase.from("shared_days").delete().eq("date", date);
-      if (error) throw new Error(error.message);
+      if (error) throw dbError(error);
     },
     onSuccess: () => {
       qc.setQueryData(key, null);

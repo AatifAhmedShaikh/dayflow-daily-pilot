@@ -8,7 +8,8 @@ import { energyLevel } from "@/lib/mood";
 import { callName } from "@/lib/personal";
 import { BUILTIN_KEYS, categoryName } from "@/lib/planner-rules";
 import { blocksForDate, freeGaps, taskSpan, withTravel, type Gap } from "@/lib/scheduler";
-import { readUi } from "@/lib/modes";
+import { readUi, zoneShift } from "@/lib/modes";
+import { localTask } from "@/lib/zone";
 import { crisisAnswer, localAnswer } from "@/lib/ask-local";
 import { ASK_LIMIT, ASK_WINDOW_MS, allowanceFrom } from "@/lib/ask-limit";
 import { readSteps } from "@/lib/steps";
@@ -21,6 +22,7 @@ import {
   toMinutes,
   weekdayOf,
 } from "@/lib/time";
+import { dbError } from "@/lib/errors";
 
 /**
  * Ask DayFlow: questions about your own plan in plain words ("when am I free?", "move my
@@ -36,6 +38,12 @@ const Input = z.object({
   question: z.string().trim().min(1).max(500),
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   now: z.number().int().min(0).max(1439).nullable(),
+  /** the device's time zone, so a trip moves the fixed week and tasks like on the device */
+  zone: z
+    .string()
+    .regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/)
+    .max(64)
+    .optional(),
   /** the last few turns, so "and tomorrow?" makes sense */
   history: z
     .array(z.object({ q: z.string().max(500), a: z.string().max(1200) }))
@@ -90,7 +98,7 @@ async function recentAsks(db: SupabaseClient<Database>, userId: string, nowMs: n
     .gte("asked_at", new Date(nowMs - ASK_WINDOW_MS).toISOString())
     .order("asked_at", { ascending: false })
     .limit(ASK_LIMIT);
-  if (r.error) throw new Error(r.error.message);
+  if (r.error) throw dbError(r.error);
   return (r.data ?? []).map((x) => x.asked_at);
 }
 
@@ -131,10 +139,11 @@ export const askPlanner = createServerFn({ method: "POST" })
       db.from("user_preferences").select("ui_preferences").maybeSingle(),
     ]);
     for (const r of [profile, blocks, tasks, deadlines, custom, mood, prefs])
-      if (r.error) throw new Error(r.error.message);
+      if (r.error) throw dbError(r.error);
 
     const wake = fmtTime(profile.data?.wake_time) || "07:00";
-    const { commute, buffer } = readUi(prefs.data?.ui_preferences);
+    const ui = readUi(prefs.data?.ui_preferences);
+    const { commute, buffer } = ui;
     const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
     const names = new Map<string, string>([
       ...BUILTIN_KEYS.map((k) => [k, categoryName(k)] as [string, string]),
@@ -142,12 +151,17 @@ export const askPlanner = createServerFn({ method: "POST" })
     ]);
     const nameOf = (k: string) => names.get(k) ?? categoryName(k);
     const deadlineTitle = new Map((deadlines.data ?? []).map((d) => [d.id, d.title]));
-    const allTasks = tasks.data ?? [];
+    // on a trip: tasks and the fixed week in the time zone the person is in
+    const allTasks = (tasks.data ?? []).map((t) => (data.zone ? localTask(t, ui, data.zone) : t));
 
     const fixed: Record<string, Gap[]> = {};
     const days = Array.from({ length: DAYS }, (_, i) => {
       const date = addDays(today, i);
-      const classes = withTravel(blocksForDate(blocks.data ?? [], date), commute, buffer);
+      const classes = withTravel(
+        blocksForDate(blocks.data ?? [], date, data.zone ? zoneShift(ui, date, data.zone) : 0),
+        commute,
+        buffer,
+      );
       const events = data.busy.filter((e) => e.date === date);
       fixed[date] = [
         ...classes.map((b) => ({ start: toMinutes(b.start_time), end: toMinutes(b.end_time) })),

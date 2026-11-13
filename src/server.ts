@@ -49,13 +49,57 @@ function isH3SwallowedErrorBody(body: string): boolean {
  * sites, and no showing DayFlow inside a frame on someone else's page (so a hidden copy
  * can't be used to trick taps). The editor's own preview is left alone, as it runs in a frame.
  */
-function withSecurityHeaders(request: Request, response: Response): Response {
+// Lovable's hosting adds a small inline script that hides its badge inside frames; this is
+// its exact fingerprint, so it runs and nothing else inline does
+const LOVABLE_BADGE = "'sha256-rMtRCeJ4Yk5jpztC+/jaFtDclFbMT/8S0iypUz9686Q='";
+
+/**
+ * What a page may load and talk to. Scripts: DayFlow's own files and the inline ones the
+ * server marked with this request's one-time nonce. Connections: DayFlow, its database,
+ * the weather and exchange-rate services, and Lovable's sign-in. Nothing may frame it.
+ */
+function contentPolicy(nonce: string, https: boolean): string {
+  const db = (() => {
+    try {
+      return new URL(String(import.meta.env["VITE_SUPABASE_URL"])).host;
+    } catch {
+      return "*.supabase.co";
+    }
+  })();
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' ${LOVABLE_BADGE}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    `connect-src 'self' https://${db} wss://${db} https://api.open-meteo.com https://api.frankfurter.app https://oauth.lovable.app`,
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "media-src 'self' data: blob:",
+    "frame-src 'self' https://oauth.lovable.app",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+    ...(https ? ["upgrade-insecure-requests"] : []),
+  ].join("; ");
+}
+
+const newNonce = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+
+/** Local development and the editor's preview, which runs in a frame and isn't locked down. */
+function isPreview(request: Request): boolean {
   const host = new URL(request.url).hostname;
-  const preview =
+  return (
     host === "localhost" ||
     host === "127.0.0.1" ||
     host.startsWith("id-preview--") ||
-    host.endsWith(".lovableproject.com");
+    host.endsWith(".lovableproject.com")
+  );
+}
+
+function withSecurityHeaders(request: Request, response: Response, nonce?: string): Response {
+  const preview = isPreview(request);
   try {
     const out = new Response(response.body, response);
     out.headers.set("X-Content-Type-Options", "nosniff");
@@ -65,7 +109,13 @@ function withSecurityHeaders(request: Request, response: Response): Response {
       if (new URL(request.url).protocol === "https:")
         out.headers.set("Strict-Transport-Security", "max-age=31536000");
       out.headers.set("X-Frame-Options", "SAMEORIGIN");
-      out.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
+      const html = (out.headers.get("content-type") ?? "").includes("text/html");
+      out.headers.set(
+        "Content-Security-Policy",
+        html && nonce
+          ? contentPolicy(nonce, new URL(request.url).protocol === "https:")
+          : "frame-ancestors 'self'",
+      );
     }
     return out;
   } catch {
@@ -78,8 +128,22 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
-      return withSecurityHeaders(request, await normalizeCatastrophicSsrResponse(response));
+      // a fresh one-time value for each page; the router puts it on the page's own scripts
+      // (the editor's preview gets no content policy, so no nonce either)
+      let nonce = request.method === "GET" && !isPreview(request) ? newNonce() : undefined;
+      let forward = request;
+      if (nonce) {
+        try {
+          const headers = new Headers(request.headers);
+          headers.set("x-dayflow-nonce", nonce);
+          forward = new Request(request, { headers });
+        } catch {
+          // a runtime that can't copy the request still serves the page, with the basic policy
+          nonce = undefined;
+        }
+      }
+      const response = await handler.fetch(forward, env, ctx);
+      return withSecurityHeaders(request, await normalizeCatastrophicSsrResponse(response), nonce);
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

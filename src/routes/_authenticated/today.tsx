@@ -61,7 +61,7 @@ import { asBlocks, eventsOn } from "@/lib/calendar";
 import { holidaysOn } from "@/lib/holidays";
 import { readWellness, targetProgress } from "@/lib/wellness";
 import { categoryPayload, useCategories } from "@/lib/categories";
-import { MODES, shows } from "@/lib/modes";
+import { MODES, shows, zoneShift } from "@/lib/modes";
 import { deadlineRisks } from "@/lib/academics";
 import { analyzeMood, energyLevel, type MoodAction } from "@/lib/mood";
 import { callName, cheer, daySummary, greetingLine } from "@/lib/personal";
@@ -79,6 +79,8 @@ import {
   type Gap,
 } from "@/lib/scheduler";
 import {
+  deviceZone,
+  zoneOffset,
   addDays,
   daysUntil,
   fmtDuration,
@@ -189,18 +191,22 @@ function TodayPage() {
   const dayBlocks = useMemo(
     () =>
       [
-        ...withTravel(blocksForDate(blocks.data ?? [], date), ui.commute, ui.buffer),
+        ...withTravel(
+          blocksForDate(blocks.data ?? [], date, zoneShift(ui, date)),
+          ui.commute,
+          ui.buffer,
+        ),
         ...asBlocks(calendarToday, date),
       ].sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time)),
-    [blocks.data, calendarToday, date, ui.commute, ui.buffer],
+    [blocks.data, calendarToday, date, ui.commute, ui.buffer, ui.homeZone, ui.zoneView],
   );
   const tomorrowBlocks = useMemo(() => {
     const d = addDays(date, 1);
     return [
-      ...withTravel(blocksForDate(blocks.data ?? [], d), ui.commute, ui.buffer),
+      ...withTravel(blocksForDate(blocks.data ?? [], d, zoneShift(ui, d)), ui.commute, ui.buffer),
       ...asBlocks(eventsOn(calendar.events, d), d),
     ];
-  }, [blocks.data, calendar.events, date, ui.commute, ui.buffer]);
+  }, [blocks.data, calendar.events, date, ui.commute, ui.buffer, ui.homeZone, ui.zoneView]);
   const pendingSuggestions = useMemo(
     () => (suggestions.data ?? []).filter((s) => s.status === "pending"),
     [suggestions.data],
@@ -322,6 +328,7 @@ function TodayPage() {
           date,
           now: isToday ? now : null,
           tz: new Date().getTimezoneOffset(),
+          zone: deviceZone(),
           fresh,
           busy: calendarToday.flatMap((e) =>
             e.start === null || e.end === null ? [] : [{ ...e, start: e.start, end: e.end }],
@@ -478,7 +485,11 @@ function TodayPage() {
         .map((c) => list.find((t) => t.id === c.id)!)
         .filter(Boolean),
       tomorrow,
-      withTravel(blocksForDate(blocks.data ?? [], tomorrow), ui.commute, ui.buffer),
+      withTravel(
+        blocksForDate(blocks.data ?? [], tomorrow, zoneShift(ui, tomorrow)),
+        ui.commute,
+        ui.buffer,
+      ),
       tomorrowTasks.data ?? [],
       wake,
       sleep,
@@ -808,6 +819,7 @@ function TodayPage() {
             />
           </div>
         )}
+        <AwayFromHome date={date} />
         {calendar.error && (
           <p className="rounded-xl bg-rose/10 px-3 py-2 text-meta">
             Couldn't read your calendar: {calendar.error.message}{" "}
@@ -1099,7 +1111,15 @@ function TodayPage() {
             )}
 
             {isToday && <NotificationNudge name={name} />}
-            {isToday && <GuestNudge />}
+            {isToday && (
+              <GuestNudge
+                worthKeeping={
+                  (blocks.data ?? []).length > 0 ||
+                  (recentTasks.data ?? []).length > 0 ||
+                  (tasks.data ?? []).length > 0
+                }
+              />
+            )}
             {isToday && !blocks.isLoading && !recentTasks.isLoading && (
               <GettingStarted
                 hasTimetable={(blocks.data ?? []).length > 0}
@@ -1514,5 +1534,48 @@ function RunningLate({ onPush }: { onPush: (minutes: number) => void }) {
           </button>
         ))}
     </div>
+  );
+}
+
+const place = (zone: string) => zone.split("/").pop()!.replace(/_/g, " ");
+
+/**
+ * On a trip: the fixed week was set in another time zone. It's shown in local time unless
+ * home times are chosen, and a move can be made permanent.
+ */
+function AwayFromHome({ date }: { date: string }) {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const [here, setHere] = useState<string | null>(null);
+  useEffect(() => setHere(deviceZone()), []);
+  if (!here || !ui.homeZone || ui.homeZone === here) return null;
+  const diff = zoneOffset(here, date) - zoneOffset(ui.homeZone, date);
+  if (!diff) return null;
+  const local = ui.zoneView === "local";
+  return (
+    <section
+      aria-label="Away from home"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-sky/40 bg-sky/10 px-4 py-3 text-body-sm"
+    >
+      <span className="min-w-[14rem] flex-1">
+        You're in {place(here)}, {fmtDuration(Math.abs(diff))} {diff > 0 ? "ahead of" : "behind"}{" "}
+        {place(ui.homeZone)}, where your fixed week is set.{" "}
+        {local ? "It's shown in local time." : "It's shown in home time."}
+      </span>
+      <DFButton
+        size="sm"
+        variant="quiet"
+        onClick={() => updateUi.save({ zoneView: local ? "home" : "local" })}
+      >
+        {local ? "Show home times" : "Show local times"}
+      </DFButton>
+      <DFButton
+        size="sm"
+        variant="ghost"
+        onClick={() => updateUi.save({ homeZone: here, zoneView: "local" })}
+      >
+        I live here now
+      </DFButton>
+    </section>
   );
 }

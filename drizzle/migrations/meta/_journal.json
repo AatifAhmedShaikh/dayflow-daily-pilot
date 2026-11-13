@@ -148,6 +148,13 @@
       "when": 1794633276276,
       "tag": "0020_planning_depth",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794719676276,
+      "tag": "0021_write_limit_and_task_zones",
+      "breakpoints": true
     }
   ]
 }

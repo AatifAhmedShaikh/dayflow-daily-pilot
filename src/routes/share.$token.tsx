@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { longDate } from "@/lib/time";
+import { dbError } from "@/lib/errors";
 
 type Item = { title: string; start: string | null; end: string | null; done?: boolean };
 type SharedDay = { date: string; name: string; fixed: Item[]; tasks: Item[] };
@@ -29,7 +30,7 @@ function SharedDayPage() {
     queryFn: async () => {
       if (!/^[0-9a-f]{64}$/.test(token)) return null;
       const { data, error } = await supabase.rpc("shared_day", { share_token: token });
-      if (error) throw new Error(error.message);
+      if (error) throw dbError(error);
       return (data as SharedDay | null) ?? null;
     },
   });

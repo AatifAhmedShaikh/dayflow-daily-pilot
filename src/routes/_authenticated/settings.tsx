@@ -50,7 +50,7 @@ import { icalUrl, type CalendarProvider } from "@/lib/calendar";
 import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readCalendar } from "@/lib/calendar.functions";
 import { callName } from "@/lib/personal";
-import { addDays, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
+import { addDays, deviceZone, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
 import { readRotation } from "@/lib/scheduler";
 import { CALENDAR_STEPS } from "@/components/dayflow/ConnectSteps";
 import { haptic } from "@/lib/haptics";
@@ -59,6 +59,7 @@ import { removeWithUndo } from "@/lib/undo";
 import { readWellness, wellnessPrefs, WELLNESS_DEFAULTS } from "@/lib/wellness";
 import { Stepper } from "@/components/dayflow/Stepper";
 import { Plus, X } from "lucide-react";
+import { dbError } from "@/lib/errors";
 
 const TABS = [
   { key: "you", label: "You" },
@@ -1668,7 +1669,7 @@ function CalendarFeedSettings() {
     queryKey: ["calendar-feed"],
     queryFn: async () => {
       const { data, error } = await supabase.from("calendar_feeds").select("token").maybeSingle();
-      if (error) throw new Error(error.message);
+      if (error) throw dbError(error);
       return data?.token ?? null;
     },
   });
@@ -1680,10 +1681,10 @@ function CalendarFeedSettings() {
     try {
       const uid = await currentUserId();
       const del = await supabase.from("calendar_feeds").delete().eq("user_id", uid);
-      if (del.error) throw new Error(del.error.message);
+      if (del.error) throw dbError(del.error);
       if (make) {
         const ins = await supabase.from("calendar_feeds").insert({ user_id: uid });
-        if (ins.error) throw new Error(ins.error.message);
+        if (ins.error) throw dbError(ins.error);
       }
       await qc.invalidateQueries({ queryKey: ["calendar-feed"] });
       toast.success(
@@ -1841,7 +1842,7 @@ function DownloadData() {
           const out: Record<string, unknown> = { exported_at: new Date().toISOString() };
           for (const table of EXPORT_TABLES) {
             const { data, error } = await supabase.from(table as "tasks").select("*");
-            if (error) throw new Error(error.message);
+            if (error) throw dbError(error);
             out[table] = data;
           }
           const href = URL.createObjectURL(
@@ -1899,6 +1900,15 @@ function TravelTime() {
 function PlanningRhythm() {
   const { ui } = useUi();
   const updateUi = useUpdateUi();
+  const zones = [
+    ...new Set([
+      deviceZone(),
+      ...(ui.homeZone ? [ui.homeZone] : []),
+      ...((Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.(
+        "timeZone",
+      ) ?? []),
+    ]),
+  ].sort();
   return (
     <>
       <label className="block">
@@ -1950,6 +1960,25 @@ function PlanningRhythm() {
           Study and work get planned here first. Leave empty to plan them in any free time.
         </p>
       </fieldset>
+      <label className="block">
+        <span className={label}>Your fixed week's time zone</span>
+        <select
+          value={ui.homeZone ?? deviceZone()}
+          onChange={(e) => updateUi.save({ homeZone: e.target.value })}
+          className={input}
+        >
+          {zones.map((z) => (
+            <option key={z} value={z}>
+              {z.replace(/_/g, " ")}
+              {z === deviceZone() ? " (this device)" : ""}
+            </option>
+          ))}
+        </select>
+        <span className="mt-1 block text-caption text-inksoft">
+          When you travel, your classes and other fixed times move to local time on Today, Week and
+          Month, and so do their reminders.
+        </span>
+      </label>
       <label className="block">
         <span className={label}>Only light jobs after</span>
         <input

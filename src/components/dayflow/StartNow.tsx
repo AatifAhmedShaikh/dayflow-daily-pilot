@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 import { DFButton } from './Button';
 import { Sheet } from './Sheet';
 import { CategoryPicker } from './Categories';
-import { useBlocks, useTaskMutations } from '@/lib/api';
+import { useBlocks, useTaskMutations, useUi } from '@/lib/api';
+import { zoneShift } from '@/lib/modes';
 import { useLiveActions, useRunningTask } from '@/lib/live-tasks';
 import { categoryPayload } from '@/lib/categories';
 import { elapsedSeconds } from '@/lib/planner-rules';
@@ -23,10 +24,10 @@ export function RunningTaskCard() {
 }
 export function StartNowButton({compact=false}:{compact?:boolean}) {
  const [open,setOpen]=useState(false);const [title,setTitle]=useState('');const [category,setCategory]=useState('personal');const [duration,setDuration]=useState('');const [warning,setWarning]=useState(false);
- const running=useRunningTask();const tasks=useTaskMutations();const blocks=useBlocks();
+ const running=useRunningTask();const tasks=useTaskMutations();const blocks=useBlocks();const {ui}=useUi();
  function start(confirmed=false) {
  const date=isoDate();const start=nowMinutes();const length=duration?Number(duration):null;
- const conflict=blocksForDate(blocks.data??[],date).some(b=>start<toMinutes(b.end_time)&&(length?start+length:24*60)>toMinutes(b.start_time));
+ const conflict=blocksForDate(blocks.data??[],date,zoneShift(ui,date)).some(b=>start<toMinutes(b.end_time)&&(length?start+length:24*60)>toMinutes(b.start_time));
  if(conflict&&!confirmed){setWarning(true);return;}
  const stamp=new Date().toISOString();tasks.create.mutate({title:title.trim(),date,start_time:fromMinutes(start),end_time:length?fromMinutes(Math.min(1439,start+length)):null,...categoryPayload(category),status:'in_progress',started_at:stamp,resumed_at:stamp},{onSuccess:()=>{setOpen(false);setTitle('');setDuration('');setWarning(false);},onError:e=>toast.error(e.message)});
  }

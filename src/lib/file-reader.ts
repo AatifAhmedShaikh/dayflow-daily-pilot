@@ -69,8 +69,11 @@ async function readPdf(
   pdfjs.GlobalWorkerOptions.workerSrc = (
     await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url")
   ).default;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  const count = Math.min(doc.numPages, 40);
+  const doc = await pdfjs.getDocument({
+    data: new Uint8Array(await file.arrayBuffer()),
+    isEvalSupported: false,
+  }).promise;
+  const count = Math.min(doc.numPages, 80);
   let text = "";
   for (let i = 1; i <= count; i++) {
     const content = await (await doc.getPage(i)).getTextContent();
@@ -96,7 +99,7 @@ async function readPdf(
       images.push(canvas.toDataURL("image/jpeg", 0.85));
     }
   }
-  return { images, text: text.slice(0, 80_000) };
+  return { images, text: text.slice(0, 400_000) };
 }
 
 /**
@@ -137,4 +140,44 @@ export async function readDocument(
   out.text = out.text.trim().slice(0, 80_000);
   if (!out.images.length && !out.text) throw new Error("That file looks empty.");
   return out;
+}
+
+/**
+ * A long document in parts the reader can take one at a time: up to 80 pages of text and,
+ * for scans, up to 32 pages as pictures, split so each part stays within one read.
+ */
+export async function readDocumentParts(files: File[], kind: "syllabus"): Promise<ReadDocument[]> {
+  let text = "";
+  const images: string[] = [];
+  for (const file of files) {
+    if (file.size > 25_000_000)
+      throw new Error(`${file.name} is over 25 MB. Try a smaller export or a screenshot.`);
+    if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+      const pdf = await readPdf(file, kind === "syllabus" ? "if-scanned" : "always", 32);
+      images.push(...pdf.images);
+      text += `${pdf.text}\n`;
+    } else {
+      const one = await readDocument([file], kind);
+      images.push(...one.images);
+      text += `${one.text}\n`;
+    }
+  }
+  const parts = splitDocument(text.trim(), images);
+  if (!parts.length) throw new Error("That file looks empty.");
+  return parts;
+}
+
+/** Text in parts of at most 80,000 characters, broken at a blank line where it can be, then pictures in eights. */
+export function splitDocument(text: string, images: string[]): ReadDocument[] {
+  const parts: ReadDocument[] = [];
+  for (let at = 0; at < text.length;) {
+    let end = Math.min(text.length, at + 80_000);
+    const para = text.lastIndexOf("\n\n", end);
+    if (end < text.length && para > at + 40_000) end = para;
+    parts.push({ images: [], text: text.slice(at, end) });
+    at = end;
+  }
+  for (let i = 0; i < images.length; i += 8)
+    parts.push({ images: images.slice(i, i + 8), text: "" });
+  return parts;
 }

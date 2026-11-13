@@ -21,6 +21,7 @@ import {
   useProfile,
   useTaskMutations,
   useTasks,
+  useUi,
   type Block,
   type Task,
 } from "@/lib/api";
@@ -29,6 +30,7 @@ import { DayChips } from "@/components/dayflow/DayChips";
 import { holidaysOn } from "@/lib/holidays";
 import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
 import { blocksForDate, freeGaps } from "@/lib/scheduler";
+import { zoneShift } from "@/lib/modes";
 import {
   WEEKDAY_LABELS,
   addDays,
@@ -116,6 +118,7 @@ function WeekPage() {
   const categories = useCategories();
   const profile = useProfile();
   const blocks = useBlocks();
+  const { ui } = useUi();
   const tasks = useTasks(start, addDays(start, 6));
   const calendar = useCalendarEvents(start, addDays(start, 7));
   const holidays = useHolidays(start, addDays(start, 7));
@@ -127,7 +130,10 @@ function WeekPage() {
   const columns = days.map((date) => {
     const events = eventsOn(calendar.events, date);
     const allDay = events.filter((e) => e.start === null);
-    const dayBlocks = [...blocksForDate(blocks.data ?? [], date), ...asBlocks(events, date)];
+    const dayBlocks = [
+      ...blocksForDate(blocks.data ?? [], date, zoneShift(ui, date)),
+      ...asBlocks(events, date),
+    ];
     const dayTasks = (tasks.data ?? []).filter((t) => t.date === date);
     const gaps = freeGaps(dayBlocks, dayTasks, wake, sleep, 40);
     const freeMinutes = gaps.reduce((s, g) => s + (g.end - g.start), 0);

@@ -12,6 +12,7 @@ import {
 } from "@/lib/api";
 import { categoryPayload, useCategories } from "@/lib/categories";
 import { parseQuickAdd } from "@/lib/quick-add";
+import { codeOf, converted, fxRate } from "@/lib/fx";
 import { parseQuickLog, type QuickLog } from "@/lib/quick-log";
 import { repeatLabel } from "@/lib/repeat";
 import { addDays, longDate } from "@/lib/time";
@@ -24,9 +25,15 @@ const when = (date: string | null, start: string | null, end: string | null, tod
 };
 
 /** Where a logged line goes, in a few words. */
-function logLabel(log: QuickLog, money: (n: number) => string) {
-  if (log.type === "expense")
-    return `Money: ${money(log.amount)} on ${log.category}${log.note ? `, ${log.note}` : ""}`;
+function logLabel(log: QuickLog, money: (n: number) => string, home: string) {
+  if (log.type === "expense") {
+    // another currency is shown as typed; it's converted to yours when saved
+    const amount =
+      log.currency && log.currency !== home
+        ? `${log.currency} ${log.amount.toLocaleString("en")} (converted to ${home})`
+        : money(log.amount);
+    return `Money: ${amount} on ${log.category}${log.note ? `, ${log.note}` : ""}`;
+  }
   if (log.type === "workout") return `Fitness: ${log.kind}, ${log.minutes} min`;
   return `Meals: ${log.title}${log.calories !== null ? `, ${log.calories} kcal` : ", add calories on Meals"}`;
 }
@@ -60,19 +67,28 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
   const money = (n: number) => `${prefs.money.currency}${n.toLocaleString("en-IN")}`;
 
   function record(entry: QuickLog) {
-    const said = logLabel(entry, money);
+    const said = logLabel(entry, money, codeOf(prefs.money.currency));
     setText("");
     const done = (remove: () => void) => toastUndo(`Logged. ${said}.`, remove);
     const fail = (e: Error) => {
       setText(text);
       toast.error(e.message);
     };
-    if (entry.type === "expense")
-      expenses.save.mutate(
-        { date: logDay, amount: entry.amount, category: entry.category, note: entry.note },
-        { onSuccess: (row) => done(() => expenses.remove.mutate(row.id)), onError: fail },
-      );
-    else if (entry.type === "workout")
+    if (entry.type === "expense") {
+      const home = codeOf(prefs.money.currency);
+      const save = (amount: number, note: string | null) =>
+        expenses.save.mutate(
+          { date: logDay, amount, category: entry.category, note },
+          { onSuccess: (row) => done(() => expenses.remove.mutate(row.id)), onError: fail },
+        );
+      // "$12" when your money is in rupees is turned into rupees, and the $12 kept in the note
+      if (entry.currency && entry.currency !== home)
+        fxRate(entry.currency, home).then((rate) => {
+          const c = converted(entry.amount, entry.currency!, rate, entry.note);
+          save(c.amount, c.note);
+        }, fail);
+      else save(entry.amount, entry.note);
+    } else if (entry.type === "workout")
       workouts.save.mutate(
         { date: logDay, kind: entry.kind, minutes: entry.minutes, effort: null, note: entry.note },
         {
@@ -184,7 +200,7 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
       </div>
       <p className="mt-1 min-h-[18px] px-1 text-caption text-inksoft" aria-live="polite">
         {log
-          ? `→ ${logLabel(log, money)}`
+          ? `→ ${logLabel(log, money, codeOf(prefs.money.currency))}`
           : parsed?.title
             ? `${parsed.title} → ${
                 parsed.repeat.length
