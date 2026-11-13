@@ -5,6 +5,20 @@ import type { HeatmapActivity } from "@/lib/analytics";
 import { readYearCalendars, type YearCalendar } from "@/lib/year-calendar";
 import { deviceZone, zoneOffset } from "@/lib/time";
 
+/** An intention over a month, or a stretch of dates such as a term. */
+export type LongGoal = {
+  id: string;
+  categoryKey: string;
+  unit: "hours" | "sessions";
+  target: number;
+  period: "month" | "custom";
+  from?: string;
+  to?: string;
+  /** what the stretch is called, such as "Autumn term" */
+  label?: string;
+};
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 export type Mode = "general" | "study" | "builder" | "training" | "planning";
 export type ThemeName = "light" | "calm" | "dark" | "contrast";
 
@@ -101,6 +115,8 @@ export type UiPrefs = {
   homeZone: string | null;
   /** away from home: show the fixed week in local time, or keep home times */
   zoneView: "local" | "home";
+  /** intentions longer than a week: this month, or a stretch such as a term */
+  longGoals: LongGoal[];
   /** rough location for the weather on Today, when switched on */
   weather: { lat: number; lon: number } | null;
   money: MoneyPrefs;
@@ -195,6 +211,23 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
         ? r.homeZone
         : null,
     zoneView: r.zoneView === "home" ? "home" : "local",
+    longGoals: Array.isArray(r.longGoals)
+      ? r.longGoals
+          .filter(
+            (g) =>
+              typeof g?.id === "string" &&
+              typeof g?.categoryKey === "string" &&
+              (g?.unit === "hours" || g?.unit === "sessions") &&
+              typeof g?.target === "number" &&
+              g.target > 0 &&
+              (g?.period === "month" ||
+                (g?.period === "custom" &&
+                  DAY.test(g?.from ?? "") &&
+                  DAY.test(g?.to ?? "") &&
+                  g.from! <= g.to!)),
+          )
+          .slice(0, 12)
+      : [],
     buffer:
       typeof r.buffer === "number" && r.buffer >= 0 && r.buffer <= 60 ? Math.round(r.buffer) : 0,
     focusHours:

@@ -3178,4 +3178,21 @@ assert.deepEqual(
   assert.equal(blocksForDate(week, MON16).length, 2, "no shift, as before");
 }
 
+// a goal over a month counts the whole month, and paces against the days gone
+{
+  const { computeBalance } = await import("@/lib/balance");
+  const goal = { id: "g", category: "study", category_key: "study", target_value: 10, target_unit: "hours" } as Goal;
+  const done = (date: string, s: string, e: string) =>
+    task(date, s, e, { status: "done", category_key: "study", category: "study" });
+  const [row] = computeBalance(
+    [goal],
+    [done("2026-11-02", "09:00", "11:00"), done("2026-11-20", "09:00", "10:00"), done("2026-10-31", "09:00", "12:00")],
+    [],
+    { today: "2026-11-16", range: { from: "2026-11-01", to: "2026-11-30" } },
+  );
+  assert.equal(row!.actual, 3, "October's hours left out, the whole of November counted");
+  assert.equal(row!.expected, 5, "half the month gone, half the target expected");
+  assert.equal(row!.daysLeft, 15);
+}
+
 console.log("planner checks passed");

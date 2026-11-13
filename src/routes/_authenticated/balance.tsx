@@ -13,16 +13,30 @@ import {
   useGoalMutations,
   useGoals,
   useHabits,
+  useHistory,
   useMoods,
   useTasks,
+  useUi,
+  useUpdateUi,
+  type Goal,
 } from "@/lib/api";
+import type { LongGoal } from "@/lib/modes";
 import { Stepper } from "@/components/dayflow/Stepper";
 import { CategoryLabel, CategoryPicker } from "@/components/dayflow/Categories";
 import { useCategories, categoryPayload } from "@/lib/categories";
 import { balanceInsights, computeBalance, type BalanceStatus } from "@/lib/balance";
 import { analyzeMood } from "@/lib/mood";
 import { blocksForDate, taskSpan } from "@/lib/scheduler";
-import { addDays, longDate, toMinutes, weekRange, weekStart } from "@/lib/time";
+import {
+  addDays,
+  isoDate,
+  longDate,
+  parseISODate,
+  shortDate,
+  toMinutes,
+  weekRange,
+  weekStart,
+} from "@/lib/time";
 import { useClock, useFollowing } from "@/hooks/useClock";
 
 export const Route = createFileRoute("/_authenticated/balance")({
@@ -295,6 +309,7 @@ function BalancePage() {
             </p>
           </section>
         )}
+        <LongGoals />
         <BigGoals />
       </div>
     </AppShell>
@@ -302,3 +317,226 @@ function BalancePage() {
 }
 
 const smallInput = "field-sm";
+
+/** The calendar month a day is in, first to last day. */
+function monthOf(day: string) {
+  const d = parseISODate(day);
+  return {
+    from: isoDate(new Date(d.getFullYear(), d.getMonth(), 1)),
+    to: isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0)),
+  };
+}
+const rangeOf = (g: LongGoal, today: string) =>
+  g.period === "month" ? monthOf(today) : { from: g.from!, to: g.to! };
+
+/**
+ * Intentions longer than a week: this month, or a stretch of dates such as a term, measured
+ * the same way as the weekly ones.
+ */
+function LongGoals() {
+  const { today } = useClock();
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const [adding, setAdding] = useState(false);
+  const [key, setKey] = useState("study");
+  const [target, setTarget] = useState("");
+  const [unit, setUnit] = useState<"hours" | "sessions">("hours");
+  const [period, setPeriod] = useState<"month" | "custom">("month");
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(addDays(today, 90));
+  const [label, setLabel] = useState("");
+
+  const ranges = ui.longGoals.map((g) => rangeOf(g, today));
+  const span = {
+    from: ranges.reduce((m, r) => (r.from < m ? r.from : m), monthOf(today).from),
+    to: ranges.reduce((m, r) => (r.to > m ? r.to : m), monthOf(today).to),
+  };
+  const history = useHistory(span.from, span.to);
+  const rows = ui.longGoals.map((g, i) => {
+    const goal = {
+      id: g.id,
+      category: categoryPayload(g.categoryKey).category,
+      category_key: g.categoryKey,
+      target_value: g.target,
+      target_unit: g.unit,
+    } as Goal;
+    const [row] = computeBalance([goal], history.data?.tasks ?? [], history.data?.habits ?? [], {
+      today,
+      focus: history.data?.focus ?? [],
+      range: ranges[i]!,
+    });
+    return { g, r: ranges[i]!, row: row! };
+  });
+  const name = (g: LongGoal, r: { from: string; to: string }) =>
+    g.period === "month"
+      ? parseISODate(r.from).toLocaleDateString("en-GB", { month: "long" })
+      : g.label || `${shortDate(r.from)} to ${shortDate(r.to)}`;
+
+  return (
+    <section aria-label="This month and longer" className="card p-5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-lead font-bold">This month and longer</h2>
+        {!adding && (
+          <DFButton size="sm" variant="quiet" onClick={() => setAdding(true)}>
+            Add one
+          </DFButton>
+        )}
+      </div>
+      {!rows.length && !adding && (
+        <p className="mt-1 text-body-sm text-inksoft">
+          Aim for something over a month or a whole term, such as 40 hours of study in November or
+          30 runs this semester.
+        </p>
+      )}
+      <ul className="mt-3 space-y-4">
+        {rows.map(({ g, r, row }) => (
+          <li key={g.id}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="flex items-center gap-2 text-body-sm font-semibold">
+                <CategoryLabel categoryKey={g.categoryKey} />
+                <span className="text-meta font-normal text-inksoft">{name(g, r)}</span>
+                <span className={`badge ${STATUS[row.status].className}`}>
+                  {STATUS[row.status].label}
+                </span>
+              </p>
+              <span className="flex items-center gap-2 text-meta text-inksoft tnum">
+                {row.actual} / {row.target} {row.unit}
+                <button
+                  type="button"
+                  aria-label={`Remove ${name(g, r)} ${g.categoryKey} goal`}
+                  onClick={() =>
+                    updateUi.save((cur) => ({
+                      longGoals: cur.longGoals.filter((x) => x.id !== g.id),
+                    }))
+                  }
+                  className="text-inksoft hover:text-rose"
+                >
+                  ×
+                </button>
+              </span>
+            </div>
+            <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-ink/8" aria-hidden>
+              <div
+                className={`h-full ${row.status === "behind" ? "bg-rose" : "bg-olive"}`}
+                style={{ width: `${row.pct}%` }}
+              />
+              <div className="h-full bg-olive/35" style={{ width: `${row.plannedPct}%` }} />
+            </div>
+            {row.remaining > 0 && row.daysLeft > 0 && (
+              <p className="mt-1.5 text-meta text-inksoft tnum">
+                {row.remaining} {row.unit} to go in {row.daysLeft}{" "}
+                {row.daysLeft === 1 ? "day" : "days"}, about{" "}
+                {row.unit === "hours"
+                  ? `${Math.round((row.remaining / row.daysLeft) * 7 * 10) / 10}h a week`
+                  : `${Math.round((row.remaining / row.daysLeft) * 7 * 10) / 10} a week`}
+                .
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      {adding && (
+        <form
+          className="mt-4 flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const n = Number(target);
+            if (!(n > 0) || (period === "custom" && !(from && to && from <= to))) return;
+            const g: LongGoal = {
+              id: crypto.randomUUID(),
+              categoryKey: key,
+              unit,
+              target: n,
+              period,
+              ...(period === "custom"
+                ? { from, to, ...(label.trim() ? { label: label.trim() } : {}) }
+                : {}),
+            };
+            updateUi.save((cur) => ({ longGoals: [...cur.longGoals, g] }));
+            setAdding(false);
+            setTarget("");
+            setLabel("");
+            toast.success("Added. It counts what you finish, the same way as the weekly goals.");
+          }}
+        >
+          <div>
+            <span className="field-label">Kind</span>
+            <CategoryPicker value={key} onChange={setKey} className="field-sm" />
+          </div>
+          <label>
+            <span className="field-label">Aim for</span>
+            <input
+              type="number"
+              min={1}
+              max={2000}
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              className="field-sm w-20"
+            />
+          </label>
+          <label>
+            <span className="field-label">Of</span>
+            <select
+              value={unit}
+              onChange={(e) => setUnit(e.target.value as "hours" | "sessions")}
+              className="field-sm"
+            >
+              <option value="hours">hours</option>
+              <option value="sessions">sessions</option>
+            </select>
+          </label>
+          <label>
+            <span className="field-label">Over</span>
+            <select
+              value={period}
+              onChange={(e) => setPeriod(e.target.value as "month" | "custom")}
+              className="field-sm"
+            >
+              <option value="month">This month</option>
+              <option value="custom">Dates I choose, such as a term</option>
+            </select>
+          </label>
+          {period === "custom" && (
+            <>
+              <label>
+                <span className="field-label">From</span>
+                <input
+                  type="date"
+                  value={from}
+                  onChange={(e) => setFrom(e.target.value)}
+                  className="field-sm"
+                />
+              </label>
+              <label>
+                <span className="field-label">To</span>
+                <input
+                  type="date"
+                  value={to}
+                  min={from}
+                  onChange={(e) => setTo(e.target.value)}
+                  className="field-sm"
+                />
+              </label>
+              <label>
+                <span className="field-label">Called (optional)</span>
+                <input
+                  value={label}
+                  maxLength={40}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder="Autumn term"
+                  className="field-sm w-36"
+                />
+              </label>
+            </>
+          )}
+          <DFButton type="submit" size="sm" disabled={!(Number(target) > 0)}>
+            Add
+          </DFButton>
+          <DFButton size="sm" variant="ghost" onClick={() => setAdding(false)}>
+            Cancel
+          </DFButton>
+        </form>
+      )}
+    </section>
+  );
+}
