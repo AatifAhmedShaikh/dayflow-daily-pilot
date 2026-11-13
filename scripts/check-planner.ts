@@ -2767,4 +2767,80 @@ assert.deepEqual(
     assert.equal(crisisAnswer(q), null, q);
 }
 
+{
+  // the Today box logs what already happened, and leaves plans as tasks
+  const { parseQuickLog } = await import("@/lib/quick-log");
+  assert.deepEqual(parseQuickLog("spent 250 on lunch"), {
+    type: "expense",
+    amount: 250,
+    category: "Food",
+    note: "lunch",
+  });
+  assert.deepEqual(parseQuickLog("\u20b9120 uber to office"), {
+    type: "expense",
+    amount: 120,
+    category: "Travel",
+    note: "uber to office",
+  });
+  assert.equal(parseQuickLog("bought shoes for 2499")?.type, "expense");
+  assert.deepEqual(parseQuickLog("ran 30 min"), {
+    type: "workout",
+    kind: "Cardio",
+    minutes: 30,
+    note: null,
+  });
+  assert.equal((parseQuickLog("played badminton 1.5 hours") as { minutes: number }).minutes, 90);
+  assert.deepEqual(parseQuickLog("had oats for breakfast 300 kcal 12g protein"), {
+    type: "food",
+    title: "Oats",
+    calories: 300,
+    protein: 12,
+  });
+  assert.equal((parseQuickLog("ate 2 rotis and dal") as { calories: unknown }).calories, null);
+  for (const plan of [
+    "Gym 6pm",
+    "gym 45 min at 6pm",
+    "Call mum tomorrow at 7",
+    "Buy milk 50 rs",
+    "Pay rent 15000 tomorrow",
+    "had a meeting",
+    "Read 30 pages",
+    "Revise SQL joins",
+  ])
+    assert.equal(parseQuickLog(plan), null, plan);
+}
+
+{
+  // fixed times on a rotation: every other week, and shifts that ignore the weekday
+  const { blockOn, readRotation, rotationLabel } = await import("@/lib/scheduler");
+  const weekly = { weekday: 1, rotation: null };
+  assert.equal(blockOn(weekly, "2026-11-16"), true, "a Monday block on a Monday");
+  assert.equal(blockOn(weekly, "2026-11-17"), false);
+  // every other week from the week of 16 November
+  const fortnight = {
+    weekday: 1,
+    rotation: { every: 14, on: 7, from: "2026-11-16", anyDay: false },
+  };
+  assert.equal(blockOn(fortnight, "2026-11-16"), true);
+  assert.equal(blockOn(fortnight, "2026-11-23"), false, "the off week");
+  assert.equal(blockOn(fortnight, "2026-11-30"), true);
+  assert.equal(blockOn(fortnight, "2026-11-09"), false, "nothing before it starts");
+  assert.equal(blockOn(fortnight, "2026-11-17"), false, "still only on its weekday");
+  // two days on, two off, from Friday 13th, whatever the weekday
+  const shift = { weekday: 5, rotation: { every: 4, on: 2, from: "2026-11-13", anyDay: true } };
+  assert.deepEqual(
+    ["2026-11-13", "2026-11-14", "2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18"].map((d) =>
+      blockOn(shift, d),
+    ),
+    [true, true, false, false, true, true],
+  );
+  assert.equal(rotationLabel(shift.rotation), "2 days on, 2 off");
+  assert.equal(rotationLabel(fortnight.rotation), "Every other week");
+  assert.equal(rotationLabel(null), null);
+  // anything malformed is read as every week, never as an error
+  assert.equal(readRotation({ every: 1, on: 1, from: "2026-11-13" }), null);
+  assert.equal(readRotation({ every: 4, on: 4, from: "2026-11-13" }), null);
+  assert.equal(readRotation("nonsense"), null);
+}
+
 console.log("planner checks passed");

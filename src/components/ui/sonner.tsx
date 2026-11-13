@@ -19,7 +19,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
         classNames: {
           toast:
             "group toast group-[.toaster]:rounded-2xl group-[.toaster]:bg-cream group-[.toaster]:text-ink group-[.toaster]:border-line/70 group-[.toaster]:shadow-soft",
-          description: "group-[.toast]:text-inksoft",
+          // sonner styles its own description grey, so this one has to win
+          description: "group-[.toast]:!text-inksoft",
           actionButton:
             "group-[.toast]:!rounded-full group-[.toast]:!bg-ink group-[.toast]:!px-3 group-[.toast]:!text-cream group-[.toast]:!font-semibold",
           cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",

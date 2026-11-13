@@ -134,6 +134,13 @@
       "when": 1794419220009,
       "tag": "0018_launch_readiness",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794546876276,
+      "tag": "0019_rotations_and_sharing",
+      "breakpoints": true
     }
   ]
 }

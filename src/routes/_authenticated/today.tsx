@@ -5,6 +5,7 @@ import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
+import { ShareDay } from "@/components/dayflow/ShareDay";
 import { DFButton } from "@/components/dayflow/Button";
 import { Launchpad } from "@/components/dayflow/Launchpad";
 import { ModePanel, ModeSwitcher } from "@/components/dayflow/ModePanel";
@@ -771,6 +772,7 @@ function TodayPage() {
                 <ChevronRight size={18} aria-hidden />
               </DFButton>
               <span className="ml-auto" />
+              <ShareDay date={date} />
               <ModeSwitcher compact />
               {/* closing only makes sense once the day is mostly done */}
               {isToday && !wrapUp && (closed || (now ?? 0) >= 17 * 60) && (
@@ -816,11 +818,6 @@ function TodayPage() {
                 aria-label="Right now"
                 className="now-card relative overflow-hidden rounded-[28px] p-5 shadow-soft sm:p-7"
               >
-                {/* a soft ring of light in the corner, so the card has some depth */}
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full border-[28px] border-white/6"
-                />
                 <p className="caps relative flex items-center gap-2 text-white/85">
                   <span className="size-2 rounded-full bg-white animate-pulse-ring" aria-hidden />
                   Right now

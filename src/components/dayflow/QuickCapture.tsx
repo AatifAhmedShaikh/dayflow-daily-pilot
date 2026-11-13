@@ -2,8 +2,16 @@ import { ArrowUp, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { useTaskMutations, useUi, useUpdateUi } from "@/lib/api";
+import {
+  useHabits,
+  useLogHabit,
+  useOwnMutations,
+  useTaskMutations,
+  useUi,
+  useUpdateUi,
+} from "@/lib/api";
 import { parseQuickAdd } from "@/lib/quick-add";
+import { parseQuickLog, type QuickLog } from "@/lib/quick-log";
 import { repeatLabel } from "@/lib/repeat";
 import { addDays, longDate } from "@/lib/time";
 import { toastUndo } from "@/lib/undo";
@@ -14,14 +22,77 @@ const when = (date: string | null, start: string | null, end: string | null, tod
   return start ? `${day}, ${start} to ${end}` : `${day}, any time`;
 };
 
-/** One line to add a task: "Gym 6pm", "Call mum tomorrow at 7", "Learn Docker someday". */
+/** Where a logged line goes, in a few words. */
+function logLabel(log: QuickLog, money: (n: number) => string) {
+  if (log.type === "expense")
+    return `Money: ${money(log.amount)} on ${log.category}${log.note ? `, ${log.note}` : ""}`;
+  if (log.type === "workout") return `Fitness: ${log.kind}, ${log.minutes} min`;
+  return `Meals: ${log.title}${log.calories !== null ? `, ${log.calories} kcal` : ", add calories on Meals"}`;
+}
+
+/**
+ * One line to add a task ("Gym 6pm", "Call mum tomorrow at 7", "Learn Docker someday"), or
+ * to log what already happened: "spent 250 on lunch", "ran 30 min", "ate oats 300 kcal".
+ */
 export function QuickCapture({ date, today }: { date: string; today: string }) {
   const [text, setText] = useState("");
   const taskM = useTaskMutations();
   const ui = useUpdateUi();
-  const parsed = text.trim() ? parseQuickAdd(text, date) : null;
+  const { ui: prefs } = useUi();
+  const expenses = useOwnMutations("expenses");
+  const workouts = useOwnMutations("workouts");
+  const food = useOwnMutations("food_logs");
+  // something that happened is logged on the day you're looking at, never in the future
+  const logDay = date > today ? today : date;
+  const habits = useHabits(logDay, logDay);
+  const logHabit = useLogHabit();
+  const log = text.trim() ? parseQuickLog(text) : null;
+  const parsed = text.trim() && !log ? parseQuickAdd(text, date) : null;
+  const money = (n: number) => `${prefs.money.currency}${n.toLocaleString("en-IN")}`;
+
+  function record(entry: QuickLog) {
+    const said = logLabel(entry, money);
+    setText("");
+    const done = (remove: () => void) => toastUndo(`Logged. ${said}.`, remove);
+    const fail = (e: Error) => {
+      setText(text);
+      toast.error(e.message);
+    };
+    if (entry.type === "expense")
+      expenses.save.mutate(
+        { date: logDay, amount: entry.amount, category: entry.category, note: entry.note },
+        { onSuccess: (row) => done(() => expenses.remove.mutate(row.id)), onError: fail },
+      );
+    else if (entry.type === "workout")
+      workouts.save.mutate(
+        { date: logDay, kind: entry.kind, minutes: entry.minutes, effort: null, note: entry.note },
+        {
+          onSuccess: (row) => {
+            // it counts as an exercise session on Today and towards weekly goals, like on Fitness
+            const was = Number((habits.data ?? []).find((h) => h.type === "exercise")?.value ?? 0);
+            logHabit.mutate({ date: logDay, type: "exercise", value: was + 1 });
+            done(() => {
+              workouts.remove.mutate(row.id);
+              logHabit.mutate({ date: logDay, type: "exercise", value: was });
+            });
+          },
+          onError: fail,
+        },
+      );
+    else
+      food.save.mutate(
+        {
+          date: logDay,
+          title: entry.title,
+          calories: entry.calories ?? 0,
+          protein: entry.protein ?? 0,
+        },
+        { onSuccess: (row) => done(() => food.remove.mutate(row.id)), onError: fail },
+      );
+  }
 
   function add() {
+    if (log) return record(log);
     if (!parsed?.title) return;
     const { title, date: day, start, end, repeat } = parsed;
     setText("");
@@ -76,26 +147,28 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
           onChange={(e) => setText(e.target.value)}
           maxLength={160}
           aria-label="Add a task"
-          placeholder='Add a task, like "Gym 6pm"'
+          placeholder='Add a task, or log "spent 250 on lunch"'
           className="h-9 min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-inksoft"
         />
         <button
           type="submit"
           aria-label="Add"
-          disabled={!parsed?.title || taskM.create.isPending}
+          disabled={(!parsed?.title && !log) || taskM.create.isPending}
           className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink text-cream disabled:opacity-30"
         >
           <ArrowUp size={18} aria-hidden />
         </button>
       </div>
       <p className="mt-1 min-h-[18px] px-1 text-caption text-inksoft" aria-live="polite">
-        {parsed?.title
-          ? `${parsed.title} → ${
-              parsed.repeat.length
-                ? `${repeatLabel(parsed.repeat)}${parsed.start ? `, ${parsed.start} to ${parsed.end}` : ""}`
-                : when(parsed.date, parsed.start, parsed.end, today)
-            }`
-          : ""}
+        {log
+          ? `→ ${logLabel(log, money)}`
+          : parsed?.title
+            ? `${parsed.title} → ${
+                parsed.repeat.length
+                  ? `${repeatLabel(parsed.repeat)}${parsed.start ? `, ${parsed.start} to ${parsed.end}` : ""}`
+                  : when(parsed.date, parsed.start, parsed.end, today)
+              }`
+            : ""}
       </p>
     </form>
   );

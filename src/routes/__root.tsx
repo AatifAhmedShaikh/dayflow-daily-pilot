@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import {
   Outlet,
   Link,
@@ -7,7 +8,13 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, lazy, type ReactNode } from "react";
+import { useEffect, useState, lazy, type ReactNode } from "react";
+import {
+  cacheBelongsToSomeoneElse,
+  forgetCache,
+  makePersister,
+  persistOptions,
+} from "@/lib/offline";
 import { Toaster } from "@/components/ui/sonner";
 import { SITE_URL } from "@/lib/site";
 import { supabase } from "@/integrations/supabase/client";
@@ -97,22 +104,48 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+// on the server: nothing to restore and nowhere to keep it
+const NO_PERSIST = {
+  persistClient: async () => {},
+  restoreClient: async () => undefined,
+  removeClient: async () => {},
+};
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      // data saved on this device for someone else is never shown to the next person
+      if (session && cacheBelongsToSomeoneElse(session.user.id)) queryClient.clear();
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
-      else queryClient.clear();
+      else {
+        queryClient.clear();
+        forgetCache();
+      }
     });
     return () => sub.subscription.unsubscribe();
   }, [queryClient, router]);
 
+  // the app's own files are kept by the service worker, so it opens without signal
+  useEffect(() => {
+    if (import.meta.env.PROD && "serviceWorker" in navigator)
+      void navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }, []);
+
+  // what was last loaded is kept on the device (none on the server, where there's no device)
+  const [persister] = useState(makePersister);
+
   return (
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{ ...persistOptions, persister: persister ?? NO_PERSIST }}
+      // what was saved shows straight away, then everything is refreshed from the server
+      onSuccess={() => void queryClient.invalidateQueries()}
+    >
       <Outlet />
       {/* sits below the phone top bar so it never covers Start now / Add */}
       {/* above the tab bar on phones, one at a time, so messages never cover what you're doing */}
@@ -122,6 +155,6 @@ function RootComponent() {
         offset={24}
         mobileOffset={{ bottom: 92 }}
       />
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   );
 }

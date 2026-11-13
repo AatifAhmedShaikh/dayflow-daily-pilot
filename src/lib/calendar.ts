@@ -452,6 +452,7 @@ export function asBlocks(items: DayEvent[], date: string): Block[] {
             end_time: fromMinutes(Math.min(e.end, 1439)),
             type: "other" as const,
             locked: true,
+            rotation: null,
             created_at: "",
             updated_at: "",
           },

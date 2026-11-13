@@ -18,6 +18,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { AlarmWatcher } from "./Clock";
 import { FocusBar } from "./FocusBar";
+import { OfflineBar } from "./OfflineBar";
 import { Sheet } from "./Sheet";
 import { AskDayFlow, AskSideButton } from "./Ask";
 import { AchievementWatcher } from "./Achievements";
@@ -79,7 +80,6 @@ const SECTIONS: Section[] = [
     pages: [
       { to: "/insights", label: "Insights" },
       { to: "/balance", label: "Goals" },
-      { to: "/life", label: "Big goals" },
       { to: "/reflection", label: "Reflection" },
       { to: "/achievements", label: "Achievements" },
       { to: "/timeline", label: "Timeline" },
@@ -262,6 +262,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         />
         <div className="relative mx-auto w-full max-w-[1080px]">
           {active && active.pages.length > 1 && <SectionTabs section={active} />}
+          <OfflineBar />
           <RunningTaskCard />
           <FocusBar />
           <AlarmWatcher />

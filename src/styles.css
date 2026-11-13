@@ -121,7 +121,7 @@ html.returning [data-landing] {
   /* wells inside cards: a step between paper and cream */
   --sand: oklch(0.968 0.0125 80);
   /* deep enough for 4.5:1 as text on paper and on its own tint */
-  --olive: oklch(0.5 0.095 154.63);
+  --olive: oklch(0.465 0.095 154.63);
   --amber: oklch(0.7838 0.1489 70.51);
   /* deep enough that red text reads at 4.5:1 on cream and paper */
   --rose: oklch(0.52 0.19 27);
@@ -355,7 +355,16 @@ html.returning [data-landing] {
 @utility now-card {
   color: oklch(0.985 0.006 85);
   background-color: oklch(0.43 0.085 154);
-  background-image: linear-gradient(155deg, oklch(0.36 0.075 154), oklch(0.48 0.095 154) 75%);
+  /* a soft ring of light in the corner gives it depth, drawn inside the card */
+  background-image:
+    radial-gradient(
+      circle at 100% 0%,
+      transparent 6.5rem,
+      oklch(1 0 0 / 0.07) 6.6rem,
+      oklch(1 0 0 / 0.07) 8.2rem,
+      transparent 8.3rem
+    ),
+    linear-gradient(155deg, oklch(0.36 0.075 154), oklch(0.48 0.095 154) 75%);
 }
 
 /* the headline card at the top of a page: the one number or state that matters most */

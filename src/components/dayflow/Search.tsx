@@ -21,7 +21,7 @@ const PAGES = [
   ["/reflection", "Reflection"],
   ["/achievements", "Achievements and XP"],
   ["/timeline", "Timeline of everything you've done"],
-  ["/life", "Big goals and milestones"],
+  ["/balance#big-goals", "Big goals and milestones"],
   ["/checklists", "Routines and checklists"],
   ["/money", "Money: spending, bills and savings"],
   ["/meals", "Meals, calories and protein"],
@@ -91,7 +91,9 @@ function Results({ onPick }: { onPick: () => void }) {
   const [text, setText] = useState("");
   const go = (to: string, search?: Record<string, string>) => {
     onPick();
-    void navigate({ to, ...(search ? { search } : {}) } as never);
+    // a page can name a part of itself after "#", such as the Goals page's big goals
+    const [path, hash] = to.split("#");
+    void navigate({ to: path, ...(hash ? { hash } : {}), ...(search ? { search } : {}) } as never);
   };
 
   return (

@@ -41,10 +41,44 @@ export type TimelineEntry = {
 
 export type Gap = { start: number; end: number };
 
+/**
+ * A fixed time that doesn't repeat every week: every other week, or a shift pattern such
+ * as two days on and two off. `every` days make one cycle, the first `on` of them are on,
+ * counting from `from`. `anyDay` means the weekday doesn't matter (shifts).
+ */
+export type Rotation = { every: number; on: number; from: string; anyDay: boolean };
+
+export function readRotation(raw: unknown): Rotation | null {
+  const r = (raw && typeof raw === "object" ? raw : null) as Partial<Rotation> | null;
+  if (!r || typeof r.from !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(r.from)) return null;
+  const every = Number(r.every);
+  const on = Number(r.on);
+  if (!Number.isInteger(every) || every < 2 || every > 56) return null;
+  if (!Number.isInteger(on) || on < 1 || on >= every) return null;
+  return { every, on, from: r.from, anyDay: r.anyDay === true };
+}
+
+/** Is this fixed block on this date? The database has the same rule (block_on, migration 0019). */
+export function blockOn(b: Pick<Block, "weekday" | "rotation">, date: string): boolean {
+  const r = readRotation(b.rotation);
+  const sameDay = b.weekday === weekdayOf(date);
+  if (!r) return sameDay;
+  const d = daysUntil(date, r.from);
+  return d >= 0 && d % r.every < r.on && (r.anyDay || sameDay);
+}
+
+/** "Every other week", "2 days on, 2 off", or null for every week. */
+export function rotationLabel(raw: unknown): string | null {
+  const r = readRotation(raw);
+  if (!r) return null;
+  if (!r.anyDay && r.every === 14 && r.on === 7) return "Every other week";
+  if (r.anyDay) return `${r.on} ${r.on === 1 ? "day" : "days"} on, ${r.every - r.on} off`;
+  return `${r.on} of every ${r.every} days`;
+}
+
 export function blocksForDate(blocks: Block[], date: string): Block[] {
-  const wd = weekdayOf(date);
   return blocks
-    .filter((b) => b.weekday === wd)
+    .filter((b) => blockOn(b, date))
     .sort((a, b) => toMinutes(a.start_time) - toMinutes(b.start_time));
 }
 

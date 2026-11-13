@@ -23,6 +23,7 @@ import {
 } from "@/lib/api";
 import { WEEK_FILLS } from "@/lib/modes";
 import { fmtTime, isoDate, weekStart } from "@/lib/time";
+import { readRotation } from "@/lib/scheduler";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
   head: () => ({
@@ -111,6 +112,7 @@ function Onboarding() {
         end_time: fmtTime(b.end_time),
         location: b.location ?? "",
         type: b.type,
+        rotation: readRotation(b.rotation),
       })),
     );
   }, [profile.data, existing.data, prefs.isLoading, ui.fills]);
@@ -136,6 +138,7 @@ function Onboarding() {
           end_time: b.end_time,
           location: b.location.trim() || null,
           type: b.type,
+          rotation: b.rotation ?? null,
           locked: true,
         })),
       );

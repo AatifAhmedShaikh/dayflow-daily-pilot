@@ -18,10 +18,11 @@ export const WEEK_FILLS: { key: string; label: string }[] = [
 ];
 
 export const MODES: { key: Mode; label: string; blurb: string }[] = [
+  // the keys stay as they were saved; only the names people see changed
   { key: "general", label: "Everything", blurb: "The whole day at once." },
-  { key: "study", label: "Study", blurb: "Syllabus, deadlines and revision." },
-  { key: "builder", label: "Builder", blurb: "Projects, coding sessions and milestones." },
-  { key: "training", label: "Training", blurb: "Workouts, sets and recovery." },
+  { key: "study", label: "Learning", blurb: "Courses, exams, deadlines and revision." },
+  { key: "builder", label: "Deep work", blurb: "Projects, focus sessions and milestones." },
+  { key: "training", label: "Health", blurb: "Workouts, recovery and how you feel." },
   { key: "planning", label: "Planning", blurb: "Your week, your goals and the weekly review." },
 ];
 

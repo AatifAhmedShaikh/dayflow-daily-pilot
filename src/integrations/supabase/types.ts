@@ -747,6 +747,27 @@ export type Database = {
         }
         Relationships: []
       }
+      shared_days: {
+        Row: {
+          created_at: string
+          date: string
+          token: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          date: string
+          token?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       special_dates: {
         Row: {
           created_at: string
@@ -933,6 +954,7 @@ export type Database = {
           end_time: string
           id: string
           location: string | null
+          rotation: Json | null
           locked: boolean
           start_time: string
           title: string
@@ -946,6 +968,7 @@ export type Database = {
           end_time: string
           id?: string
           location?: string | null
+          rotation?: Json | null
           locked?: boolean
           start_time: string
           title: string
@@ -959,6 +982,7 @@ export type Database = {
           end_time?: string
           id?: string
           location?: string | null
+          rotation?: Json | null
           locked?: boolean
           start_time?: string
           title?: string
@@ -1074,6 +1098,7 @@ export type Database = {
     }
     Functions: {
       calendar_feed: { Args: { feed_token: string }; Returns: Json }
+      shared_day: { Args: { share_token: string }; Returns: Json }
       delete_custom_category: {
         Args: { category_uuid: string }
         Returns: undefined

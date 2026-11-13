@@ -50,6 +50,7 @@ import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readCalendar } from "@/lib/calendar.functions";
 import { callName } from "@/lib/personal";
 import { addDays, fmtClock, fmtTime, isoDate, longDate } from "@/lib/time";
+import { readRotation } from "@/lib/scheduler";
 import { CALENDAR_STEPS } from "@/components/dayflow/ConnectSteps";
 import { haptic } from "@/lib/haptics";
 import { needsIosInstall, useInstall } from "@/lib/install";
@@ -60,7 +61,7 @@ import { Plus, X } from "lucide-react";
 
 const TABS = [
   { key: "you", label: "You" },
-  { key: "timetable", label: "Timetable" },
+  { key: "timetable", label: "Fixed week" },
   { key: "calendars", label: "Calendars" },
   { key: "reminders", label: "Reminders" },
   { key: "wellness", label: "Wellness" },
@@ -155,6 +156,7 @@ function SettingsPage() {
         end_time: fmtTime(b.end_time),
         location: b.location ?? "",
         type: b.type,
+        rotation: readRotation(b.rotation),
       })),
     );
   }, [blocks.data]);
@@ -216,7 +218,8 @@ function SettingsPage() {
       fmtTime(original.end_time) !== d.end_time ||
       (original.location ?? "") !== d.location.trim() ||
       original.type !== d.type ||
-      original.weekday !== d.weekday;
+      original.weekday !== d.weekday ||
+      JSON.stringify(readRotation(original.rotation)) !== JSON.stringify(d.rotation ?? null);
     if (!changed) return;
     if (!d.title.trim()) return void toast.error("This needs a name.");
     if (d.start_time >= d.end_time) return void toast.error(`"${d.title}" ends before it starts.`);
@@ -229,6 +232,7 @@ function SettingsPage() {
         location: d.location.trim() || null,
         type: d.type,
         weekday: d.weekday,
+        rotation: d.rotation ?? null,
       },
       { onError: (e) => toast.error(e.message) },
     );
@@ -243,6 +247,7 @@ function SettingsPage() {
         end_time: b.end_time,
         location: b.location.trim() || null,
         type: b.type,
+        rotation: b.rotation ?? null,
         locked: true,
       })),
       {
