@@ -10,7 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { REMEMBERED_NAME } from "@/lib/personal";
 import { continueAsGuest, guestError, hasSavedGuest } from "@/lib/guest";
 import { isNetworkError, signInError } from "@/lib/errors";
-import { enterDeviceOnly, hasDeviceData, leaveDeviceOnly } from "@/lib/device-only";
+import { enterDeviceOnly, hasDeviceData, leaveDeviceOnly, movePending } from "@/lib/device-only";
 import { isAuthApiError } from "@supabase/supabase-js";
 
 // Google refuses to sign in inside these apps' built-in browsers
@@ -50,6 +50,7 @@ function AuthPage() {
   const [inApp, setInApp] = useState(false);
   const [savedGuest, setSavedGuest] = useState(false);
   const [deviceData, setDeviceData] = useState(false);
+  const [moving, setMoving] = useState(false);
   const { session, loading } = useAuth();
   const navigate = useNavigate();
   // the name from your last visit on this device, if any
@@ -65,6 +66,7 @@ function AuthPage() {
     setInApp(IN_APP_BROWSER.test(navigator.userAgent));
     setSavedGuest(hasSavedGuest());
     setDeviceData(hasDeviceData());
+    setMoving(movePending());
     // someone who has never been here on this device is most likely new
     if (!search.mode && !remembered && !hasSavedGuest()) setMode("signup");
   }, [search.mode]);
@@ -243,6 +245,13 @@ function AuthPage() {
             ? "We'll email you a link to choose a new password."
             : "Your timeline is waiting."}
       </p>
+
+      {moving && mode !== "forgot" && (
+        <p className="mt-6 rounded-2xl border border-olive/40 bg-olive/10 p-4 text-body-sm leading-snug">
+          Create an account or sign in, and the plan on this device moves into it. Changed your
+          mind? <strong>Back to the plan on this device</strong> below keeps it here.
+        </p>
+      )}
 
       {unconfirmed && mode === "signin" && (
         <div role="alert" className="mt-6 rounded-2xl border border-amber/50 bg-amber/15 p-4">

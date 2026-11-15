@@ -2160,6 +2160,28 @@ assert.deepEqual(
   }
 }
 
+// moving a device plan into an account: every table is moved or left out on purpose
+{
+  const { MOVED, NOT_MOVED } = await import("@/lib/device-move");
+  const schema = (await import("@/lib/device-schema.json")).default as Record<string, unknown>;
+  assert.deepEqual(
+    [...MOVED, ...NOT_MOVED].sort(),
+    Object.keys(schema).sort(),
+    "a table is neither moved nor left out: add it to MOVED or NOT_MOVED in device-move.ts",
+  );
+  // what a row points to moves before it
+  const at = (t: string) => MOVED.indexOf(t as (typeof MOVED)[number]);
+  for (const [from, to] of [
+    ["tasks", "exams_deadlines"],
+    ["tasks", "task_series"],
+    ["tasks", "custom_categories"],
+    ["focus_sessions", "tasks"],
+    ["checklist_runs", "checklists"],
+    ["goals", "custom_categories"],
+  ])
+    assert.ok(at(to) < at(from), `${to} must move before ${from}`);
+}
+
 // sign-in that can't reach the server says so in plain words, other messages pass through
 {
   const { signInError } = await import("@/lib/errors");

@@ -13,6 +13,8 @@ const SCHEMA = schemaJson as unknown as Record<string, Record<string, Column>>;
 
 const MODE_KEY = "dayflow-device";
 const DB_KEY = "dayflow-device-db";
+// set while the plan on this device is on its way into an account
+const MOVE_KEY = "dayflow-device-move";
 // read lazily-safe: outside Vite (the planner checks) there is no import.meta.env
 const SUPA = import.meta.env?.["VITE_SUPABASE_URL"] as string | undefined;
 
@@ -41,7 +43,29 @@ export const hasDeviceData = () => typeof window !== "undefined" && !!readMode()
 
 /** Starts (or returns to) device-only mode; the sign-in that follows is answered here. */
 export function enterDeviceOnly() {
+  localStorage.removeItem(MOVE_KEY);
   writeMode({ on: true, uid: readMode()?.uid ?? crypto.randomUUID() });
+}
+
+/** The plan on this device goes into the next account signed in here. */
+export function startMove() {
+  localStorage.setItem(MOVE_KEY, "1");
+  leaveDeviceOnly();
+}
+/** Stops trying to move the plan; it stays on this device. */
+export const stopMove = () => localStorage.removeItem(MOVE_KEY);
+export const movePending = () => {
+  try {
+    return localStorage.getItem(MOVE_KEY) === "1" && !!readMode() && !isDeviceOnly();
+  } catch {
+    return false;
+  }
+};
+
+/** Everything kept on this device, for moving it into an account. */
+export function devicePlan(): { uid: string; tables: Record<string, Row[]> } | null {
+  const m = readMode();
+  return m ? { uid: m.uid, tables: structuredClone(db()) } : null;
 }
 
 /** Leaves device-only mode; the plan stays on the device for next time. */
@@ -54,6 +78,7 @@ export function leaveDeviceOnly() {
 export function eraseDeviceData() {
   localStorage.removeItem(DB_KEY);
   localStorage.removeItem(MODE_KEY);
+  localStorage.removeItem(MOVE_KEY);
   cache = null;
 }
 

@@ -21,6 +21,7 @@ import {
 import { Toaster } from "@/components/ui/sonner";
 import { SITE_URL } from "@/lib/site";
 import { supabase } from "@/integrations/supabase/client";
+import { moveDevicePlan } from "@/lib/device-move";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -164,6 +165,23 @@ function RootComponent() {
           );
           void queryClient.invalidateQueries();
         });
+      // a plan kept on this device goes into the account just signed in, once auth settles
+      if (session && (event === "SIGNED_IN" || event === "INITIAL_SESSION"))
+        setTimeout(() => {
+          const moving = moveDevicePlan(session.user.id);
+          if (!moving) return;
+          const note = toast.loading("Moving the plan from this device into your account…");
+          void moving.then((r) => {
+            toast.dismiss(note);
+            if (!r.error) toast.success("The plan from this device is in your account now.");
+            else if (r.skipped) toast.error(r.error);
+            else
+              toast.error(`${r.error} The rest moves next time you open DayFlow.`, {
+                duration: 10_000,
+              });
+            void queryClient.invalidateQueries();
+          });
+        }, 0);
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();

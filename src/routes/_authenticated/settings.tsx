@@ -56,7 +56,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { currentUserId } from "@/lib/api";
 import { deleteAccount } from "@/lib/account.functions";
 import { forgetGuest } from "@/lib/guest";
-import { eraseDeviceData, isDeviceOnly } from "@/lib/device-only";
+import { eraseDeviceData, isDeviceOnly, startMove } from "@/lib/device-only";
 import { icalUrl, type CalendarProvider } from "@/lib/calendar";
 import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readCalendar } from "@/lib/calendar.functions";
@@ -900,6 +900,7 @@ function SampleNotifications() {
  */
 function AccountAccess() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
@@ -927,8 +928,20 @@ function AccountAccess() {
           keeps a copy. AI planning, photo reading, sharing, calendar links and reminders on a
           locked phone need an account.
         </p>
-        <p className="mt-2 text-body-sm leading-snug text-inksoft">
-          To make an account, sign out (your plan stays here for next time) and create one.
+        <DFButton
+          className="mt-3"
+          onClick={async () => {
+            // the plan goes into whichever account is signed in next on this device
+            startMove();
+            await supabase.auth.signOut({ scope: "local" });
+            navigate({ to: "/auth", search: { mode: "signup" } });
+          }}
+        >
+          Move this plan into an account
+        </DFButton>
+        <p className="mt-2 text-meta text-inksoft">
+          Create one or sign in to one you have. Everything here goes with you, and AI and sharing
+          switch on.
         </p>
       </section>
     );
