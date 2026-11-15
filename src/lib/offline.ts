@@ -8,11 +8,13 @@ import type { User } from "@supabase/supabase-js";
  */
 const CACHE_KEY = "dayflow-cache";
 const OWNER_KEY = "dayflow-cache-owner";
+// when the saved copy was last written, and when this device last changed anything
+const SAVED_AT_KEY = "dayflow-cache-at";
+const CHANGED_AT_KEY = "dayflow-last-change";
 
 // links that expire, someone else's shared day, and things worked out fresh each time
 const SKIP = new Set([
   "journal-photos",
-  "achievement-data",
   "shared",
   "shared-day",
   "shared-timetable",
@@ -33,7 +35,14 @@ export function makePersister() {
   if (!store) return undefined;
   // if the device runs short of room, the oldest saved data goes first
   return createSyncStoragePersister({
-    storage: store,
+    storage: {
+      getItem: (k) => store.getItem(k),
+      removeItem: (k) => store.removeItem(k),
+      setItem: (k, v) => {
+        store.setItem(k, v);
+        store.setItem(SAVED_AT_KEY, String(Date.now()));
+      },
+    },
     key: CACHE_KEY,
     throttleTime: 2000,
     retry: removeOldestQuery,
@@ -65,6 +74,24 @@ export function forgetCache() {
   const store = storage();
   store?.removeItem(CACHE_KEY);
   store?.removeItem(OWNER_KEY);
+  store?.removeItem(SAVED_AT_KEY);
+  store?.removeItem(CHANGED_AT_KEY);
+}
+
+/** This device changed something just now (the saved copy is written a moment later). */
+export function noteChange() {
+  try {
+    storage()?.setItem(CHANGED_AT_KEY, String(Date.now()));
+  } catch {
+    /* storage full or blocked: the copy is then simply refreshed */
+  }
+}
+
+/** The saved copy missed a change made here, e.g. the app closed right after a save. */
+export function savedCopyBehind(): boolean {
+  const store = storage();
+  if (!store) return true;
+  return Number(store.getItem(CHANGED_AT_KEY) ?? 0) >= Number(store.getItem(SAVED_AT_KEY) ?? 0);
 }
 
 /** The person signed in on this device, read without the network, for opening offline. */

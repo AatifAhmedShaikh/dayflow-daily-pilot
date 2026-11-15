@@ -47,7 +47,8 @@ export function useReminders() {
   const profile = useProfile();
   const blocks = useBlocks();
   // shares its cache with Today's timeline, so changes from your other devices show up within a minute
-  const tasks = useTasks(today, today, { refetchInterval: 60_000 });
+  // tasks changed on another device are picked up every ten minutes; this device's at once
+  const tasks = useTasks(today, today, { refetchInterval: 10 * 60_000 });
   const week = useTasks(today, addDays(today, 6));
   const deadlines = useDeadlines(today);
   const calendar = useCalendarEvents(today, addDays(today, 8));
@@ -176,8 +177,14 @@ export function useReminders() {
   useEffect(() => {
     if (!ready || synced.current === signature) return;
     synced.current = signature;
+    // the server already has this exact set from an earlier visit today: nothing to send
+    const mark = `${auth.user?.id}:${hashOf(signature)}`;
+    if (readSynced() === mark) return;
     // only what's still ahead: anything earlier has already been sent
-    sync.mutate(reminders.filter((r) => Date.parse(r.scheduled_for) > Date.now()));
+    sync.mutate(
+      reminders.filter((r) => Date.parse(r.scheduled_for) > Date.now()),
+      { onSuccess: () => writeSynced(mark) },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, signature]);
 
@@ -228,4 +235,31 @@ export function useReminders() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.endsAt, focus?.startedAt, focusAlerts]);
+}
+
+// the reminder set last sent to the server from this device, so opening DayFlow again
+// doesn't rewrite the same reminders every time
+const SYNCED_KEY = "dayflow-reminders-synced";
+const readSynced = () => {
+  try {
+    return localStorage.getItem(SYNCED_KEY);
+  } catch {
+    return null;
+  }
+};
+const writeSynced = (mark: string) => {
+  try {
+    localStorage.setItem(SYNCED_KEY, mark);
+  } catch {
+    /* blocked storage: it's simply sent again next time */
+  }
+};
+/** A short fingerprint of the reminder set (FNV-1a). */
+function hashOf(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36) + text.length.toString(36);
 }

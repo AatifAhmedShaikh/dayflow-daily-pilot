@@ -155,6 +155,13 @@
       "when": 1794719676276,
       "tag": "0021_write_limit_and_task_zones",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794750345282,
+      "tag": "0022_quiet_reminder_job",
+      "breakpoints": true
     }
   ]
 }

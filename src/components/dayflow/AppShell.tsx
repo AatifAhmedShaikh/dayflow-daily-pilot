@@ -26,6 +26,7 @@ import { SearchButton } from "./Search";
 import { signOut } from "@/hooks/useAuth";
 import { useFocusState } from "@/lib/focus-timer";
 import { resolveTheme } from "@/lib/modes";
+import { isMoving } from "@/lib/device-move";
 import { REMEMBERED_NAME, callName } from "@/lib/personal";
 import { useProfile, useSuggestions, useUi, useUpdateUi } from "@/lib/api";
 import { deviceZone, isoDate, nowMinutes } from "@/lib/time";
@@ -186,7 +187,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [profile?.onboarded, qc]);
 
   useEffect(() => {
-    if (!isLoading && profile && !profile.onboarded) {
+    // a plan moving in from this device brings its setup with it
+    if (!isLoading && profile && !profile.onboarded && !isMoving()) {
       navigate({ to: "/onboarding", replace: true });
     }
   }, [isLoading, profile, navigate]);

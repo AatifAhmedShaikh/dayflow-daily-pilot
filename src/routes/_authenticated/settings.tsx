@@ -56,6 +56,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { currentUserId } from "@/lib/api";
 import { deleteAccount } from "@/lib/account.functions";
 import { forgetGuest } from "@/lib/guest";
+import { eraseDeviceData, isDeviceOnly, startMove } from "@/lib/device-only";
 import { icalUrl, type CalendarProvider } from "@/lib/calendar";
 import { HOLIDAY_COUNTRIES, countryName, detectCountry } from "@/lib/holidays";
 import { readCalendar } from "@/lib/calendar.functions";
@@ -899,6 +900,7 @@ function SampleNotifications() {
  */
 function AccountAccess() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
@@ -915,6 +917,34 @@ function AccountAccess() {
       });
   }, [user?.is_anonymous]);
   if (!user) return null;
+
+  if (isDeviceOnly())
+    return (
+      <section className="card p-5">
+        <h2 className="text-title font-bold">On this device only</h2>
+        <p className="mt-1 text-body-sm leading-snug text-inksoft">
+          Your plan is kept in this browser and never leaves it, so it works without internet. It
+          isn't backed up anywhere: clearing this browser's data removes it, and Download my data
+          keeps a copy. AI planning, photo reading, sharing, calendar links and reminders on a
+          locked phone need an account.
+        </p>
+        <DFButton
+          className="mt-3"
+          onClick={async () => {
+            // the plan goes into whichever account is signed in next on this device
+            startMove();
+            await supabase.auth.signOut({ scope: "local" });
+            navigate({ to: "/auth", search: { mode: "signup" } });
+          }}
+        >
+          Move this plan into an account
+        </DFButton>
+        <p className="mt-2 text-meta text-inksoft">
+          Create one or sign in to one you have. Everything here goes with you, and AI and sharing
+          switch on.
+        </p>
+      </section>
+    );
 
   if (user.is_anonymous)
     return (
@@ -1145,12 +1175,19 @@ function DeleteAccount() {
               setBusy(true);
               try {
                 const { data } = await supabase.auth.getSession();
-                await deleteAccount();
+                // a device-only plan has no account: erasing this browser's copy is everything
+                const local = isDeviceOnly();
+                if (local) eraseDeviceData();
+                else await deleteAccount();
                 // a guest's saved way back in goes too, so it can't be reopened
                 if (data.session?.user.is_anonymous) forgetGuest();
                 await supabase.auth.signOut({ scope: "local" });
                 qc.clear();
-                toast.success("Your account and everything in it has been deleted.");
+                toast.success(
+                  local
+                    ? "Everything DayFlow kept on this device has been erased."
+                    : "Your account and everything in it has been deleted.",
+                );
                 navigate({ to: "/", replace: true });
               } catch (e) {
                 toast.error(e instanceof Error ? e.message : "That didn't work. Try again.");
