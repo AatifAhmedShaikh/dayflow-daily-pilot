@@ -1,3 +1,5 @@
+// first, so a device-only session never reaches the network
+import "@/lib/device-only";
 import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";

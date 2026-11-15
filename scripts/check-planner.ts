@@ -1,4 +1,5 @@
 // Run with: bun scripts/check-planner.ts
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import type { Block, Goal, Habit, Mood, Prefs, Task } from "@/lib/api";
 import { computeBalance, balanceInsights } from "@/lib/balance";
@@ -2094,6 +2095,69 @@ assert.deepEqual(
     "Good morning, Aatif. How may I assist you today?",
   );
   assert.equal(readUi({ pronouns: "xe" }).pronouns, null);
+}
+
+// device-only mode answers the app's database queries the way PostgREST would
+{
+  const { matches, arrange } = await import("@/lib/device-only");
+  const q = (s: string) => new URLSearchParams(s);
+  const row = {
+    id: "a",
+    date: "2026-11-15",
+    status: "planned",
+    started_at: null,
+    tags: ["exam", "maths"],
+    priority: 2,
+    title: "Read, then write",
+  };
+  assert.ok(matches(row, q("date=gte.2026-11-15&date=lte.2026-11-21&status=eq.planned")));
+  assert.ok(!matches(row, q("date=gt.2026-11-15")));
+  assert.ok(matches(row, q("started_at=is.null&priority=lt.3")));
+  assert.ok(!matches(row, q("started_at=not.is.null")));
+  assert.ok(matches(row, q('status=in.(done,"planned")')));
+  assert.ok(matches(row, q("or=(status.eq.done,and(priority.gte.2,tags.cs.{exam}))")));
+  assert.ok(matches(row, q("title=ilike.*read*")));
+  assert.ok(!matches(row, q("tags=cs.{exam,physics}")));
+  assert.ok(
+    !matches({ ...row, status: null }, q("status=neq.done")),
+    "null is never equal or unequal",
+  );
+  const rows = [
+    { id: 1, date: "2026-11-16", start_time: null },
+    { id: 2, date: "2026-11-15", start_time: "10:00:00" },
+    { id: 3, date: "2026-11-15", start_time: "09:00:00" },
+  ];
+  assert.deepEqual(
+    arrange(rows, q("order=date.asc,start_time.asc.nullslast")).map((r) => r.id),
+    [3, 2, 1],
+  );
+  assert.deepEqual(
+    arrange(rows, q("order=start_time.desc&limit=2")).map((r) => r.id),
+    [1, 2],
+    "desc puts nulls first",
+  );
+  assert.deepEqual(
+    arrange(rows, q("offset=1&limit=1")).map((r) => r.id),
+    [2],
+  );
+}
+
+// device-only mode knows every column the app's database types have
+{
+  const schema = (await import("@/lib/device-schema.json")).default as Record<
+    string,
+    Record<string, unknown>
+  >;
+  const types = readFileSync("src/integrations/supabase/types.ts", "utf8");
+  const tables = types.slice(types.indexOf("Tables: {"), types.indexOf("Views: {"));
+  for (const m of tables.matchAll(/\n {6}([a-z_]+): \{\n {8}Row: \{([\s\S]*?)\n {8}\}/g)) {
+    const cols = [...m[2]!.matchAll(/\n {10}([a-z_0-9]+)\??:/g)].map((c) => c[1]!).sort();
+    assert.deepEqual(
+      Object.keys(schema[m[1]!] ?? {}).sort(),
+      cols,
+      `${m[1]} changed: run python3 scripts/device-schema.py`,
+    );
+  }
 }
 
 // sign-in that can't reach the server says so in plain words, other messages pass through

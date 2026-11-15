@@ -44,6 +44,11 @@ function PrivacyPage() {
             sessions, reviews, special dates and settings.
           </li>
           <li>
+            <strong>On this device only:</strong> if you choose it, there is no account and your
+            plan is kept in your browser. None of it is sent to DayFlow, and clearing your browser's
+            data removes it.
+          </li>
+          <li>
             <strong>About you, only if you say:</strong> what you do (student, teacher, working and
             so on) and your gender. Gender is optional and only sets how DayFlow refers to you; it
             is never sent to the AI or anyone else.
