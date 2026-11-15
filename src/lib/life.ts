@@ -181,6 +181,22 @@ export function recoveryNote(
 
 /* ---------------- saving suggestions ---------------- */
 
+/** A budget month: its first day and the first day of the next. Payday months start mid-month. */
+export type BudgetMonth = { start: string; next: string };
+
+/** How long the budget month is, how far into it today is and how many days are left, today
+ * counting in both. Without a budget month, the calendar month. */
+function monthDays(today: string, period?: BudgetMonth) {
+  const [y, m] = today.split("-").map(Number) as [number, number];
+  const start = period?.start ?? `${today.slice(0, 8)}01`;
+  const next = period?.next ?? isoDate(new Date(y, m, 1));
+  return {
+    length: daysUntil(next, start),
+    sofar: daysUntil(today, start) + 1,
+    left: daysUntil(next, today),
+  };
+}
+
 /**
  * For each savings goal with a date: what to put aside a day and a week to get there.
  * With a monthly budget, also what's left to spend a day this month after saving.
@@ -192,6 +208,7 @@ export function savingsPlan(
   },
   spentThisMonth: number,
   today: string,
+  period?: BudgetMonth,
 ) {
   const goals = money.savings.flatMap((s) => {
     const left = Math.max(0, s.target - s.saved);
@@ -200,8 +217,7 @@ export function savingsPlan(
     return [{ id: s.id, title: s.title, left, days, perDay: days > 0 ? left / days : left }];
   });
   const saving = goals.reduce((sum, g) => sum + (g.days > 0 ? g.perDay : 0), 0);
-  const [y, m] = today.split("-").map(Number) as [number, number];
-  const daysLeft = new Date(y, m, 0).getDate() - Number(today.slice(8, 10)) + 1;
+  const daysLeft = monthDays(today, period).left;
   const allowance =
     money.budget === null ? null : (money.budget - spentThisMonth - saving * daysLeft) / daysLeft;
   return { goals, saving, daysLeft, allowance };
@@ -214,11 +230,12 @@ export function dailyPace(
   spentToday: number,
   today: string,
   budget: number | null,
+  period?: BudgetMonth,
 ) {
-  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
-  const rest = new Date(y, m, 0).getDate() - d; // days after today
+  const days = monthDays(today, period);
+  const rest = days.left - 1; // days after today
   // a week in before averaging, so one big day early on doesn't read as a habit
-  const avg = d >= 7 ? spentThisMonth / d : null;
+  const avg = days.sofar >= 7 ? spentThisMonth / days.sofar : null;
   const over = spentToday - target;
   const projected = spentThisMonth + Math.max(0, target - spentToday) + target * rest;
   return {
@@ -237,15 +254,16 @@ export function dailyPace(
 export function spendingTip(
   categories: { name: string; spent: number }[],
   today: string,
+  period?: BudgetMonth,
 ): string | null {
-  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  const days = monthDays(today, period);
   const total = categories.reduce((s, c) => s + c.spent, 0);
   const top = [...categories].sort((a, b) => b.spent - a.spent)[0];
   // one kind of spending, or the first few days, isn't a pattern yet
   const kinds = categories.filter((c) => c.spent > 0).length;
-  if (!top || total <= 0 || kinds < 2 || d < 7 || top.spent / total < 0.35) return null;
+  if (!top || total <= 0 || kinds < 2 || days.sofar < 7 || top.spent / total < 0.35) return null;
   // the month so far, carried on to the whole month
-  const month = (top.spent / d) * new Date(y, m, 0).getDate();
+  const month = (top.spent / days.sofar) * days.length;
   return `${top.name} is ${Math.round((top.spent / total) * 100)}% of what you spend. Trimming it by a fifth would free about ${Math.round(month * 0.2)} a month.`;
 }
 
