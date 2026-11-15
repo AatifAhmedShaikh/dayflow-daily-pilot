@@ -2096,6 +2096,21 @@ assert.deepEqual(
   assert.equal(readUi({ pronouns: "xe" }).pronouns, null);
 }
 
+// sign-in that can't reach the server says so in plain words, other messages pass through
+{
+  const { signInError } = await import("@/lib/errors");
+  const { guestError } = await import("@/lib/guest");
+  for (const raw of [
+    "Load failed",
+    "Failed to fetch",
+    "NetworkError when attempting to fetch resource.",
+  ])
+    assert.match(signInError(new TypeError(raw)), /can't reach its servers/, raw);
+  assert.match(guestError(new TypeError("Load failed")), /can't reach its servers/);
+  assert.equal(signInError(new Error("Invalid login credentials")), "Invalid login credentials");
+  assert.equal(guestError("odd"), "Couldn't start a guest session.");
+}
+
 // what someone does and their gender are read back only when they're known answers
 {
   const r = readUi({ who: "teacher", gender: "woman" });

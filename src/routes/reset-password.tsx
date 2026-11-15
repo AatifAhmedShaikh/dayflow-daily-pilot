@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { signInError } from "@/lib/errors";
 import { DFButton } from "@/components/dayflow/Button";
 
 export const Route = createFileRoute("/reset-password")({
@@ -28,7 +29,7 @@ function ResetPassword() {
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (error) {
-      toast.error(error.message);
+      toast.error(signInError(error));
       return;
     }
     toast.success("Password updated");

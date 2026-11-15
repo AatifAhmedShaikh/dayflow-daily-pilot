@@ -1,5 +1,6 @@
 import { isAuthApiError, type Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { signInError } from "@/lib/errors";
 
 /**
  * Guests have no email, so this cookie is what brings their progress back on this
@@ -63,7 +64,5 @@ export async function continueAsGuest(): Promise<"restored" | "new"> {
 export function guestError(err: unknown): string {
   return isAuthApiError(err) && err.code === "anonymous_provider_disabled"
     ? "Guest mode isn't switched on yet. Create an account for now."
-    : err instanceof Error
-      ? err.message
-      : "Couldn't start a guest session.";
+    : signInError(err, "Couldn't start a guest session.");
 }
