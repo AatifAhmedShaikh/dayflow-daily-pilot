@@ -2,7 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
-import { useAchievementData, usePrefs, useUi, useUnlockAchievements, useUpdateUi } from "@/lib/api";
+import {
+  ACHIEVEMENT_SOURCES,
+  useAchievementData,
+  usePrefs,
+  useUi,
+  useUnlockAchievements,
+  useUpdateUi,
+} from "@/lib/api";
 import { evaluate } from "@/lib/achievements";
 import { wellnessPrefs } from "@/lib/wellness";
 
@@ -37,15 +44,33 @@ export function AchievementWatcher() {
 
   useEffect(() => {
     if (!on) return;
+    // after a save, read again only the parts of the history it touched
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = qc.getMutationCache().subscribe((e) => {
-      if (e.type !== "updated" || e.mutation.state.status !== "success") return;
+    const touched = new Set<string>();
+    const touch = (name: unknown) => {
+      const parts = ACHIEVEMENT_SOURCES[String(name)];
+      if (!parts) return;
+      for (const p of parts) touched.add(p);
       clearTimeout(timer);
-      timer = setTimeout(() => void qc.invalidateQueries({ queryKey: ["achievement-data"] }), 1500);
+      timer = setTimeout(() => {
+        for (const p of touched) void qc.invalidateQueries({ queryKey: ["achievement-data", p] });
+        touched.clear();
+      }, 1500);
+    };
+    // a list refreshed after a save names what changed...
+    const stopQueries = qc.getQueryCache().subscribe((e) => {
+      if (e.type === "updated" && e.action.type === "invalidate") touch(e.query.queryKey[0]);
+    });
+    // ...and a quick log saved where that list isn't open names its table
+    const stopSaves = qc.getMutationCache().subscribe((e) => {
+      if (e.type !== "updated" || e.mutation.state.status !== "success") return;
+      const vars = e.mutation.state.variables as { table?: unknown } | undefined;
+      if (vars && typeof vars === "object" && "table" in vars) touch(vars.table);
     });
     return () => {
       clearTimeout(timer);
-      stop();
+      stopQueries();
+      stopSaves();
     };
   }, [qc, on]);
 

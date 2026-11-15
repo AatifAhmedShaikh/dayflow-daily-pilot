@@ -3,6 +3,7 @@ import {
   useQueries,
   useQuery,
   useQueryClient,
+  type Query,
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
@@ -361,11 +362,26 @@ function withZone<V extends { start_time?: string | null; end_time?: string | nu
   return "start_time" in v || "end_time" in v ? { ...v, zone: zoneForNewTimes(ui) } : v;
 }
 
+/**
+ * The task lists a save to one task can have changed: lists that show it, lists whose days
+ * cover its new date, and lists not kept by day (overdue, postponed, plans). The rest of the
+ * week and month didn't change, so they aren't read again.
+ */
+export function touchesTask(id: string | undefined, dates: (string | null | undefined)[]) {
+  return (q: Pick<Query, "queryKey" | "state">) => {
+    const [, from, to = from] = q.queryKey;
+    if (!isDay(from) || !isDay(to)) return true;
+    if (dates.some((d) => isDay(d) && d >= from && d <= to)) return true;
+    const data = q.state.data;
+    return !!id && Array.isArray(data) && data.some((t: { id?: unknown }) => t.id === id);
+  };
+}
+
 export function useTaskMutations() {
   const qc = useQueryClient();
   const { ui } = useUi();
-  const done = () => {
-    qc.invalidateQueries({ queryKey: ["tasks"] });
+  const done = (only?: ReturnType<typeof touchesTask>) => {
+    qc.invalidateQueries({ queryKey: ["tasks"], ...(only ? { predicate: only } : {}) });
     qc.invalidateQueries({ queryKey: ["balance"] });
     qc.invalidateQueries({ queryKey: ["running-task"] });
   };
@@ -375,11 +391,10 @@ export function useTaskMutations() {
         mutationKey: TASK_CREATE,
         mutationFn: createTask,
         // a one-off task shows at once, even with no signal; a repeating one waits for its copies
+        // the lists it changes are read again by the default for TASK_CREATE (router.tsx)
         onMutate: (row) => {
           if (!row.repeat?.length) addTaskToCaches(qc, row);
         },
-        onSuccess: done,
-        onError: done,
       }),
       ui,
     ),
@@ -393,15 +408,14 @@ export function useTaskMutations() {
             .select(),
         );
       },
-      onSuccess: done,
+      onSuccess: () => done(),
     }),
     update: zonedUpdate(
       useMutation({
         mutationKey: TASK_UPDATE,
         mutationFn: updateTask,
+        // the lists it changes are read again by the default for TASK_UPDATE (router.tsx)
         onMutate: ({ id, repeat: _repeat, ...patch }) => patchTaskCaches(qc, id, patch),
-        onSuccess: done,
-        onError: done,
       }),
       ui,
     ),
@@ -410,7 +424,7 @@ export function useTaskMutations() {
         const { error } = await supabase.from("tasks").delete().eq("id", id);
         if (error) throw dbError(error);
       },
-      onSuccess: done,
+      onSuccess: (_d, id) => done(touchesTask(id, [])),
     }),
     /** A delete someone chose: a copy stays in Recently deleted for 30 days. */
     trash: useMutation({
@@ -427,8 +441,8 @@ export function useTaskMutations() {
         const { error } = await supabase.from("tasks").delete().eq("id", id);
         if (error) throw dbError(error);
       },
-      onSuccess: () => {
-        done();
+      onSuccess: (_d, id) => {
+        done(touchesTask(id, []));
         void qc.invalidateQueries({ queryKey: ["trash"] });
       },
     }),
@@ -945,6 +959,8 @@ export function useSyncNotifications() {
   return useMutation({
     // one sync at a time: two overlapping ones would both delete, then both insert
     scope: { id: "notifications-sync" },
+    // behind the scenes: nothing on screen changes, so the saved copy isn't out of date
+    meta: { background: true },
     mutationFn: async (rows: Omit<Insert<"notifications">, "user_id">[]) => {
       const uid = await currentUserId();
       // replace the upcoming reminders with the freshly computed set; anything already due
@@ -1117,76 +1133,102 @@ export const useUpdateWellness = () => useMergePrefs("wellness_preferences", wel
 
 /* ---------------- achievements ---------------- */
 
-// reads the latest 1,000 rows of each table; a counting query would lift that limit
-export function useAchievementData(enabled: boolean) {
-  return useQuery({
-    queryKey: ["achievement-data"],
-    enabled,
-    staleTime: 60_000,
-    queryFn: () => loadAchievementData(supabase),
-  });
-}
-
-/** Someone's history for achievements, read through their own client (so only their rows). */
-export async function loadAchievementData(db: SupabaseClient<Database>) {
-  const [
-    tasks,
-    focus,
-    habits,
-    moods,
-    runs,
-    checklists,
-    deadlines,
-    goals,
-    unlocked,
-    lifeGoals,
-    journal,
-    reviews,
-    dates,
-    meals,
-    expenses,
-  ] = await Promise.all([
+// each part of someone's history, read on its own: a save reads again only the parts it
+// touched (ticking a task re-reads tasks, not all fifteen). The latest 1,000 rows of each.
+const ACHIEVEMENT_PARTS = {
+  tasks: (db: SupabaseClient<Database>) =>
     db.from("tasks").select("*").order("date", { ascending: false }).limit(1000),
+  focus: (db: SupabaseClient<Database>) =>
     db.from("focus_sessions").select("*").order("started_at", { ascending: false }).limit(1000),
+  habits: (db: SupabaseClient<Database>) =>
     db.from("habit_logs").select("*").order("date", { ascending: false }).limit(1000),
+  moods: (db: SupabaseClient<Database>) =>
     db.from("mood_entries").select("*").order("date", { ascending: false }).limit(1000),
+  runs: (db: SupabaseClient<Database>) =>
     db
       .from("checklist_runs")
       .select("checklist_id,date,done")
       .order("date", { ascending: false })
       .limit(1000),
-    db.from("checklists").select("id,title,items"),
-    db.from("exams_deadlines").select("*"),
-    db.from("goals").select("*"),
-    db.from("achievements").select("*"),
+  checklists: (db: SupabaseClient<Database>) => db.from("checklists").select("id,title,items"),
+  deadlines: (db: SupabaseClient<Database>) => db.from("exams_deadlines").select("*"),
+  goals: (db: SupabaseClient<Database>) => db.from("goals").select("*"),
+  unlocked: (db: SupabaseClient<Database>) => db.from("achievements").select("*"),
+  lifeGoals: (db: SupabaseClient<Database>) =>
     db.from("life_goals").select("area,milestones,done_at"),
+  journal: (db: SupabaseClient<Database>) =>
     db
       .from("journal_entries")
       .select("date,body,gratitude,photos")
       .order("date", { ascending: false })
       .limit(1000),
-    db.from("reviews").select("period,answers"),
-    db.from("special_dates").select("id"),
+  reviews: (db: SupabaseClient<Database>) => db.from("reviews").select("period,answers"),
+  specialDates: (db: SupabaseClient<Database>) => db.from("special_dates").select("id"),
+  meals: (db: SupabaseClient<Database>) =>
     db.from("meals").select("date,slot").order("date", { ascending: false }).limit(1000),
+  expenses: (db: SupabaseClient<Database>) =>
     db.from("expenses").select("date,amount").order("date", { ascending: false }).limit(1000),
-  ]);
-  return {
-    tasks: unwrap(tasks),
-    focus: unwrap(focus),
-    habits: unwrap(habits),
-    moods: unwrap(moods),
-    runs: unwrap(runs),
-    checklists: unwrap(checklists),
-    deadlines: unwrap(deadlines),
-    goals: unwrap(goals),
-    unlocked: unwrap(unlocked),
-    lifeGoals: unwrap(lifeGoals),
-    journal: unwrap(journal),
-    reviews: unwrap(reviews),
-    specialDates: unwrap(dates).length,
-    meals: unwrap(meals),
-    expenses: unwrap(expenses),
-  };
+};
+type AchievementPart = keyof typeof ACHIEVEMENT_PARTS;
+const PART_NAMES = Object.keys(ACHIEVEMENT_PARTS) as AchievementPart[];
+type Rows<P extends AchievementPart> = NonNullable<
+  Awaited<ReturnType<(typeof ACHIEVEMENT_PARTS)[P]>>["data"]
+>;
+export type AchievementData = {
+  [P in Exclude<AchievementPart, "specialDates">]: Rows<P>;
+} & { specialDates: number };
+
+/** Which parts of the history a refreshed list can have changed, by its query name. */
+export const ACHIEVEMENT_SOURCES: Record<string, AchievementPart[]> = {
+  // finishing a running task records a focus session too
+  tasks: ["tasks", "focus"],
+  "running-task": ["tasks", "focus"],
+  focus: ["focus"],
+  habits: ["habits"],
+  moods: ["moods"],
+  "checklist-runs": ["runs"],
+  "checklist-history": ["runs"],
+  checklists: ["checklists"],
+  deadlines: ["deadlines"],
+  goals: ["goals"],
+  balance: ["goals"],
+  life_goals: ["lifeGoals"],
+  journal_entries: ["journal"],
+  reviews: ["reviews"],
+  special_dates: ["specialDates"],
+  meals: ["meals"],
+  expenses: ["expenses"],
+};
+
+function assemble(parts: Partial<Record<AchievementPart, unknown[]>>): AchievementData {
+  const { specialDates, ...rest } = parts;
+  return { ...(rest as Omit<AchievementData, "specialDates">), specialDates: specialDates!.length };
+}
+
+export function useAchievementData(enabled: boolean) {
+  return useQueries({
+    queries: PART_NAMES.map((part) => ({
+      queryKey: ["achievement-data", part],
+      enabled,
+      // fresh until a save touches it here; another device's changes show within ten minutes
+      staleTime: 10 * 60_000,
+      queryFn: async () => unwrap(await ACHIEVEMENT_PARTS[part](supabase)) as unknown[],
+    })),
+    combine: (results) => ({
+      isLoading: results.some((r) => r.isLoading),
+      data: results.every((r) => r.data)
+        ? assemble(Object.fromEntries(PART_NAMES.map((p, i) => [p, results[i]!.data!])))
+        : undefined,
+    }),
+  });
+}
+
+/** Someone's history for achievements, read through their own client (so only their rows). */
+export async function loadAchievementData(db: SupabaseClient<Database>): Promise<AchievementData> {
+  const rows = await Promise.all(
+    PART_NAMES.map(async (p) => unwrap(await ACHIEVEMENT_PARTS[p](db))),
+  );
+  return assemble(Object.fromEntries(PART_NAMES.map((p, i) => [p, rows[i] as unknown[]])));
 }
 
 /** Stores what's newly earned. The server works it out from your own data and sets the XP. */
@@ -1194,7 +1236,7 @@ export function useUnlockAchievements() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => unlockAchievements({ data: { today: isoDate() } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["achievement-data"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["achievement-data", "unlocked"] }),
   });
 }
 

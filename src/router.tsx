@@ -10,6 +10,7 @@ import {
   OWN_SAVE,
   TASK_CREATE,
   TASK_UPDATE,
+  touchesTask,
   createTask,
   isAuthError,
   isNetworkError,
@@ -17,7 +18,7 @@ import {
   saveOwn,
   updateTask,
 } from "@/lib/api";
-import { cacheOwner } from "@/lib/offline";
+import { cacheOwner, noteChange } from "@/lib/offline";
 import { keepUnsent, keepable } from "@/lib/unsent";
 
 /**
@@ -37,27 +38,49 @@ export const getRouter = () => {
   const queryClient = new QueryClient({
     // a change refused because the sign-in ran out is kept and sent after signing in again
     mutationCache: new MutationCache({
+      // the saved copy on the device is written a moment after a change; this marks it
+      onMutate: (_v, m) => {
+        if (!m.meta?.["background"]) noteChange();
+      },
+      onSettled: (_d, _e, _v, _c, m) => {
+        if (!m.meta?.["background"]) noteChange();
+      },
       onError: (error, vars, _ctx, mutation) => {
         if (isAuthError(error) && keepable(mutation.options.mutationKey))
           keepUnsent([{ key: mutation.options.mutationKey, vars }], cacheOwner());
       },
     }),
     defaultOptions: {
-      queries: { staleTime: 30_000 },
+      // what's on screen counts as current for five minutes: every save here refreshes what it
+      // changed straight away, and another device's changes show on the next look after that
+      queries: { staleTime: 5 * 60_000 },
       // a save that didn't reach the server on patchy signal is tried again, a few times
       mutations: { retry: (count, error) => count < 3 && isNetworkError(error) },
     },
   });
   // changes made offline are kept on the device with these, so they're sent even after the
   // app was closed and opened again
-  const refresh = (key: string) => () => queryClient.invalidateQueries({ queryKey: [key] });
+  // after a task is saved, here or from the queue after reopening: the lists it can have
+  // changed (all of them when it failed, so nothing shown is wrong, or for a repeating task)
+  const afterTask = (
+    error: unknown,
+    v: { id?: string; date?: string | null; repeat?: number[] | undefined },
+    repeats: boolean,
+  ) => {
+    void queryClient.invalidateQueries({
+      queryKey: ["tasks"],
+      ...(error || repeats ? {} : { predicate: touchesTask(v.id, [v.date]) }),
+    });
+    void queryClient.invalidateQueries({ queryKey: ["balance"] });
+    void queryClient.invalidateQueries({ queryKey: ["running-task"] });
+  };
   queryClient.setMutationDefaults(TASK_CREATE, {
     mutationFn: createTask,
-    onSettled: refresh("tasks"),
+    onSettled: (_d, e, v) => afterTask(e, v, !!v.repeat?.length),
   });
   queryClient.setMutationDefaults(TASK_UPDATE, {
     mutationFn: updateTask,
-    onSettled: refresh("tasks"),
+    onSettled: (_d, e, v) => afterTask(e, v, v.repeat !== undefined),
   });
   queryClient.setMutationDefaults(OWN_SAVE, {
     mutationFn: saveOwn,

@@ -2182,6 +2182,24 @@ assert.deepEqual(
     assert.ok(at(to) < at(from), `${to} must move before ${from}`);
 }
 
+// a task save reads again only the lists it can have changed
+{
+  const { touchesTask } = await import("@/lib/api");
+  const list = (from: string, to: string, ids: string[] = []) => ({
+    queryKey: ["tasks", from, to],
+    state: { data: ids.map((id) => ({ id })) },
+  });
+  const moved = touchesTask("t1", ["2026-11-20"]);
+  assert.ok(moved(list("2026-11-15", "2026-11-15", ["t1"])), "the day it was on");
+  assert.ok(moved(list("2026-11-16", "2026-11-22")), "the week it moved into");
+  assert.ok(!moved(list("2026-11-01", "2026-11-14", ["t9"])), "a fortnight it was never in");
+  assert.ok(
+    moved({ queryKey: ["tasks", "overdue", "2026-11-15"], state: { data: [] } }),
+    "lists not kept by day",
+  );
+  assert.ok(moved({ queryKey: ["tasks", "postponed"], state: { data: [] } }));
+}
+
 // sign-in that can't reach the server says so in plain words, other messages pass through
 {
   const { signInError } = await import("@/lib/errors");

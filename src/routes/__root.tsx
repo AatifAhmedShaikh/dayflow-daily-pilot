@@ -8,7 +8,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, useState, lazy, type ReactNode } from "react";
+import { useEffect, useRef, useState, lazy, type ReactNode } from "react";
 import { keepWaiting, sendUnsent } from "@/lib/unsent";
 import { toast } from "sonner";
 import {
@@ -17,6 +17,7 @@ import {
   forgetCache,
   makePersister,
   persistOptions,
+  savedCopyBehind,
 } from "@/lib/offline";
 import { Toaster } from "@/components/ui/sonner";
 import { SITE_URL } from "@/lib/site";
@@ -152,6 +153,9 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
 
+  // whose data is on screen, so a tab coming back doesn't read everything again
+  const shownFor = useRef<string | null>(null);
+
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       // data saved on this device for someone else is never shown to the next person
@@ -182,9 +186,16 @@ function RootComponent() {
             void queryClient.invalidateQueries();
           });
         }, 0);
+      // the database client says "signed in" again each time the tab comes back; only a
+      // different person signing in means everything on screen needs reading again
+      const who = session?.user.id ?? null;
+      const someoneElse = who !== shownFor.current;
+      if (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "SIGNED_OUT")
+        shownFor.current = who;
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+      if (event === "SIGNED_IN" && !someoneElse) return;
       router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      if (event === "SIGNED_IN") queryClient.invalidateQueries();
       else {
         // anything still waiting is set aside first; a sign-out on purpose has cleared it
         keepWaiting(queryClient, cacheOwner());
@@ -227,11 +238,21 @@ function RootComponent() {
     <PersistQueryClientProvider
       client={queryClient}
       persistOptions={{ ...persistOptions, persister: persister ?? NO_PERSIST }}
-      // what was saved shows straight away; changes made offline are sent, then everything
-      // is refreshed from the server
-      onSuccess={() =>
-        void queryClient.resumePausedMutations().then(() => queryClient.invalidateQueries())
-      }
+      // what was saved shows straight away; changes made offline are sent, then refreshed
+      onSuccess={() => {
+        // the saved copy is out of date only when changes were just sent from this device, or
+        // the app closed before a change reached it; otherwise anything older than five
+        // minutes is read again on its own, and the rest is current
+        const behind =
+          savedCopyBehind() ||
+          queryClient
+            .getMutationCache()
+            .getAll()
+            .some((m) => m.state.isPaused);
+        void queryClient.resumePausedMutations().then(() => {
+          if (behind) void queryClient.invalidateQueries();
+        });
+      }}
     >
       <Outlet />
       {/* sits below the phone top bar so it never covers Start now / Add */}
