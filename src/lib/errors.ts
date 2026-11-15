@@ -14,6 +14,15 @@ export const isNetworkError = (e: unknown) =>
 const raw = (e: unknown) =>
   `${(e as { raw?: string } | null)?.raw ?? ""} ${(e as { message?: string } | null)?.message ?? e}`;
 
+/** A sign-in error in plain words: one that never reached the server says so, instead of the
+ * browser's "Load failed" or "Failed to fetch". */
+export const signInError = (e: unknown, fallback = "Something went wrong. Try again.") =>
+  isNetworkError(e)
+    ? "DayFlow can't reach its servers right now. Check your connection, or try again in a few minutes."
+    : e instanceof Error && e.message
+      ? e.message
+      : fallback;
+
 /** The sign-in behind a request has run out, or was never there. */
 export const isAuthError = (e: unknown) =>
   /jwt|not signed in|pgrst30[123]|refresh token|invalid claim|auth session missing/i.test(

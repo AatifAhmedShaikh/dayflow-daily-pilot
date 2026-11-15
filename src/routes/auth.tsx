@@ -9,6 +9,7 @@ import { DayPreview } from "@/components/dayflow/DayPreview";
 import { useAuth } from "@/hooks/useAuth";
 import { REMEMBERED_NAME } from "@/lib/personal";
 import { continueAsGuest, guestError, hasSavedGuest } from "@/lib/guest";
+import { signInError } from "@/lib/errors";
 import { isAuthApiError } from "@supabase/supabase-js";
 
 // Google refuses to sign in inside these apps' built-in browsers
@@ -96,7 +97,7 @@ function AuthPage() {
         setSent("reset");
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Something went wrong");
+      toast.error(signInError(err));
     } finally {
       setBusy(false);
     }
@@ -110,7 +111,7 @@ function AuthPage() {
       options: { emailRedirectTo: window.location.origin },
     });
     setBusy(false);
-    if (error) toast.error(error.message);
+    if (error) toast.error(signInError(error));
     else toast.success(`Sent. Check ${email}, and your spam folder too.`);
   }
 

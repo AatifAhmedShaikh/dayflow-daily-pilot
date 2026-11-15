@@ -84,15 +84,17 @@ function MoneyPage() {
     () => monthSpending(expenses.data ?? [], shiftMonth(month, -1), money, month).total,
     [expenses.data, month, money],
   );
-  const plan = savingsPlan(money, spend.total, today);
-  const tip = spendingTip(spend.categories, today);
+  // a payday budget month runs from its start day to the next, not with the calendar
+  const period = { start: month, next };
+  const plan = savingsPlan(money, spend.total, today, period);
+  const tip = spendingTip(spend.categories, today, period);
   const spentToday = (expenses.data ?? [])
     .filter((e) => e.date === today)
     .reduce((s, e) => s + Number(e.amount), 0);
   const pace =
     money.daily === null
       ? null
-      : dailyPace(money.daily, spend.total, spentToday, today, money.budget);
+      : dailyPace(money.daily, spend.total, spentToday, today, money.budget, period);
   const inMonth = (expenses.data ?? [])
     .filter((e) => e.date >= month && e.date < next)
     .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
@@ -103,6 +105,8 @@ function MoneyPage() {
   );
 
   const isThisMonth = month === monthOf(today, money.startDay);
+  // where unspent budget could go: the first savings goal that isn't reached yet
+  const fundable = money.savings.find((g) => g.saved < g.target) ?? null;
   const lastDay = daysUntil(next, month);
   const daysSoFar = isThisMonth ? daysUntil(today, month) + 1 : lastDay;
   const days = Array.from({ length: lastDay }, (_, i) => {
@@ -538,17 +542,18 @@ function MoneyPage() {
         {isThisMonth && (plan.goals.length > 0 || plan.allowance !== null || tip || pace) && (
           <section className="card space-y-2 p-5" aria-label="Suggestions">
             <h2 className="text-lead font-bold">Suggestions</h2>
-            {plan.allowance !== null && (
+            {plan.allowance !== null && money.budget !== null && (
               <p className="text-body-sm">
                 {plan.allowance > 0 ? (
                   <>
-                    You can spend about{" "}
-                    <strong className="tnum">{fmt(Math.floor(plan.allowance))}</strong> a day for
-                    the rest of the month
+                    <strong className="tnum">{fmt(money.budget - spend.total)}</strong> of your{" "}
+                    {fmt(money.budget)} budget is left for the next {plan.daysLeft}{" "}
+                    {plan.daysLeft === 1 ? "day" : "days"}
                     {plan.saving > 0
-                      ? " and still put aside what your goals need"
-                      : " and stay within budget"}
-                    .
+                      ? `. After ${fmt(Math.ceil(plan.saving))} a day for your goals, that's about `
+                      : ", about "}
+                    <strong className="tnum">{fmt(Math.floor(plan.allowance))}</strong> a day
+                    {plan.saving > 0 ? " to spend" : ""}.
                   </>
                 ) : (
                   <>
@@ -574,19 +579,12 @@ function MoneyPage() {
                       : "If it was a one-off, keep the next few days light."}
                   </p>
                 )}
-                {pace.avg !== null && (
-                  <p className="text-body-sm">
-                    You've averaged <span className="tnum">{fmt(Math.round(pace.avg))}</span> a day
-                    this month
-                    {pace.monthly > 0
-                      ? `. Sticking to ${fmt(money.daily)} a day would save about ${fmt(pace.monthly)} a month.`
-                      : ", within your target."}
-                  </p>
-                )}
                 {pace.spare !== null && (
                   <p className="text-body-sm">
                     {pace.spare >= 0
-                      ? `Keep to it and about ${fmt(Math.floor(pace.spare))} of your budget is left to save this month.`
+                      ? `Keeping to ${fmt(money.daily)} a day leaves about ${fmt(Math.floor(pace.spare))} of the budget unspent this month${
+                          fundable ? `, which could go to ${fundable.title}` : " to save"
+                        }.`
                       : `At ${fmt(money.daily)} a day you'd end the month ${fmt(Math.ceil(-pace.spare))} over budget.${
                           plan.allowance !== null && plan.allowance > 0
                             ? ` About ${fmt(Math.floor(plan.allowance))} a day keeps you within it.`
@@ -595,6 +593,23 @@ function MoneyPage() {
                   </p>
                 )}
               </>
+            )}
+            {spend.total === 0 && daysSoFar >= 7 ? (
+              <p className="text-body-sm text-inksoft">
+                Nothing is logged this month yet. Log what you spend, and these numbers stay true.
+              </p>
+            ) : (
+              pace &&
+              money.daily !== null &&
+              pace.avg !== null && (
+                <p className="text-body-sm">
+                  You've averaged <span className="tnum">{fmt(Math.round(pace.avg))}</span> a day
+                  this month
+                  {pace.monthly > 0
+                    ? `. Sticking to ${fmt(money.daily)} a day would save about ${fmt(pace.monthly)} a month.`
+                    : ", within your target."}
+                </p>
+              )
             )}
             {plan.goals.map((g) => (
               <p key={g.id} className="text-body-sm">
@@ -607,8 +622,11 @@ function MoneyPage() {
                   </>
                 ) : (
                   <>
-                    <strong>{g.title}</strong> is past its date with {fmt(g.left)} to go. Pick a new
-                    date for it under Saving for to get a daily amount.
+                    <strong>{g.title}</strong>'s date has passed with {fmt(g.left)} to go. To get
+                    there in a year, put aside about{" "}
+                    <strong className="tnum">{fmt(Math.ceil(g.left / 12))}</strong> a month (
+                    <span className="tnum">{fmt(Math.ceil(g.left / 365))}</span> a day), or pick a
+                    new date under Saving for.
                   </>
                 )}
               </p>

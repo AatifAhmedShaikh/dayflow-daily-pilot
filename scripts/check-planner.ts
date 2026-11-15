@@ -2096,6 +2096,21 @@ assert.deepEqual(
   assert.equal(readUi({ pronouns: "xe" }).pronouns, null);
 }
 
+// sign-in that can't reach the server says so in plain words, other messages pass through
+{
+  const { signInError } = await import("@/lib/errors");
+  const { guestError } = await import("@/lib/guest");
+  for (const raw of [
+    "Load failed",
+    "Failed to fetch",
+    "NetworkError when attempting to fetch resource.",
+  ])
+    assert.match(signInError(new TypeError(raw)), /can't reach its servers/, raw);
+  assert.match(guestError(new TypeError("Load failed")), /can't reach its servers/);
+  assert.equal(signInError(new Error("Invalid login credentials")), "Invalid login credentials");
+  assert.equal(guestError("odd"), "Couldn't start a guest session.");
+}
+
 // what someone does and their gender are read back only when they're known answers
 {
   const r = readUi({ who: "teacher", gender: "woman" });
@@ -2636,6 +2651,35 @@ assert.deepEqual(
   assert.equal(plan.daysLeft, 2, "the 30th and 31st");
   assert.equal(plan.allowance, (15000 - 6000 - 500 * 2) / 2);
   assert.equal(savingsPlan({ budget: null, savings: [] }, 0, "2026-10-30").allowance, null);
+  // the screenshot: a 500 budget, 10 a day, nothing spent by the 15th of a 30 day month
+  {
+    const p = savingsPlan({ budget: 500, savings: [] }, 0, "2026-11-15");
+    assert.equal(p.daysLeft, 16, "the 15th to the 30th, today included");
+    assert.equal(Math.floor(p.allowance!), 31);
+    assert.equal(dailyPace(10, 0, 0, "2026-11-15", 500).spare, 500 - 10 * 16);
+  }
+  // a payday month from the 25th: days are counted from payday, not from the 1st
+  {
+    const period = { start: "2026-10-25", next: "2026-11-25" };
+    const p = savingsPlan({ budget: 3100, savings: [] }, 2200, "2026-11-15", period);
+    assert.equal(p.daysLeft, 10, "the 15th to the 24th");
+    assert.equal(p.allowance, (3100 - 2200) / 10);
+    const pace = dailyPace(100, 2200, 0, "2026-11-15", 3100, period);
+    assert.equal(pace.avg, 100, "2200 over the 22 days since payday");
+    assert.equal(pace.spare, 3100 - (2200 + 100 + 100 * 9));
+    assert.match(
+      spendingTip(
+        [
+          { name: "Food", spent: 1100 },
+          { name: "Travel", spent: 1100 },
+        ],
+        "2026-11-15",
+        period,
+      )!,
+      /free about 310 a month/,
+      "1100 over 22 days is 1550 over the 31 day payday month; a fifth is 310",
+    );
+  }
   // 6000 on food by the 30th of a 31 day month comes to 6200 for the month
   assert.match(
     spendingTip(
