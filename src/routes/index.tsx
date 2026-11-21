@@ -1,16 +1,21 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ArrowRight,
+  Briefcase,
   CalendarDays,
   Camera,
   Check,
+  Coffee,
   GraduationCap,
   HeartPulse,
+  House,
+  Minus,
   MoonStar,
   Scale,
   Sparkles,
   Timer,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -117,7 +122,7 @@ const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Camera,
     title: "Snap your timetable",
-    body: "A photo or screenshot of your class, work or shift week. DayFlow reads it, or you type it in.",
+    body: "A photo, screenshot or PDF of your class, work or shift week. DayFlow reads it, you check it, or you type it in.",
   },
   {
     icon: CalendarDays,
@@ -131,11 +136,298 @@ const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
   },
 ];
 
+/* ---------------- the example day in the hero ---------------- */
+
+type Slot = { start: string; end: string; title: string; why?: string };
+const EXAMPLES: {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  fixed: Slot[];
+  planned: Slot[];
+}[] = [
+  {
+    key: "student",
+    label: "Student",
+    icon: GraduationCap,
+    fixed: [
+      { start: "09:00", end: "11:00", title: "Data Structures lecture" },
+      { start: "13:00", end: "15:00", title: "Physics lab" },
+    ],
+    planned: [
+      { start: "11:15", end: "12:30", title: "Revise linked lists", why: "Exam in 6 days" },
+      { start: "16:00", end: "17:00", title: "Gym", why: "Fitness is behind this week" },
+      { start: "19:30", end: "20:15", title: "Call home", why: "Family time is low" },
+    ],
+  },
+  {
+    key: "job",
+    label: "Student with a job",
+    icon: Coffee,
+    fixed: [
+      { start: "10:00", end: "12:00", title: "Lecture" },
+      { start: "16:00", end: "21:00", title: "Café shift" },
+    ],
+    planned: [
+      { start: "12:30", end: "13:30", title: "Assignment draft", why: "Due Friday" },
+      { start: "14:00", end: "15:15", title: "Revise notes", why: "Fits before your shift" },
+      { start: "21:45", end: "22:15", title: "Wind down", why: "Late shift, early class" },
+    ],
+  },
+  {
+    key: "work",
+    label: "Office",
+    icon: Briefcase,
+    fixed: [
+      { start: "09:30", end: "13:00", title: "Work" },
+      { start: "14:00", end: "18:00", title: "Work" },
+    ],
+    planned: [
+      { start: "07:00", end: "07:45", title: "Morning run", why: "3 workouts a week is your goal" },
+      { start: "13:05", end: "13:50", title: "Lunch walk", why: "A break between long blocks" },
+      { start: "19:00", end: "20:00", title: "Side project", why: "2 of 5 hours done this week" },
+    ],
+  },
+  {
+    key: "home",
+    label: "Parent",
+    icon: House,
+    fixed: [
+      { start: "08:00", end: "08:30", title: "School run" },
+      { start: "15:00", end: "15:30", title: "School pickup" },
+    ],
+    planned: [
+      { start: "09:00", end: "11:00", title: "Focused work", why: "Your quietest hours" },
+      {
+        start: "11:15",
+        end: "12:00",
+        title: "Groceries and bills",
+        why: "Electricity bill due Thursday",
+      },
+      { start: "20:30", end: "21:00", title: "Time for you", why: "Rest is the lowest this week" },
+    ],
+  },
+];
+
+function ExampleDay() {
+  const [pick, setPick] = useState(EXAMPLES[0]!.key);
+  const ex = EXAMPLES.find((e) => e.key === pick)!;
+  const rows = [
+    ...ex.fixed.map((s) => ({ ...s, fixed: true })),
+    ...ex.planned.map((s) => ({ ...s, fixed: false })),
+  ].sort((x, y) => x.start.localeCompare(y.start));
+  return (
+    <div
+      className="relative mx-auto w-full max-w-[440px] animate-rise lg:ml-auto"
+      style={delay(200)}
+    >
+      <div className="rounded-[28px] border border-line bg-cream p-4 shadow-soft sm:p-5">
+        <p className="text-[12px] font-semibold text-inksoft">An example day. Pick yours:</p>
+        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Example days">
+          {EXAMPLES.map((e) => (
+            <button
+              key={e.key}
+              type="button"
+              onClick={() => setPick(e.key)}
+              aria-pressed={e.key === pick}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                e.key === pick
+                  ? "border-ink bg-ink text-cream"
+                  : "border-line bg-paper text-inksoft hover:text-ink"
+              }`}
+            >
+              <e.icon size={14} aria-hidden />
+              {e.label}
+            </button>
+          ))}
+        </div>
+        <ol key={pick} className="mt-4 space-y-1.5" aria-live="polite">
+          {rows.map((r, i) => (
+            <li
+              key={`${r.start}${r.title}`}
+              className="flex gap-3 animate-rise"
+              style={delay(i * 70)}
+            >
+              <span className="w-[44px] shrink-0 pt-2 text-[11px] leading-tight text-inksoft tnum">
+                <span className="block font-semibold text-ink">{r.start}</span>
+                {r.end}
+              </span>
+              <span
+                className={`min-w-0 flex-1 rounded-2xl px-3 py-2 ${
+                  r.fixed ? "bg-ink text-cream" : "border border-olive/30 bg-olive/10"
+                }`}
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="truncate text-[14px] font-bold">{r.title}</span>
+                  <span
+                    className={`shrink-0 text-[10px] font-bold uppercase tracking-[0.12em] ${
+                      r.fixed ? "text-cream/70" : "text-olive"
+                    }`}
+                  >
+                    {r.fixed ? "Fixed" : "Planned"}
+                  </span>
+                </span>
+                {r.why && (
+                  <span className="mt-0.5 flex items-center gap-1 text-[12px] text-inksoft">
+                    <Sparkles size={12} className="shrink-0 text-olive" aria-hidden />
+                    {r.why}
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 text-[12px] text-inksoft">
+          You set the dark blocks once. DayFlow fills the gaps and says why.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- the rest of the page ---------------- */
+
+const TRUST = [
+  "Free to use",
+  "Try it without an account",
+  "Works offline once loaded",
+  "No ads",
+  "Download or delete your data anytime",
+];
+
+const PAINS = [
+  {
+    title: "Your to-do list doesn't know about your 2 pm lab.",
+    body: "So the plan you made in the morning is wrong by lunch.",
+  },
+  {
+    title: "Your calendar shows what's fixed, not what to do with the gaps.",
+    body: "Free hours slip by because nothing was planned for them.",
+  },
+  {
+    title: "Exams arrive before revision ever got a slot.",
+    body: "Revision needs room on real days, around real classes.",
+  },
+];
+
+const WHO: { icon: LucideIcon; title: string; points: string[] }[] = [
+  {
+    icon: GraduationCap,
+    title: "Students",
+    points: [
+      "Snap your timetable instead of typing it",
+      "Exam mode spreads revision before each exam",
+      "Attendance, marks and GPA in one place",
+    ],
+  },
+  {
+    icon: Coffee,
+    title: "Students with a job",
+    points: [
+      "Shifts and classes on one timeline",
+      "Rotating weeks (week A, week B) handled",
+      "Travel time around classes and shifts kept free",
+    ],
+  },
+  {
+    icon: Briefcase,
+    title: "Working professionals",
+    points: [
+      "Meetings from your calendar sit beside your plan",
+      "Workouts and focus time land in real gaps",
+      "Money and meals tracked in the same app",
+    ],
+  },
+  {
+    icon: House,
+    title: "Parents and home",
+    points: [
+      "School runs and fixed chores set once",
+      "Morning and evening routines you can tick off",
+      "Birthdays and bills remembered for you",
+    ],
+  },
+];
+
+type Mark = "yes" | "no" | "partly";
+const COMPARE: { row: string; calendar: Mark; todo: Mark }[] = [
+  { row: "Knows your classes, shifts and meetings", calendar: "partly", todo: "no" },
+  { row: "Plans tasks into your free time", calendar: "no", todo: "no" },
+  { row: "Spreads exam revision over the days left", calendar: "no", todo: "no" },
+  { row: "Tells you why it suggests something", calendar: "no", todo: "no" },
+  { row: "Money, meals and journal in the same place", calendar: "no", todo: "no" },
+];
+
+const FAQ: [string, string][] = [
+  ["Is DayFlow free?", "Yes. Everything on this page is free to use today."],
+  [
+    "Do I need an account?",
+    "No. Try it as a guest, or keep everything on this device only. Add an email later to keep your plan safe and open it on your other devices.",
+  ],
+  [
+    "Does it work without internet?",
+    "Once it has loaded, yes. Changes you make offline are kept on your phone and sent when you're back online.",
+  ],
+  [
+    "Can it really read my timetable photo?",
+    "Upload a photo, screenshot or PDF and DayFlow reads the classes from it. You see what it read and fix anything before saving. Or type your week in yourself.",
+  ],
+  [
+    "What happens to my data?",
+    "It's yours. Download it or delete your account from Settings at any time. DayFlow shows no ads.",
+  ],
+  [
+    "Is there an app?",
+    "Install DayFlow from your browser. On Android, tap Install when it's offered. On iPhone, tap Share, then Add to Home Screen.",
+  ],
+];
+
+function MarkCell({ mark }: { mark: Mark }) {
+  const Icon = mark === "yes" ? Check : mark === "no" ? X : Minus;
+  const word = mark === "yes" ? "Yes" : mark === "no" ? "No" : "Shows them";
+  return (
+    <td className="px-1 py-3 text-center sm:px-3">
+      <span
+        className={`inline-flex items-center gap-1 text-[13px] font-semibold ${
+          mark === "yes" ? "text-olive" : "text-inksoft"
+        }`}
+      >
+        <Icon size={15} aria-hidden />
+        <span className={mark === "partly" ? "" : "sr-only"}>{word}</span>
+      </span>
+    </td>
+  );
+}
+
 function Landing({ known }: { known: string }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [savedGuest, setSavedGuest] = useState(false);
   useEffect(() => setSavedGuest(hasSavedGuest()), []);
+
+  // on phones, a start button stays at hand once the hero has scrolled away
+  const heroCta = useRef<HTMLDivElement>(null);
+  const endCta = useRef<HTMLDivElement>(null);
+  const [heroGone, setHeroGone] = useState(false);
+  const [endShown, setEndShown] = useState(false);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const watch = (el: Element | null, set: (v: boolean) => void, gone: boolean) => {
+      if (!el) return () => {};
+      const o = new IntersectionObserver(([e]) =>
+        set(gone ? !e!.isIntersecting : e!.isIntersecting),
+      );
+      o.observe(el);
+      return () => o.disconnect();
+    };
+    const a = watch(heroCta.current, setHeroGone, true);
+    const b = watch(endCta.current, setEndShown, false);
+    return () => {
+      a();
+      b();
+    };
+  }, []);
+  const sticky = heroGone && !endShown;
 
   async function guest() {
     setBusy(true);
@@ -165,8 +457,14 @@ function Landing({ known }: { known: string }) {
             <a href="#how" className="hover:text-ink">
               How it works
             </a>
+            <a href="#who" className="hover:text-ink">
+              Who it's for
+            </a>
             <a href="#features" className="hover:text-ink">
               Features
+            </a>
+            <a href="#faq" className="hover:text-ink">
+              Questions
             </a>
           </nav>
           <div className="flex items-center gap-1.5">
@@ -188,11 +486,11 @@ function Landing({ known }: { known: string }) {
         </div>
       </header>
 
-      <main>
+      <main className={sticky ? "pb-24 md:pb-0" : ""}>
         {/* hero */}
         <section className="relative bg-glow">
           <div className="pointer-events-none absolute inset-0 bg-dots [mask-image:linear-gradient(to_bottom,black,transparent_85%)] opacity-60" />
-          <div className="relative mx-auto grid grid-cols-1 max-w-[1160px] items-center gap-14 px-4 pb-20 pt-12 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pb-28">
+          <div className="relative mx-auto grid grid-cols-1 max-w-[1160px] items-center gap-10 px-4 pb-16 pt-10 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pb-24">
             <div>
               <p
                 className="inline-flex items-center gap-2 rounded-full border border-line bg-cream/80 px-3 py-1 text-[12px] font-semibold text-inksoft animate-rise"
@@ -202,7 +500,7 @@ function Landing({ known }: { known: string }) {
                 For anyone with a fixed week and a life around it
               </p>
               <h1
-                className="mt-5 text-[42px] font-extrabold leading-[0.98] tracking-[-0.035em] animate-rise sm:text-[60px] lg:text-[68px]"
+                className="mt-5 text-[40px] font-extrabold leading-[0.98] tracking-[-0.035em] animate-rise sm:text-[60px] lg:text-[68px]"
                 style={delay(80)}
               >
                 Your timetable is set.{" "}
@@ -218,11 +516,11 @@ function Landing({ known }: { known: string }) {
                 className="mt-6 max-w-[34rem] text-[17px] leading-relaxed text-inksoft animate-rise sm:text-[19px]"
                 style={delay(160)}
               >
-                Give DayFlow your classes, work hours or shifts once. It finds the free time around
-                them and fills it with focused work, workouts, friends and real rest, and tells you
-                why.
+                Tell DayFlow your classes, work hours or shifts once. It finds the free time around
+                them, fills it with study, workouts, friends and real rest, and tells you why.
               </p>
               <div
+                ref={heroCta}
                 className="mt-8 flex flex-col gap-3 animate-rise sm:flex-row sm:items-center"
                 style={delay(240)}
               >
@@ -248,47 +546,98 @@ function Landing({ known }: { known: string }) {
                   {busy ? "Setting up…" : tryLabel}
                 </DFButton>
               </div>
-              <ul
-                className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-inksoft animate-rise"
-                style={delay(320)}
-              >
-                {[
-                  "No sign-up needed to try",
-                  "Installs on your phone",
-                  "Reads timetable photos",
-                ].map((t) => (
-                  <li key={t} className="flex items-center gap-1.5">
-                    <Check size={15} className="text-olive" aria-hidden />
-                    {t}
-                  </li>
-                ))}
-              </ul>
+              <p className="mt-3 text-[13px] text-inksoft animate-rise" style={delay(300)}>
+                Setup takes a few minutes. No card needed.
+              </p>
             </div>
-            <DayPreview className="animate-rise lg:ml-auto" />
+            <ExampleDay />
           </div>
+        </section>
+
+        {/* what's true, in a line */}
+        <section aria-label="At a glance" className="border-y border-line bg-cream">
+          <ul className="mx-auto flex max-w-[1160px] flex-wrap justify-center gap-x-6 gap-y-2 px-4 py-4 text-[13px] font-semibold text-inksoft sm:px-6">
+            {TRUST.map((t) => (
+              <li key={t} className="flex items-center gap-1.5">
+                <Check size={15} className="text-olive" aria-hidden />
+                {t}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* why plans fall apart */}
+        <section className="mx-auto max-w-[1160px] px-4 py-20 sm:px-6 sm:py-24">
+          <SectionHead
+            eyebrow="Why plans fall apart"
+            title="Most planners start from an empty day. Yours isn't empty."
+          />
+          <ul className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {PAINS.map((p) => (
+              <li key={p.title} className="rounded-3xl border border-line bg-cream p-6">
+                <p className="text-[17px] font-extrabold leading-snug">{p.title}</p>
+                <p className="mt-2 text-[15px] leading-relaxed text-inksoft">{p.body}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-8 max-w-2xl text-[18px] font-semibold leading-relaxed">
+            DayFlow starts from what can't move, then plans everything else around it. When your day
+            changes, the plan changes with it.
+          </p>
         </section>
 
         {/* how it works */}
         <section id="how" className="scroll-mt-16 border-t border-line bg-cream">
+          <div className="mx-auto grid max-w-[1160px] grid-cols-1 items-center gap-12 px-4 py-20 sm:px-6 sm:py-24 lg:grid-cols-[1.1fr_1fr]">
+            <div>
+              <SectionHead
+                eyebrow="How it works"
+                title="Set it up once. Feel the difference by lunch."
+              />
+              <ol className="mt-10 space-y-3">
+                {STEPS.map((s, i) => (
+                  <li
+                    key={s.title}
+                    className="flex gap-4 rounded-3xl border border-line bg-paper p-5"
+                  >
+                    <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-ink text-cream">
+                      <s.icon size={20} aria-hidden />
+                    </span>
+                    <span>
+                      <span className="text-[12px] font-bold text-olive">Step {i + 1}</span>
+                      <h3 className="text-[18px] font-extrabold">{s.title}</h3>
+                      <p className="mt-1 text-[15px] leading-relaxed text-inksoft">{s.body}</p>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <DayPreview />
+          </div>
+        </section>
+
+        {/* who it's for */}
+        <section id="who" className="scroll-mt-16 border-t border-line">
           <div className="mx-auto max-w-[1160px] px-4 py-20 sm:px-6 sm:py-24">
-            <SectionHead
-              eyebrow="How it works"
-              title="Set it up once. Feel the difference by lunch."
-            />
-            <ol className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3">
-              {STEPS.map((s, i) => (
-                <li key={s.title} className="relative rounded-3xl border border-line bg-paper p-6">
-                  <span className="absolute right-6 top-5 font-display text-[44px] font-extrabold leading-none text-ink/8">
-                    {i + 1}
+            <SectionHead eyebrow="Who it's for" title="Made for weeks that already have a shape." />
+            <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {WHO.map((w) => (
+                <div key={w.title} className="rounded-3xl border border-line bg-cream p-6">
+                  <span className="grid size-10 place-items-center rounded-xl bg-olive/15 text-olive">
+                    <w.icon size={19} aria-hidden />
                   </span>
-                  <span className="grid size-11 place-items-center rounded-2xl bg-ink text-cream">
-                    <s.icon size={20} aria-hidden />
-                  </span>
-                  <h3 className="mt-5 text-[19px] font-extrabold">{s.title}</h3>
-                  <p className="mt-2 text-[15px] leading-relaxed text-inksoft">{s.body}</p>
-                </li>
+                  <h3 className="mt-4 text-[18px] font-extrabold">{w.title}</h3>
+                  <ul className="mt-3 space-y-2">
+                    {w.points.map((pt) => (
+                      <li key={pt} className="flex gap-2 text-[14px] leading-snug text-inksoft">
+                        <Check size={15} className="mt-0.5 shrink-0 text-olive" aria-hidden />
+                        {pt}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ol>
+            </div>
           </div>
         </section>
 
@@ -307,7 +656,7 @@ function Landing({ known }: { known: string }) {
                 title="Exam mode"
                 body="Add the exam date and DayFlow spreads revision sessions across the days before it, around everything that's already fixed."
               >
-                <div className="mt-6 flex items-end gap-2">
+                <div className="mt-6 flex items-end gap-2" aria-hidden>
                   {[35, 50, 45, 70, 60, 85, 100].map((h, i) => (
                     <div key={i} className="flex flex-1 flex-col items-center gap-1.5">
                       <div
@@ -328,7 +677,10 @@ function Landing({ known }: { known: string }) {
                 title="Focus that counts"
                 body="Focus timer, stopwatch and alarms. Every session adds to your week's progress."
               >
-                <p className="mt-6 font-display text-[48px] font-extrabold leading-none tracking-tight tnum">
+                <p
+                  className="mt-6 font-display text-[48px] font-extrabold leading-none tracking-tight tnum"
+                  aria-hidden
+                >
                   25:00
                 </p>
               </Tile>
@@ -339,7 +691,7 @@ function Landing({ known }: { known: string }) {
                 title="Weekly balance"
                 body="Set targets for work, study, fitness, friends and rest, then see where the week actually went."
               >
-                <div className="mt-5 space-y-2">
+                <div className="mt-5 space-y-2" aria-hidden>
                   {[
                     ["Study", 80, "bg-olive"],
                     ["Fitness", 55, "bg-amber"],
@@ -363,7 +715,7 @@ function Landing({ known }: { known: string }) {
                 icon={CalendarDays}
                 tone="olive"
                 title="Your calendars, too"
-                body="Link Google Calendar or Outlook and events sit right next to your timetable."
+                body="Add your Google Calendar or Outlook link and events sit right next to your timetable."
               />
               <Tile
                 className="md:col-span-2"
@@ -390,9 +742,89 @@ function Landing({ known }: { known: string }) {
           </div>
         </section>
 
+        {/* comparison */}
+        <section className="border-t border-line bg-cream">
+          <div className="mx-auto max-w-[1160px] px-4 py-20 sm:px-6 sm:py-24">
+            <SectionHead
+              eyebrow="Why not just a calendar?"
+              title="A calendar holds your week. DayFlow plans it."
+            />
+            <div className="mt-10 overflow-hidden rounded-3xl border border-line bg-paper">
+              <table className="w-full table-fixed text-left">
+                <thead>
+                  <tr className="border-b border-line text-[13px] text-inksoft">
+                    <th scope="col" className="w-[46%] px-3 py-3 font-semibold sm:px-4">
+                      <span className="sr-only">What it does</span>
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-1 py-3 text-center text-[12px] font-semibold sm:px-3 sm:text-[13px]"
+                    >
+                      Calendar app
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-1 py-3 text-center text-[12px] font-semibold sm:px-3 sm:text-[13px]"
+                    >
+                      To-do app
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-1 py-3 text-center text-[12px] font-extrabold text-ink sm:px-3 sm:text-[13px]"
+                    >
+                      DayFlow
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {COMPARE.map((c) => (
+                    <tr key={c.row} className="border-b border-line last:border-0">
+                      <th
+                        scope="row"
+                        className="px-3 py-3 text-[13px] font-semibold leading-snug sm:px-4 sm:text-[14px]"
+                      >
+                        {c.row}
+                      </th>
+                      <MarkCell mark={c.calendar} />
+                      <MarkCell mark={c.todo} />
+                      <MarkCell mark="yes" />
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        {/* questions */}
+        <section id="faq" className="scroll-mt-16 border-t border-line">
+          <div className="mx-auto max-w-[820px] px-4 py-20 sm:px-6 sm:py-24">
+            <SectionHead eyebrow="Questions" title="The things people ask first." />
+            <div className="mt-10 divide-y divide-line rounded-3xl border border-line bg-cream">
+              {FAQ.map(([q, a]) => (
+                <details key={q} className="group px-5 py-4 sm:px-6">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[16px] font-bold [&::-webkit-details-marker]:hidden">
+                    {q}
+                    <span
+                      className="grid size-7 shrink-0 place-items-center rounded-full border border-line text-inksoft transition-transform group-open:rotate-45"
+                      aria-hidden
+                    >
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-2 text-[15px] leading-relaxed text-inksoft">{a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* closing call to action */}
         <section className="px-4 pb-20 sm:px-6">
-          <div className="relative mx-auto max-w-[1160px] overflow-hidden rounded-[32px] bg-ink px-6 py-16 text-center text-cream sm:py-20">
+          <div
+            ref={endCta}
+            className="relative mx-auto max-w-[1160px] overflow-hidden rounded-[32px] bg-ink px-6 py-16 text-center text-cream sm:py-20"
+          >
             <div className="pointer-events-none absolute inset-0 opacity-40 [background:radial-gradient(50%_70%_at_50%_0%,var(--olive),transparent_70%)]" />
             <div className="relative">
               <h2 className="mx-auto max-w-2xl text-[34px] font-extrabold leading-[1.05] sm:text-[48px]">
@@ -422,6 +854,24 @@ function Landing({ known }: { known: string }) {
           </div>
         </section>
       </main>
+
+      {/* phones: the way in stays at hand while reading */}
+      <div
+        className={`fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+12px)] z-30 transition-all duration-300 md:hidden ${
+          sticky ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-6 opacity-0"
+        }`}
+        aria-hidden={!sticky}
+      >
+        <Link
+          to="/auth"
+          search={start.search}
+          tabIndex={sticky ? 0 : -1}
+          className="flex h-13 items-center justify-center gap-2 rounded-full bg-ink text-[16px] font-semibold text-cream shadow-soft"
+        >
+          {start.label}
+          <ArrowRight size={18} aria-hidden />
+        </Link>
+      </div>
 
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-3 px-4 py-8 text-[13px] text-inksoft sm:px-6">
