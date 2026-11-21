@@ -31,6 +31,7 @@ import { holidaysOn } from "@/lib/holidays";
 import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
 import { blocksForDate, freeGaps } from "@/lib/scheduler";
 import { zoneShift } from "@/lib/modes";
+import { clashes, useTouchDrag } from "@/lib/touch-drag";
 import {
   WEEKDAY_LABELS,
   addDays,
@@ -173,6 +174,7 @@ function WeekPage() {
   const from = Math.floor(Math.min(toMinutes(wake), ...all.map((i) => i.start)) / 60) * 60;
   const to = Math.min(24 * 60, Math.ceil(Math.max(sleepAt, ...all.map((i) => i.end)) / 60) * 60);
   const hours = Array.from({ length: (to - from) / 60 }, (_, i) => from / 60 + i);
+  const gridFrom = from;
   const thisWeek = days.includes(today);
 
   function saveDraft(d: TaskDraft) {
@@ -185,10 +187,13 @@ function WeekPage() {
 
   const dayName = (date: string) => WEEKDAY_LABELS[parseISODate(date).getDay()];
 
-  /** A task let go on a day (and a time, in the grid): moved there, keeping its length. */
-  function dropOn(e: React.DragEvent, date: string, minute: number | null) {
-    e.preventDefault();
-    const t = (tasks.data ?? []).find((x) => x.id === e.dataTransfer.getData("text/dayflow-task"));
+  /**
+   * A task let go on a day (and a time, in the grid): moved there, keeping its length.
+   * It never lands on a class, shift or calendar event; landing on another task is allowed,
+   * and said, so it's easy to undo.
+   */
+  function moveTo(id: string, date: string, minute: number | null, grab = 0) {
+    const t = (tasks.data ?? []).find((x) => x.id === id);
     if (!t) return;
     const was = { date: t.date, start_time: t.start_time, end_time: t.end_time };
     let change: { date: string; start_time: string | null; end_time: string | null };
@@ -198,7 +203,6 @@ function WeekPage() {
         t.start_time && t.end_time
           ? toMinutes(t.end_time) - toMinutes(t.start_time)
           : (t.estimate_minutes ?? 60);
-      const grab = Number(e.dataTransfer.getData("text/dayflow-grab")) || 0;
       const start = Math.max(0, Math.min(24 * 60 - length, Math.round((minute - grab) / 15) * 15));
       change = {
         date,
@@ -212,18 +216,43 @@ function WeekPage() {
       change.end_time === fmtTime(was.end_time)
     )
       return;
+    const items = columns.find((c) => c.date === date)?.timed ?? [];
+    const s = change.start_time ? toMinutes(change.start_time) : null;
+    const hit =
+      s === null
+        ? { fixed: undefined, task: undefined }
+        : clashes(items, s, change.end_time ? toMinutes(change.end_time) : s + 30, t.id);
+    if (hit.fixed) {
+      toast.error(
+        `${t.title} would land on ${hit.fixed.title} (${fromMinutes(hit.fixed.start)} to ${fromMinutes(hit.fixed.end)}). Pick another time.`,
+      );
+      return;
+    }
     taskM.update.mutate(
       { id: t.id, ...change },
       {
         onSuccess: () =>
           toastUndo(
-            `Moved ${t.title} to ${dayName(date)}${change.start_time ? ` at ${change.start_time}` : ""}.`,
+            `Moved ${t.title} to ${dayName(date)}${change.start_time ? ` at ${change.start_time}` : ""}.${hit.task ? ` It overlaps ${hit.task.title}.` : ""}`,
             () => taskM.update.mutate({ id: t.id, ...was }),
           ),
         onError: (err) => toast.error(err.message),
       },
     );
   }
+  function dropOn(e: React.DragEvent, date: string, minute: number | null) {
+    e.preventDefault();
+    const grab = Number(e.dataTransfer.getData("text/dayflow-grab")) || 0;
+    moveTo(e.dataTransfer.getData("text/dayflow-task"), date, minute, grab);
+  }
+  // phones and tablets: press and hold a task, then drag it to another day or time
+  useTouchDrag((id, place, y, grab, from) => {
+    const date = place.dataset["dropDate"]!;
+    if (place.dataset["dropGrid"] === undefined) return moveTo(id, date, null);
+    const top = place.getBoundingClientRect().top;
+    const minute = gridFrom + ((y - top) / HOUR) * 60;
+    moveTo(id, date, minute, from.closest("[data-drop-grid]") ? Math.round((grab / HOUR) * 60) : 0);
+  });
 
   return (
     <AppShell>
@@ -314,6 +343,7 @@ function WeekPage() {
               {columns.map(({ date, anyTime, allDay }) => (
                 <div
                   key={date}
+                  data-drop-date={date}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => dropOn(e, date, null)}
                   className={`min-w-0 space-y-1 border-l border-line p-1.5 ${date === today ? "bg-olive/[0.07]" : ""}`}
@@ -323,6 +353,7 @@ function WeekPage() {
                     <button
                       key={t.id}
                       draggable
+                      data-drag-task={t.id}
                       onDragStart={(e) => e.dataTransfer.setData("text/dayflow-task", t.id)}
                       data-colour={categories.find(t.category_key ?? t.category)?.colour}
                       onClick={() => setDraft(draftFromTask(t))}
@@ -357,6 +388,8 @@ function WeekPage() {
                 return (
                   <div
                     key={date}
+                    data-drop-date={date}
+                    data-drop-grid=""
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
                       const top = e.currentTarget.getBoundingClientRect().top;
@@ -393,6 +426,7 @@ function WeekPage() {
                           data-colour={it.colour}
                           // tasks drag to another time or day; fixed blocks stay where they are
                           draggable={!!it.task}
+                          data-drag-task={it.task?.id}
                           onDragStart={(e) => {
                             if (!it.task) return;
                             e.dataTransfer.setData("text/dayflow-task", it.task.id);
@@ -473,6 +507,7 @@ function WeekPage() {
             return (
               <section
                 key={date}
+                data-drop-date={date}
                 aria-label={longDate(date)}
                 aria-current={isToday ? "date" : undefined}
                 className={`rounded-2xl border p-4 ${isToday ? "border-olive/50 bg-cream shadow-card ring-1 ring-olive/30" : "border-line/70 bg-cream/70"}`}
@@ -518,6 +553,7 @@ function WeekPage() {
                     {anyTime.map((t) => (
                       <li
                         key={t.id}
+                        data-drag-task={t.id}
                         data-colour={categories.find(t.category_key ?? t.category)?.colour}
                         className={`category-chip flex items-center gap-3 rounded-md py-1.5 pl-2.5 pr-1 ${t.status === "done" ? "settled" : ""}`}
                       >
@@ -536,6 +572,7 @@ function WeekPage() {
                         <li
                           key={it.key}
                           data-colour={it.colour}
+                          data-drag-task={it.task?.id}
                           className={`flex items-center gap-3 rounded-md border-l-[3px] py-1.5 pl-2.5 pr-1 ${LOOK[it.kind]} ${it.done ? "settled" : ""}`}
                         >
                           <span className="w-11 shrink-0 text-caption font-semibold text-inksoft tnum">

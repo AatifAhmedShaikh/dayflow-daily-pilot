@@ -1,5 +1,17 @@
 // DayFlow in a real browser, device-only, with seeded data. See harness.mjs to run.
-import { BASE, expect, open, plan, plus, run, saved, settle, test, today } from "./harness.mjs";
+import {
+  BASE,
+  expect,
+  open,
+  plan,
+  plus,
+  run,
+  saved,
+  settle,
+  test,
+  today,
+  weekday,
+} from "./harness.mjs";
 
 test("today: a seeded task shows, and ticking it is saved", async () => {
   const { page, errors } = await open({
@@ -80,6 +92,109 @@ test("live task: one left running past midnight ends at the end of its day", asy
   await page.waitForTimeout(800);
   const t = (await saved(page)).tasks[0];
   expect(t.status === "done" && t.end_time === "23:59:00", `end ${t.end_time}`);
+});
+
+/** A finger pressed on one element, held, then dragged onto another and lifted. */
+async function holdAndDrag(page, from, to) {
+  await from.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const cdp = await page.context().newCDPSession(page);
+  const a = await from.boundingBox();
+  const b = await to.boundingBox();
+  const at = (x, y) => [{ x, y, id: 1 }];
+  const [x0, y0] = [a.x + a.width / 2, a.y + a.height / 2];
+  const [x1, y1] = [b.x + b.width / 2, b.y + b.height / 2];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(x0, y0) });
+  await page.waitForTimeout(500);
+  for (let i = 1; i <= 8; i++)
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: at(x0 + ((x1 - x0) * i) / 8, y0 + ((y1 - y0) * i) / 8),
+    });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+/** Today's card and the one next to it, on the phone week list. */
+async function weekCards(page) {
+  const dates = await page
+    .locator("section[data-drop-date]")
+    .evaluateAll((els) => els.map((e) => e.dataset.dropDate));
+  const i = dates.indexOf(today);
+  const other = dates[i > 0 ? i - 1 : i + 1];
+  return {
+    other,
+    home: page.locator(`section[data-drop-date="${today}"]`),
+    away: page.locator(`section[data-drop-date="${other}"]`),
+  };
+}
+
+const gym = { title: "Gym session", date: today, start_time: "18:00:00", end_time: "19:00:00" };
+
+test("week on a phone: press, hold and drag a task to another day", async () => {
+  const { page, errors } = await open({ tables: plan({ tasks: [gym] }) });
+  await page.goto(`${BASE}/week`);
+  await settle(page);
+  const { other, home, away } = await weekCards(page);
+  await holdAndDrag(page, home.locator("[data-drag-task]").first(), away);
+  await page.waitForTimeout(800);
+  const t = (await saved(page)).tasks[0];
+  expect(t.date === other && t.start_time === "18:00:00", `now ${t.date} ${t.start_time}`);
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
+test("week: a task can't be dropped onto a class", async () => {
+  const { page } = await open({ tables: plan({ tasks: [gym] }) });
+  await page.goto(`${BASE}/week`);
+  await settle(page);
+  const { other } = await weekCards(page);
+  const { page: p2 } = await open({
+    tables: plan({
+      tasks: [gym],
+      timetable_blocks: [
+        { title: "Lecture", weekday: weekday(other), start_time: "17:30:00", end_time: "19:00:00" },
+      ],
+    }),
+  });
+  await page.context().close();
+  await p2.goto(`${BASE}/week`);
+  await settle(p2);
+  const { home, away } = await weekCards(p2);
+  await holdAndDrag(p2, home.locator("[data-drag-task]").first(), away);
+  await p2.getByText("would land on Lecture").waitFor({ timeout: 3000 });
+  const t = (await saved(p2)).tasks[0];
+  expect(t.date === today, `moved to ${t.date}`);
+});
+
+test("week on a phone: a tap on a task doesn't move it", async () => {
+  const { page } = await open({ tables: plan({ tasks: [gym] }) });
+  await page.goto(`${BASE}/week`);
+  await settle(page);
+  const { home } = await weekCards(page);
+  const item = home.locator("[data-drag-task]").first();
+  const box = await item.boundingBox();
+  await page.touchscreen.tap(box.x + 5, box.y + 5);
+  await page.waitForTimeout(400);
+  const t = (await saved(page)).tasks[0];
+  expect(t.date === today, "unchanged");
+});
+
+test("week on a computer: dragging with the mouse still moves a task to a time", async () => {
+  const { page, errors } = await open({ tables: plan({ tasks: [gym] }), width: 1400, height: 900 });
+  await page.goto(`${BASE}/week`);
+  await settle(page);
+  const cols = page.locator("[data-drop-grid]");
+  const dates = await cols.evaluateAll((els) => els.map((e) => e.dataset.dropDate));
+  const other = dates[dates.indexOf(today) > 0 ? dates.indexOf(today) - 1 : 1];
+  const block = page.locator(`[data-drop-grid][data-drop-date="${today}"] [data-drag-task]`);
+  await block.scrollIntoViewIfNeeded();
+  const y = (await block.boundingBox()).y - (await cols.first().boundingBox()).y;
+  await block.dragTo(page.locator(`[data-drop-grid][data-drop-date="${other}"]`), {
+    sourcePosition: { x: 10, y: 4 },
+    targetPosition: { x: 20, y: y + 4 },
+  });
+  await page.waitForTimeout(800);
+  const t = (await saved(page)).tasks[0];
+  expect(t.date === other && t.start_time === "18:00:00", `now ${t.date} ${t.start_time}`);
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
 });
 
 await run();

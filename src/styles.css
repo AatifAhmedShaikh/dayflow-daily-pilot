@@ -658,3 +658,17 @@ html.returning [data-landing] {
   border-left: 3px solid var(--category-colour, var(--olive));
   background: color-mix(in oklch, var(--category-colour, var(--olive)) 12%, var(--cream));
 }
+
+/* press and hold to drag a task on touch screens (src/lib/touch-drag.ts) */
+[data-drag-task] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-dragging] {
+  opacity: 0.35;
+}
+[data-drop-over] {
+  outline: 2px dashed var(--olive);
+  outline-offset: -2px;
+}
