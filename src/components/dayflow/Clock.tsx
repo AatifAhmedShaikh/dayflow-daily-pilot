@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 
 import { DFButton } from "@/components/dayflow/Button";
-import { useUi, useUpdateUi } from "@/lib/api";
+import { useSaveFocusSession, useUi, useUpdateUi } from "@/lib/api";
 import {
   SNOOZE_MINUTES,
   nextRing,
@@ -16,7 +16,7 @@ import {
 } from "@/lib/alarms";
 import { notificationPermission, notify } from "@/lib/notify";
 import { STOPPED, fmtStopwatch, totalMs, useStopwatch, writeStopwatch } from "@/lib/stopwatch";
-import { fmtClock } from "@/lib/time";
+import { fmtClock, fmtDuration } from "@/lib/time";
 import { haptic } from "@/lib/haptics";
 import { EmptyState } from "./States";
 
@@ -71,6 +71,8 @@ function startBeeping(): () => void {
 export function StopwatchPanel() {
   const sw = useStopwatch();
   const [, redraw] = useState(0);
+  const [label, setLabel] = useState("");
+  const saveFocus = useSaveFocusSession();
   const running = sw.startedAt !== null;
 
   useEffect(() => {
@@ -154,6 +156,44 @@ export function StopwatchPanel() {
           )}
         </div>
         <p className="mt-4 text-meta text-inksoft">Keeps counting if you switch pages or reload.</p>
+        {/* a paused run of a minute or more can go into your focus history, on every device */}
+        {!running && total >= 60_000 && (
+          <form
+            className="mx-auto mt-4 flex max-w-sm gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveFocus.mutate(
+                {
+                  label: label.trim() || "Stopwatch",
+                  started_at: new Date(now - total).toISOString(),
+                  duration_seconds: Math.round(total / 1000),
+                },
+                {
+                  onSuccess: () => {
+                    toast.success(
+                      `${fmtDuration(Math.round(total / 60_000))} saved to your focus history.`,
+                    );
+                    writeStopwatch(STOPPED);
+                    setLabel("");
+                  },
+                  onError: (err) => toast.error(err.message),
+                },
+              );
+            }}
+          >
+            <input
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              maxLength={80}
+              placeholder="What was it for?"
+              aria-label="What the time was for"
+              className="field-sm min-w-0 flex-1"
+            />
+            <DFButton size="sm" type="submit" disabled={saveFocus.isPending}>
+              Save as focus time
+            </DFButton>
+          </form>
+        )}
       </div>
 
       {laps.length > 0 && (

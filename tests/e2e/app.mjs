@@ -266,4 +266,25 @@ test("big goals: a milestone planned for a chosen day ticks itself when that tas
   expect(!errors.length, `page errors: ${errors.join(" | ")}`);
 });
 
+test("stopwatch: a paused run can be saved as focus time", async () => {
+  const { page, errors } = await open({ width: 1280, height: 900 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "dayflow:stopwatch",
+      JSON.stringify({ startedAt: null, elapsed: 25 * 60_000, laps: [] }),
+    ),
+  );
+  await page.goto(`${BASE}/focus?tab=stopwatch`);
+  await settle(page);
+  await page.getByLabel("What the time was for").fill("Reading");
+  await page.getByRole("button", { name: "Save as focus time" }).click();
+  await page.waitForTimeout(800);
+  const s = (await saved(page)).focus_sessions ?? [];
+  expect(
+    s.length === 1 && s[0].label === "Reading" && s[0].duration_seconds === 1500,
+    JSON.stringify(s),
+  );
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
 await run();
