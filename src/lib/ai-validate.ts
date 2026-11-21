@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { taskSpan, type Gap, type SuggestionDraft } from "@/lib/scheduler";
 import { fromMinutes, parseClock, toMinutes } from "@/lib/time";
+import { readSteps, type Step } from "@/lib/steps";
+import type { Json } from "@/integrations/supabase/types";
 
 const AiOut = z.object({
   suggestions: z
@@ -97,6 +99,17 @@ const PlanOut = z.object({
       }),
     )
     .default([]),
+  edit: z
+    .array(
+      z.object({
+        task_id: z.string(),
+        title: z.string().nullable().optional(),
+        priority: z.coerce.number().nullable().optional(),
+        minutes: z.coerce.number().nullable().optional(),
+        add_steps: z.array(z.string()).nullable().optional(),
+      }),
+    )
+    .default([]),
 });
 
 export type PlanAdd = {
@@ -110,6 +123,15 @@ export type PlanMove = PlanAdd & {
   id: string;
   was: { date: string; start: string | null; end: string | null };
 };
+/** What an edit changes on a task; the same fields hold what it was, for undo. */
+export type TaskFields = {
+  title?: string;
+  priority?: number;
+  estimate_minutes?: number | null;
+  end_time?: string | null;
+  steps?: Step[];
+};
+export type PlanEdit = { id: string; title: string; set: TaskFields; was: TaskFields };
 type PlanTask = {
   id: string;
   title: string;
@@ -119,6 +141,9 @@ type PlanTask = {
   status: string;
   category_key: string | null;
   category: string;
+  priority?: number;
+  estimate_minutes?: number | null;
+  steps?: Json;
 };
 
 /**
@@ -140,9 +165,9 @@ export function acceptPlanChanges(
     tasks: PlanTask[];
     allowed: Set<string>;
   },
-): { answer: string; add: PlanAdd[]; move: PlanMove[]; dropped: number } {
+): { answer: string; add: PlanAdd[]; move: PlanMove[]; edit: PlanEdit[]; dropped: number } {
   const parsed = PlanOut.safeParse(raw);
-  if (!parsed.success) return { answer: "", add: [], move: [], dropped: 0 };
+  if (!parsed.success) return { answer: "", add: [], move: [], edit: [], dropped: 0 };
   const dayStart = toMinutes(ctx.wake);
   const dayEnd = Math.max(dayStart + 60, toMinutes(ctx.sleep));
   const span = taskSpan;
@@ -173,6 +198,7 @@ export function acceptPlanChanges(
     answer: plain(parsed.data.answer).slice(0, 1200),
     add: [] as PlanAdd[],
     move: [] as PlanMove[],
+    edit: [] as PlanEdit[],
     dropped: 0,
   };
 
@@ -214,6 +240,60 @@ export function acceptPlanChanges(
         end: t.end_time?.slice(0, 5) ?? null,
       },
     });
+  }
+
+  // edits to open tasks: a new name, priority, length or extra steps; a longer timed task
+  // only grows into free time, and one being moved here keeps its length
+  const edited = new Set<string>();
+  for (const e of parsed.data.edit.slice(0, 20)) {
+    const t = ctx.tasks.find(
+      (x) => x.id === e.task_id && x.status !== "done" && x.status !== "skipped",
+    );
+    if (!t || edited.has(t.id)) {
+      out.dropped++;
+      continue;
+    }
+    const set: TaskFields = {};
+    const was: TaskFields = {};
+    const title = e.title ? plain(e.title).slice(0, 120) : "";
+    if (title && title !== t.title) [set.title, was.title] = [title, t.title];
+    const priority = Math.round(Number(e.priority));
+    if (priority >= 1 && priority <= 3 && priority !== (t.priority ?? 2))
+      [set.priority, was.priority] = [priority, t.priority ?? 2];
+    if (e.minutes != null && Number.isFinite(e.minutes)) {
+      const minutes = Math.min(480, Math.max(5, Math.round(e.minutes / 5) * 5));
+      const own = span(t);
+      if (!own) {
+        if (minutes !== t.estimate_minutes)
+          [set.estimate_minutes, was.estimate_minutes] = [minutes, t.estimate_minutes ?? null];
+      } else if (!seen.has(t.id) && own.end - own.start !== minutes) {
+        const end = own.start + minutes;
+        const clash = busy(t.date).some((b) => b.id !== t.id && own.start < b.end && b.start < end);
+        if (end <= 1439 && !clash) {
+          [set.end_time, was.end_time] = [fromMinutes(end), t.end_time?.slice(0, 5) ?? null];
+          taken[t.date] = [
+            ...busy(t.date).filter((b) => b.id !== t.id),
+            { start: own.start, end, id: t.id },
+          ];
+        } else out.dropped++;
+      }
+    }
+    const steps = readSteps(t.steps);
+    const have = new Set(steps.map((x) => x.title.toLowerCase()));
+    const extra = (e.add_steps ?? [])
+      .map((x) => plain(x).slice(0, 120))
+      .filter((x) => x && !have.has(x.toLowerCase()) && have.add(x.toLowerCase()))
+      .slice(0, Math.max(0, Math.min(12, 30 - steps.length)));
+    if (extra.length) {
+      set.steps = [
+        ...steps,
+        ...extra.map((x) => ({ id: crypto.randomUUID(), title: x, done: false })),
+      ];
+      was.steps = steps;
+    }
+    if (!Object.keys(set).length) continue;
+    edited.add(t.id);
+    out.edit.push({ id: t.id, title: t.title, set, was });
   }
 
   for (const a of parsed.data.add.slice(0, 8)) {

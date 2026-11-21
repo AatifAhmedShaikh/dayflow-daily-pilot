@@ -1854,8 +1854,55 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
     answer: "",
     add: [],
     move: [],
+    edit: [],
     dropped: 0,
   });
+
+  // edits: rename, priority, length and steps, checked like moves
+  const essay = task(T, "16:00:00", "17:00:00", {
+    id: "essay",
+    title: "Essay",
+    steps: [{ id: "s1", title: "Outline", done: true }],
+  });
+  const e = acceptPlanChanges(
+    {
+      edit: [
+        {
+          task_id: "essay",
+          title: "History essay — draft",
+          priority: 1,
+          minutes: 90,
+          add_steps: ["outline", "Write intro", "Write intro", ""],
+        },
+        { task_id: "read", minutes: 43 },
+        { task_id: "gym", minutes: 120 },
+        { task_id: "old", title: "Done already" },
+        { task_id: "nope", priority: 1 },
+        { task_id: "read", priority: 7 },
+      ],
+    },
+    {
+      ...ctx,
+      tasks: [gym, read, done, essay, task(T, "19:30:00", "20:00:00", { id: "call" })],
+    },
+  );
+  const [first, second] = e.edit;
+  assert.equal(first?.set.title, "History essay, draft");
+  assert.equal(first?.set.priority, 1);
+  assert.equal(first?.set.end_time, "17:30", "longer into free time");
+  assert.deepEqual(
+    first?.set.steps?.map((x) => [x.title, x.done]),
+    [
+      ["Outline", true],
+      ["Write intro", false],
+    ],
+    "kept ticks, no repeats",
+  );
+  assert.equal(first?.was.end_time, "17:00");
+  assert.equal(first?.was.steps?.length, 1, "undo restores the steps");
+  assert.deepEqual(second?.set, { estimate_minutes: 45 }, "an anytime task gets an estimate");
+  assert.equal(e.edit.length, 2, "two hours of gym would clash with the call");
+  assert.equal(e.dropped, 4, "the clash, a done task, an unknown one and a repeat");
 }
 
 // achievements: earned from real history, kept once earned, XP and levels add up

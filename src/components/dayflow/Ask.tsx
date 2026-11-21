@@ -11,7 +11,8 @@ import { ASK_LIMIT } from "@/lib/ask-limit";
 import { eventsOn } from "@/lib/calendar";
 import { categoryPayload } from "@/lib/categories";
 import { askGreeting, callName } from "@/lib/personal";
-import { addDays, isoDate, longDate, nowMinutes, deviceZone } from "@/lib/time";
+import { addDays, fmtDuration, isoDate, longDate, nowMinutes, deviceZone } from "@/lib/time";
+import type { PlanEdit } from "@/lib/ai-validate";
 
 const STARTERS = [
   "What should I focus on today?",
@@ -136,7 +137,7 @@ export function AskDayFlow() {
   useEffect(() => end.current?.scrollIntoView({ block: "nearest" }), [turns.length, waiting]);
 
   async function apply(i: number) {
-    const { add, move } = turns[i]!.r;
+    const { add, move, edit = [] } = turns[i]!.r;
     try {
       const made = await Promise.all(
         add.map((a) =>
@@ -161,6 +162,7 @@ export function AskDayFlow() {
           }),
         ),
       );
+      await Promise.all(edit.map((e) => taskM.update.mutateAsync({ id: e.id, ...e.set })));
       // the undo lives here, not in a toast, because the open sheet blocks taps behind it
       const undo = () =>
         Promise.all([
@@ -173,6 +175,7 @@ export function AskDayFlow() {
               end_time: m.was.end,
             }),
           ),
+          ...edit.map((e) => taskM.update.mutateAsync({ id: e.id, ...e.was })),
         ]);
       setTurns((all) => all.map((t, j) => (j === i ? { ...t, undo } : t)));
     } catch (e) {
@@ -226,7 +229,7 @@ export function AskDayFlow() {
                 Answered straight from your plan, as the AI was slow to reply.
               </p>
             )}
-            {(t.r.add.length > 0 || t.r.move.length > 0) && (
+            {(t.r.add.length > 0 || t.r.move.length > 0 || (t.r.edit?.length ?? 0) > 0) && (
               <Changes
                 turn={t}
                 onApply={() => apply(i)}
@@ -325,7 +328,7 @@ function Changes({
     d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : longDate(d);
   const when = (d: string, s: string | null, e: string | null) =>
     `${day(d)}${s ? `, ${s} to ${e}` : ", any time"}`;
-  const { add, move, dropped } = turn.r;
+  const { add, move, edit = [], dropped } = turn.r;
   return (
     <section aria-label="Suggested changes" className="card max-w-[92%] p-4">
       <ul className="space-y-1.5 text-body-sm">
@@ -337,6 +340,11 @@ function Changes({
         {move.map((m) => (
           <li key={m.id}>
             <span className="font-semibold">Move</span> {m.title} to {when(m.date, m.start, m.end)}
+          </li>
+        ))}
+        {edit.map((e) => (
+          <li key={`e${e.id}`}>
+            <span className="font-semibold">Change</span> {e.title}: {editWords(e)}
           </li>
         ))}
       </ul>
@@ -356,12 +364,30 @@ function Changes({
           </p>
         ) : (
           <DFButton size="sm" onClick={onApply}>
-            Apply {add.length + move.length === 1 ? "this change" : "these changes"}
+            Apply {add.length + move.length + edit.length === 1 ? "this change" : "these changes"}
           </DFButton>
         )}
       </div>
     </section>
   );
+}
+
+/** An edit in plain words: "rename to X, high priority, 45 min, 3 new steps". */
+function editWords({ set, was }: PlanEdit) {
+  const steps = (set.steps?.length ?? 0) - (was.steps?.length ?? 0);
+  return [
+    set.title && `rename to “${set.title}”`,
+    set.priority && `${["", "high", "normal", "low"][set.priority]} priority`,
+    set.estimate_minutes && `about ${fmtDuration(set.estimate_minutes)}`,
+    set.end_time && `ends at ${set.end_time}`,
+    steps > 0 &&
+      `${steps} new ${steps === 1 ? "step" : "steps"}: ${set
+        .steps!.slice(-steps)
+        .map((x) => x.title)
+        .join(", ")}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** The way into Ask DayFlow on Today: looks like the start of a chat, and opens one. */
