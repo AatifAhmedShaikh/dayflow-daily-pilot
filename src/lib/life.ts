@@ -45,6 +45,8 @@ export type Milestone = {
   due: string | null;
   /** when it was ticked, to notice goals that have stopped moving */
   doneAt: string | null;
+  /** the task it was planned as; finishing that task ticks it */
+  task: string | null;
 };
 
 export function readMilestones(raw: Json | undefined): Milestone[] {
@@ -58,6 +60,7 @@ export function readMilestones(raw: Json | undefined): Milestone[] {
                 done: m["done"] === true,
                 due: typeof m["due"] === "string" ? m["due"] : null,
                 doneAt: typeof m["doneAt"] === "string" ? m["doneAt"] : null,
+                task: typeof m["task"] === "string" ? m["task"] : null,
               },
             ]
           : [],

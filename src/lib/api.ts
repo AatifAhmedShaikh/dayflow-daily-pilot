@@ -255,7 +255,7 @@ export async function createTask({ repeat, rule, ...row }: TaskCreate) {
   const uid = await currentUserId();
   if (repeat?.length) {
     const first = await createSeries(uid, row, repeat, isoDate(), rule);
-    if (!first) throw new Error("None of those days are coming up in the next two weeks.");
+    if (!first) throw new Error("None of those days are coming up in the next two months.");
     return first;
   }
   return unwrap(

@@ -229,4 +229,41 @@ test("settings: weekend hours can be set apart from the week", async () => {
   expect(!errors.length, `page errors: ${errors.join(" | ")}`);
 });
 
+test("big goals: a milestone planned for a chosen day ticks itself when that task is done", async () => {
+  const { page, errors } = await open({
+    tables: plan({
+      life_goals: [
+        {
+          title: "Run a 10k",
+          area: "health",
+          milestones: [{ id: "m1", title: "First 5k", done: false, due: null, doneAt: null }],
+        },
+      ],
+    }),
+    width: 1280,
+    height: 900,
+  });
+  await page.goto(`${BASE}/balance`);
+  await settle(page);
+  await page.getByRole("button", { name: "Plan it" }).click();
+  await page.getByLabel("Day for First 5k").fill(plus(3));
+  await page.getByRole("button", { name: "Plan First 5k on that day" }).click();
+  await page.getByText(/Planned for/).waitFor({ timeout: 4000 });
+  let db = await saved(page);
+  const task = db.tasks.find((t) => t.title === "First 5k");
+  expect(task?.date === plus(3), `task on ${task?.date}`);
+  expect(db.life_goals[0].milestones[0].task === task.id, "linked");
+  // the task is finished (as on Today), and the goal page notices
+  await page.evaluate((id) => {
+    const all = JSON.parse(localStorage.getItem("dayflow-device-db"));
+    all.tasks.find((t) => t.id === id).status = "done";
+    localStorage.setItem("dayflow-device-db", JSON.stringify(all));
+  }, task.id);
+  await page.reload();
+  await settle(page, 1200);
+  db = await saved(page);
+  expect(db.life_goals[0].milestones[0].done === true, "ticked");
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
 await run();

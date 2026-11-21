@@ -2686,7 +2686,7 @@ assert.deepEqual(
     "reached goals are left alone",
   );
   assert.deepEqual(readMilestones([{ title: "CV", done: true }, { nope: 1 }, "x"]), [
-    { id: "CV", title: "CV", done: true, due: null, doneAt: null },
+    { id: "CV", title: "CV", done: true, due: null, doneAt: null, task: null },
   ]);
 }
 
