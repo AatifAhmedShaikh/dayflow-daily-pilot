@@ -197,4 +197,21 @@ test("week on a computer: dragging with the mouse still moves a task to a time",
   expect(!errors.length, `page errors: ${errors.join(" | ")}`);
 });
 
+test("timetable: two classes at the same time are flagged", async () => {
+  const { page, errors } = await open({
+    tables: plan({
+      timetable_blocks: [
+        { title: "Physics", weekday: 1, start_time: "10:00:00", end_time: "11:00:00" },
+        { title: "Lab", weekday: 1, start_time: "10:30:00", end_time: "12:00:00" },
+        { title: "Maths", weekday: 1, start_time: "12:00:00", end_time: "13:00:00" },
+      ],
+    }),
+  });
+  await page.goto(`${BASE}/settings?tab=timetable`);
+  await settle(page);
+  await page.getByText("Overlaps Lab (10:30 to 12:00)").first().waitFor({ timeout: 5000 });
+  expect((await page.getByText(/Overlaps Maths/).count()) === 0, "back to back is not an overlap");
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
 await run();

@@ -25,6 +25,9 @@ export type FeedData = {
     end: string;
     location: string | null;
     rotation: Json;
+    /** the term it runs in, when it has one */
+    starts_on?: string | null;
+    ends_on?: string | null;
   }[];
   /** birthdays, anniversaries and other yearly dates */
   special?: { id: string; title: string; month: number; day: number }[];

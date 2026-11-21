@@ -58,8 +58,15 @@ export function readRotation(raw: unknown): Rotation | null {
   return { every, on, from: r.from, anyDay: r.anyDay === true };
 }
 
-/** Is this fixed block on this date? The database has the same rule (block_on, migration 0019). */
-export function blockOn(b: Pick<Block, "weekday" | "rotation">, date: string): boolean {
+/**
+ * Is this fixed block on this date? Inside its term, when it has one, then by weekday or
+ * rotation. The database has the same rule (block_on, migrations 0019 and 0023).
+ */
+export function blockOn(
+  b: Pick<Block, "weekday" | "rotation"> & { starts_on?: string | null; ends_on?: string | null },
+  date: string,
+): boolean {
+  if ((b.starts_on && date < b.starts_on) || (b.ends_on && date > b.ends_on)) return false;
   const r = readRotation(b.rotation);
   const sameDay = b.weekday === weekdayOf(date);
   if (!r) return sameDay;

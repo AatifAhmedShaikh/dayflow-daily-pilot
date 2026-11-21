@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { toastUndo } from "@/lib/undo";
+import { allSeries, seriesOn } from "@/lib/repeat";
 import { useTouchDrag } from "@/lib/touch-drag";
 import { zoneShift } from "@/lib/modes";
 
@@ -95,6 +97,12 @@ function MonthPage() {
   const deadlines = useAllDeadlines();
   const planTasks = usePlanTasks();
   const taskM = useTaskMutations();
+  // repeating tasks further ahead than their copies reach, shown from the series itself
+  const series = useQuery({
+    queryKey: ["tasks", "series"],
+    queryFn: allSeries,
+    staleTime: 5 * 60_000,
+  });
 
   const grid = useMemo(() => monthGrid(anchor), [anchor]);
   const monthLabel = monthDate.toLocaleDateString(undefined, { month: "long", year: "numeric" });
@@ -155,6 +163,19 @@ function MonthPage() {
       done: t.status === "done",
       task: true,
     })),
+    ...(series.data ?? [])
+      .filter(
+        (s) =>
+          date >= today &&
+          date > (s.materialized_until ?? addDays(s.starts_on, -1)) &&
+          seriesOn(s, date),
+      )
+      .map((s) => ({
+        id: `series-${s.id}-${date}`,
+        title: `↻ ${s.title}`,
+        colour: categories.find(s.category_key ?? s.category).colour,
+        done: false,
+      })),
   ];
 
   /**

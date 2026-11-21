@@ -591,6 +591,35 @@ for (const p of briefing.plan.filter((p) => p.kind === "proposed")) {
 assert.equal(briefing.plan.find((p) => p.title === "Gym")?.kind, "task");
 assert.ok(briefing.plan.some((p) => p.title === "Write report" && p.kind === "proposed"));
 
+// moved often but important or tied to a deadline: kept, not put up to drop; a long task
+// keeps its own length
+{
+  const kept = buildBriefing({
+    date: MON,
+    now: 8 * 60,
+    tasks: [
+      task(MON, null, null, { title: "Thesis chapter", priority: 1, postpone_count: 5 }),
+      task(MON, null, null, { title: "Exam prep", deadline_id: "x1", postpone_count: 3 }),
+      task(MON, null, null, { title: "Sort photos", priority: 3, postpone_count: 3 }),
+      task(MON, null, null, { title: "Deep work", priority: 2, estimate_minutes: 300 }),
+    ],
+    overdue: [],
+    dayBlocks: [],
+    deadlines: [exam],
+    balance: [],
+    wake: "07:00",
+    sleep: "23:00",
+    name: (k) => k,
+  });
+  assert.deepEqual(
+    kept.drop.map((d) => d.task.title),
+    ["Sort photos"],
+  );
+  assert.ok(kept.missions.some((m) => m.title === "Thesis chapter"));
+  const deep = kept.plan.find((p) => p.title === "Deep work");
+  assert.equal(deep && deep.end - deep.start, 300, "five hours stays five hours");
+}
+
 const repeats = buildBriefing({
   date: MON,
   now: 8 * 60,
@@ -2134,6 +2163,16 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
     "never the same fact two days running, even across rounds",
   );
   assert.equal(funFactFor("2026-10-30"), funFactFor("2026-10-30"), "the same all day");
+}
+
+// a block with a term rests outside it
+{
+  const { blockOn } = await import("@/lib/scheduler");
+  const lec = { weekday: 1, rotation: null, starts_on: "2026-09-07", ends_on: "2026-12-11" };
+  assert.ok(blockOn(lec, "2026-11-02"), "a Monday in term");
+  assert.ok(!blockOn(lec, "2026-08-31"), "before term");
+  assert.ok(!blockOn(lec, "2026-12-14"), "after term");
+  assert.ok(blockOn({ weekday: 1, rotation: null }, "2027-01-04"), "no term: always");
 }
 
 // re-saving a study plan keeps the sessions someone changed

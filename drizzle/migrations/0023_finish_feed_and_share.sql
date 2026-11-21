@@ -23,6 +23,30 @@ BEGIN
 END $$;
 GRANT EXECUTE ON FUNCTION public.finish_live_task(uuid, time) TO authenticated;
 
+-- A class or shift can have a term: the first and last dates it runs. Outside it, it rests,
+-- so a semester's timetable stops on its own instead of carrying on into the break.
+ALTER TABLE public.timetable_blocks ADD COLUMN IF NOT EXISTS starts_on date;
+ALTER TABLE public.timetable_blocks ADD COLUMN IF NOT EXISTS ends_on date;
+DO $$ BEGIN
+IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'timetable_blocks_term_order') THEN
+  ALTER TABLE public.timetable_blocks ADD CONSTRAINT timetable_blocks_term_order
+    CHECK (starts_on IS NULL OR ends_on IS NULL OR ends_on >= starts_on);
+END IF;
+END $$;
+
+-- Is this fixed block on this date? Inside its term, then by weekday or rotation. The app
+-- has the same rule (blockOn in src/lib/scheduler.ts).
+CREATE OR REPLACE FUNCTION public.block_on(b public.timetable_blocks, d date) RETURNS boolean
+LANGUAGE sql IMMUTABLE SET search_path = public AS $$
+  SELECT (b.starts_on IS NULL OR d >= b.starts_on) AND (b.ends_on IS NULL OR d <= b.ends_on)
+    AND CASE
+      WHEN b.rotation IS NULL THEN b.weekday = extract(dow FROM d)::int
+      ELSE (d - (b.rotation->>'from')::date) >= 0
+        AND ((d - (b.rotation->>'from')::date) % (b.rotation->>'every')::int) < (b.rotation->>'on')::int
+        AND (COALESCE((b.rotation->>'anyDay')::boolean, false) OR b.weekday = extract(dow FROM d)::int)
+    END
+$$;
+
 -- The calendar link also carries the fixed week (classes, shifts), birthdays and other
 -- yearly dates, the time zone the week is set in, and each task's own zone when it was
 -- planned away from home, so calendar apps show every time at the right moment.
@@ -57,7 +81,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     'blocks', COALESCE((
       SELECT json_agg(json_build_object(
         'id', b.id, 'title', b.title, 'weekday', b.weekday, 'start', b.start_time,
-        'end', b.end_time, 'location', b.location, 'rotation', b.rotation
+        'end', b.end_time, 'location', b.location, 'rotation', b.rotation,
+        'starts_on', b.starts_on, 'ends_on', b.ends_on
       ))
       FROM public.timetable_blocks b
       WHERE b.user_id = (SELECT user_id FROM who)

@@ -996,6 +996,8 @@ export type Database = {
           location: string | null;
           locked: boolean;
           rotation: Json | null;
+          starts_on: string | null;
+          ends_on: string | null;
           start_time: string;
           title: string;
           type: Database["public"]["Enums"]["block_type"];
@@ -1010,6 +1012,8 @@ export type Database = {
           location?: string | null;
           locked?: boolean;
           rotation?: Json | null;
+          starts_on?: string | null;
+          ends_on?: string | null;
           start_time: string;
           title: string;
           type?: Database["public"]["Enums"]["block_type"];
@@ -1024,6 +1028,8 @@ export type Database = {
           location?: string | null;
           locked?: boolean;
           rotation?: Json | null;
+          starts_on?: string | null;
+          ends_on?: string | null;
           start_time?: string;
           title?: string;
           type?: Database["public"]["Enums"]["block_type"];

@@ -170,6 +170,8 @@ function SettingsPage() {
         location: b.location ?? "",
         type: b.type,
         rotation: readRotation(b.rotation),
+        starts_on: b.starts_on ?? null,
+        ends_on: b.ends_on ?? null,
       })),
     );
   }, [blocks.data]);
@@ -233,7 +235,16 @@ function SettingsPage() {
       original.type !== d.type ||
       original.weekday !== d.weekday ||
       JSON.stringify(readRotation(original.rotation)) !== JSON.stringify(d.rotation ?? null);
-    if (!changed) return;
+    // sent only when changed, so a database without term dates yet still saves the rest
+    const term = {
+      ...((original.starts_on ?? null) !== (d.starts_on ?? null)
+        ? { starts_on: d.starts_on ?? null }
+        : {}),
+      ...((original.ends_on ?? null) !== (d.ends_on ?? null) ? { ends_on: d.ends_on ?? null } : {}),
+    };
+    if (!changed && !Object.keys(term).length) return;
+    if (d.starts_on && d.ends_on && d.ends_on < d.starts_on)
+      return void toast.error(`"${d.title}" ends its term before it starts.`);
     if (!d.title.trim()) return void toast.error("This needs a name.");
     if (d.start_time >= d.end_time) return void toast.error(`"${d.title}" ends before it starts.`);
     blockM.update.mutate(
@@ -246,6 +257,7 @@ function SettingsPage() {
         type: d.type,
         weekday: d.weekday,
         rotation: d.rotation ?? null,
+        ...term,
       },
       { onError: (e) => toast.error(e.message) },
     );
