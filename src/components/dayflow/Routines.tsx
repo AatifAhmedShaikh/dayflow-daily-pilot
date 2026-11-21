@@ -46,8 +46,8 @@ export function useDayKind() {
   const deadlines = useAllDeadlines();
   return useMemo(() => {
     const list = deadlines.data ?? [];
-    return (date: string) => dayKind(date, ui.vacation, list);
-  }, [ui.vacation, deadlines.data]);
+    return (date: string) => dayKind(date, ui.vacations, list);
+  }, [ui.vacations, deadlines.data]);
 }
 
 /** Today's ticks for one checklist. */

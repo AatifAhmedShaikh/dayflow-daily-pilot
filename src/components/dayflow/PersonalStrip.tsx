@@ -2,6 +2,7 @@ import { Flame, Sparkles, Target, Zap } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { useUi, useUpdateUi, type FocusSession, type Task } from "@/lib/api";
+import { keepIntention } from "@/lib/modes";
 import { bestWindow, workRhythm } from "@/lib/analytics";
 import { useCategories } from "@/lib/categories";
 import type { BalanceRow } from "@/lib/balance";
@@ -154,7 +155,11 @@ export function Intention({ date, name }: { date: string; name: string }) {
         className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          update.save({ intention: text.trim() ? { date, text: text.trim() } : null });
+          // an earlier day's intention is kept, so it can be looked back on
+          update.save((cur) => ({
+            intention: text.trim() ? { date, text: text.trim() } : null,
+            intentions: keepIntention(cur, date),
+          }));
           setEditing(false);
         }}
       >

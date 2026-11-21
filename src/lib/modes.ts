@@ -108,6 +108,8 @@ export type UiPrefs = {
   alerts: string[];
   /** a line they set for the day, shown under the greeting */
   intention: { date: string; text: string } | null;
+  /** earlier days' intentions, newest first, the last 365 */
+  intentions: { date: string; text: string }[];
   /** things to do one day, with no date yet */
   someday: { id: string; title: string }[];
   /** what fills their week, from setup (keys of WEEK_FILLS) */
@@ -116,8 +118,8 @@ export type UiPrefs = {
   routines: Routine[];
   /** achievements and XP: shown at all, and whether unlocking one pops up a note */
   rewards: { on: boolean; notify: boolean };
-  /** days off: routines rest unless they're set to run on vacation */
-  vacation: { from: string; to: string } | null;
+  /** days off, any number of them: routines rest unless they're set to run on vacation */
+  vacations: { from: string; to: string }[];
   /** how they'd like to be referred to, if they've said */
   pronouns: Pronouns | null;
   /** what they do, from setup; null for people who set up before it was asked */
@@ -174,8 +176,15 @@ export type Routine = {
 const WHEN = ["morning", "afternoon", "evening"];
 const KINDS = ["normal", "exams", "vacation"];
 
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
 export function readUi(raw: Json | undefined | null): UiPrefs {
-  const r = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Partial<UiPrefs>;
+  const r = (
+    raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}
+  ) as Partial<UiPrefs> & {
+    /** before there could be several */
+    vacation?: { from: string; to: string } | null;
+  };
   return {
     mode: MODES.some((m) => m.key === r.mode) ? (r.mode as Mode) : "general",
     theme: r.theme ?? "light",
@@ -188,6 +197,9 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     outlook: typeof r.outlook?.url === "string" ? r.outlook : null,
     yearCalendars: readYearCalendars(r.yearCalendars),
     intention: typeof r.intention?.text === "string" ? r.intention : null,
+    intentions: (Array.isArray(r.intentions) ? r.intentions : [])
+      .filter((x) => typeof x?.text === "string" && typeof x?.date === "string" && ISO.test(x.date))
+      .slice(0, 365),
     holidays: typeof r.holidays?.country === "string" ? r.holidays : null,
     alarms: readAlarms(r.alarms),
     alerts: Array.isArray(r.alerts) ? r.alerts.filter((k) => typeof k === "string") : [],
@@ -268,10 +280,19 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
     who: WHO.some((w) => w.key === r.who) ? (r.who as Who) : null,
     gender: GENDERS.some((g) => g.key === r.gender) ? (r.gender as Gender) : null,
-    vacation:
-      typeof r.vacation?.from === "string" && typeof r.vacation?.to === "string"
-        ? r.vacation
-        : null,
+    // one vacation was kept before there could be several; it joins the list
+    vacations: [...(Array.isArray(r.vacations) ? r.vacations : []), r.vacation]
+      .filter(
+        (v): v is { from: string; to: string } =>
+          typeof v?.from === "string" &&
+          typeof v?.to === "string" &&
+          ISO.test(v.from) &&
+          ISO.test(v.to) &&
+          v.to >= v.from,
+      )
+      .map((v) => ({ from: v.from, to: v.to }))
+      .filter((v, i, all) => all.findIndex((x) => x.from === v.from && x.to === v.to) === i)
+      .sort((x, y) => x.from.localeCompare(y.from)),
     routines: Array.isArray(r.routines)
       ? r.routines
           .filter(
@@ -387,4 +408,21 @@ export function zoneShift(
 ): number {
   if (!ui.homeZone || ui.zoneView === "home" || ui.homeZone === here) return 0;
   return zoneOffset(here, date) - zoneOffset(ui.homeZone, date);
+}
+
+/** Intentions with the one being replaced kept, when it was for an earlier day. */
+export function keepIntention(
+  ui: Pick<UiPrefs, "intention" | "intentions">,
+  date: string,
+): UiPrefs["intentions"] {
+  const was = ui.intention;
+  if (!was || was.date === date) return ui.intentions;
+  return [was, ...ui.intentions.filter((x) => x.date !== was.date)].slice(0, 365);
+}
+
+/** The intention someone set for a date, if they did. */
+export function intentionOn(ui: Pick<UiPrefs, "intention" | "intentions">, date: string) {
+  return ui.intention?.date === date
+    ? ui.intention.text
+    : (ui.intentions.find((x) => x.date === date)?.text ?? null);
 }

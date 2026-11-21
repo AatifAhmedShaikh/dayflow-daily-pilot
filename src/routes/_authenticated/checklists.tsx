@@ -18,7 +18,7 @@ import {
   RoutineTicks,
   useRun,
 } from "@/components/dayflow/Routines";
-import { isoDate, shortDate } from "@/lib/time";
+import { addDays, isoDate, shortDate } from "@/lib/time";
 import { useQueryClient } from "@tanstack/react-query";
 import { removeWithUndo } from "@/lib/undo";
 import { EmptyState, LoadingRows } from "@/components/dayflow/States";
@@ -463,14 +463,14 @@ function Editor({
   );
 }
 
-/** Days off: routines take a break unless they're set to run on vacation. */
+/** Days off, as many as are planned: routines take a break unless they're set to run on vacation. */
 function Vacation() {
   const { ui } = useUi();
   const updateUi = useUpdateUi();
   const today = isoDate();
-  const [from, setFrom] = useState(ui.vacation?.from ?? today);
-  const [to, setTo] = useState(ui.vacation?.to ?? today);
-  const on = ui.vacation && ui.vacation.to >= today;
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
+  const coming = ui.vacations.filter((v) => v.to >= today);
   return (
     <section className="card p-5" aria-label="Vacation and exam weeks">
       <h2 className="text-lead font-bold">Vacation and exam weeks</h2>
@@ -478,56 +478,71 @@ function Vacation() {
         Exam weeks are worked out from your exams: the seven days before each one. On vacation,
         routines rest unless you've set them to run on vacation too.
       </p>
-      {on ? (
-        <p className="mt-3 flex flex-wrap items-center gap-3 text-body-sm">
-          <span className="font-semibold">
-            On vacation {shortDate(ui.vacation!.from)} to {shortDate(ui.vacation!.to)}
-          </span>
-          <button
-            type="button"
-            className="font-semibold underline"
-            onClick={() => updateUi.save({ vacation: null })}
-          >
-            End it
-          </button>
-        </p>
-      ) : (
-        <form
-          className="mt-3 flex flex-wrap items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (to < from) {
-              toast.error("The vacation needs to end after it starts.");
-              return;
-            }
-            updateUi.save({ vacation: { from, to } });
-            toast.success(`Vacation set, ${shortDate(from)} to ${shortDate(to)}.`);
-          }}
-        >
-          <label className="text-meta font-semibold">
-            From
-            <input
-              type="date"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              className="field-sm mt-1 block"
-            />
-          </label>
-          <label className="text-meta font-semibold">
-            To
-            <input
-              type="date"
-              value={to}
-              min={from}
-              onChange={(e) => setTo(e.target.value)}
-              className="field-sm mt-1 block"
-            />
-          </label>
-          <DFButton size="sm" type="submit">
-            Set vacation
-          </DFButton>
-        </form>
+      {coming.length > 0 && (
+        <ul className="mt-3 space-y-1.5 text-body-sm">
+          {coming.map((v) => (
+            <li key={`${v.from}-${v.to}`} className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold">
+                {v.from <= today ? "On vacation" : "Vacation"} {shortDate(v.from)} to{" "}
+                {shortDate(v.to)}
+              </span>
+              <button
+                type="button"
+                className="font-semibold underline"
+                onClick={() =>
+                  updateUi.save((cur) => ({
+                    vacations: cur.vacations.filter((x) => x.from !== v.from || x.to !== v.to),
+                  }))
+                }
+              >
+                {v.from <= today ? "End it" : "Remove"}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
+      <form
+        className="mt-3 flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (to < from) {
+            toast.error("The vacation needs to end after it starts.");
+            return;
+          }
+          if (coming.some((v) => from <= v.to && v.from <= to)) {
+            toast.error("That overlaps a vacation you've already set.");
+            return;
+          }
+          updateUi.save((cur) => ({
+            // the ones long past go, so the list stays short
+            vacations: [...cur.vacations.filter((v) => v.to >= addDays(today, -365)), { from, to }],
+          }));
+          toast.success(`Vacation set, ${shortDate(from)} to ${shortDate(to)}.`);
+        }}
+      >
+        <label className="text-meta font-semibold">
+          From
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            className="field-sm mt-1 block"
+          />
+        </label>
+        <label className="text-meta font-semibold">
+          To
+          <input
+            type="date"
+            value={to}
+            min={from}
+            onChange={(e) => setTo(e.target.value)}
+            className="field-sm mt-1 block"
+          />
+        </label>
+        <DFButton size="sm" type="submit">
+          {coming.length ? "Add another" : "Set vacation"}
+        </DFButton>
+      </form>
     </section>
   );
 }

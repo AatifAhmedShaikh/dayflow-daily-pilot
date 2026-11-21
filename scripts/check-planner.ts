@@ -2165,6 +2165,31 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.equal(funFactFor("2026-10-30"), funFactFor("2026-10-30"), "the same all day");
 }
 
+// several vacations, an older single one carried over; intentions kept day by day
+{
+  const { keepIntention, intentionOn } = await import("@/lib/modes");
+  const ui = readUi({
+    vacation: { from: "2026-12-20", to: "2027-01-05" },
+    vacations: [
+      { from: "2026-10-01", to: "2026-10-03" },
+      { from: "bad", to: "2026-10-04" },
+    ],
+  });
+  assert.deepEqual(ui.vacations, [
+    { from: "2026-10-01", to: "2026-10-03" },
+    { from: "2026-12-20", to: "2027-01-05" },
+  ]);
+  assert.ok(!("vacation" in ui), "the old key isn't written back");
+  const before = { intention: { date: "2026-11-20", text: "Finish the essay" }, intentions: [] };
+  const kept = keepIntention(before, "2026-11-21");
+  assert.deepEqual(kept, [{ date: "2026-11-20", text: "Finish the essay" }]);
+  assert.deepEqual(keepIntention(before, "2026-11-20"), [], "changing today's doesn't keep it");
+  assert.equal(
+    intentionOn({ intention: null, intentions: kept }, "2026-11-20"),
+    "Finish the essay",
+  );
+}
+
 // a block with a term rests outside it
 {
   const { blockOn } = await import("@/lib/scheduler");
@@ -2233,12 +2258,17 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
     { date: "2026-11-10", type: "exam" },
     { date: "2026-11-01", type: "assignment" },
   ];
-  assert.equal(dayKind("2026-11-02", null, exams), "normal", "eight days out is a normal day");
-  assert.equal(dayKind("2026-11-03", null, exams), "exams", "the week before an exam");
-  assert.equal(dayKind("2026-11-10", null, exams), "exams", "the exam day itself");
-  assert.equal(dayKind("2026-11-11", null, exams), "normal", "after the exam");
-  const away = { from: "2026-11-05", to: "2026-11-12" };
+  assert.equal(dayKind("2026-11-02", [], exams), "normal", "eight days out is a normal day");
+  assert.equal(dayKind("2026-11-03", [], exams), "exams", "the week before an exam");
+  assert.equal(dayKind("2026-11-10", [], exams), "exams", "the exam day itself");
+  assert.equal(dayKind("2026-11-11", [], exams), "normal", "after the exam");
+  const away = [
+    { from: "2026-10-01", to: "2026-10-03" },
+    { from: "2026-11-05", to: "2026-11-12" },
+  ];
   assert.equal(dayKind("2026-11-06", away, exams), "vacation", "vacation wins");
+  assert.equal(dayKind("2026-10-02", away, exams), "vacation", "any of several");
+  assert.equal(dayKind("2026-10-20", away, exams), "normal", "between them");
 
   const gym = { title: "Gym", when: "morning" as const, days: [1, 3, 5] };
   assert.ok(runsOn(gym, MON, "normal") && runsOn(gym, MON, "exams"));

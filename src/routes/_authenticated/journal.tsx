@@ -8,7 +8,8 @@ import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { EmptyState } from "@/components/dayflow/States";
 import { supabase } from "@/integrations/supabase/client";
-import { currentUserId, useOwn, useOwnMutations, type Row } from "@/lib/api";
+import { currentUserId, useOwn, useOwnMutations, useUi, type Row } from "@/lib/api";
+import { intentionOn } from "@/lib/modes";
 import { shrinkPhoto } from "@/lib/file-reader";
 import { addDays, daysUntil, isoDate, longDate } from "@/lib/time";
 import { dbError } from "@/lib/errors";
@@ -150,6 +151,8 @@ function EntryEditor({ date, entry }: { date: string; entry: Entry | undefined }
   const [body, setBody] = useState(entry?.body ?? "");
   const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState<"" | "saving" | "saved" | "kept">("");
+  const { ui } = useUi();
+  const intention = intentionOn(ui, date);
   const photos = entry?.photos ?? [];
   // what's typed is saved a second after typing stops, and straight away when the page is
   // left, the app is put away or the tab is closed; nothing waits for a tap elsewhere
@@ -267,6 +270,12 @@ function EntryEditor({ date, entry }: { date: string; entry: Entry | undefined }
 
   return (
     <section className="card space-y-4 p-5" aria-label="Your entry">
+      {intention && (
+        <p className="text-body-sm">
+          <span className="caps mr-2 text-olive">Intention</span>
+          {intention}
+        </p>
+      )}
       <label className="block">
         <span className="field-label">{prompt}</span>
         <textarea

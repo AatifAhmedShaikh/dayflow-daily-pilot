@@ -54,10 +54,10 @@ export type DayKind = "normal" | "exams" | "vacation";
 
 export function dayKind(
   date: string,
-  vacation: { from: string; to: string } | null,
+  vacations: { from: string; to: string }[],
   deadlines: { date: string; type: string }[],
 ): DayKind {
-  if (vacation && date >= vacation.from && date <= vacation.to) return "vacation";
+  if (vacations.some((v) => date >= v.from && date <= v.to)) return "vacation";
   const examSoon = deadlines.some(
     (d) => d.type === "exam" && d.date >= date && daysUntil(d.date, date) <= 7,
   );
