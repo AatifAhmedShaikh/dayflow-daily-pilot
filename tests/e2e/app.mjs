@@ -214,4 +214,19 @@ test("timetable: two classes at the same time are flagged", async () => {
   expect(!errors.length, `page errors: ${errors.join(" | ")}`);
 });
 
+test("settings: weekend hours can be set apart from the week", async () => {
+  const { page, errors } = await open();
+  await page.goto(`${BASE}/settings`);
+  await settle(page);
+  await page.getByLabel("Different hours on weekends").check();
+  await page.getByLabel("Weekend wake").fill("09:30");
+  await page.waitForTimeout(800);
+  const ui = (await saved(page)).user_preferences[0].ui_preferences;
+  expect(
+    ui.weekendHours?.wake === "09:30" && ui.weekendHours?.sleep === "23:00",
+    JSON.stringify(ui.weekendHours),
+  );
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
 await run();

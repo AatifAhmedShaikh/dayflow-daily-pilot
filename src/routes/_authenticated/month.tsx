@@ -6,6 +6,7 @@ import { toastUndo } from "@/lib/undo";
 import { allSeries, seriesOn } from "@/lib/repeat";
 import { useTouchDrag } from "@/lib/touch-drag";
 import { zoneShift } from "@/lib/modes";
+import { dateLabel, nextOccurrence } from "@/lib/life";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
@@ -21,6 +22,7 @@ import {
   useCalendarEvents,
   useHolidays,
   usePlanTasks,
+  useOwn,
   useTaskMutations,
   useTasks,
   type Deadline,
@@ -97,6 +99,7 @@ function MonthPage() {
   const deadlines = useAllDeadlines();
   const planTasks = usePlanTasks();
   const taskM = useTaskMutations();
+  const specialDates = useOwn("special_dates");
   // repeating tasks further ahead than their copies reach, shown from the series itself
   const series = useQuery({
     queryKey: ["tasks", "series"],
@@ -138,6 +141,9 @@ function MonthPage() {
   }
 
   const chipsFor = (date: string): Chip[] => [
+    ...(specialDates.data ?? [])
+      .filter((d) => nextOccurrence(d.month, d.day, date) === date)
+      .map((d) => ({ id: `date:${d.id}`, title: dateLabel(d, date), colour: "rose", done: false })),
     ...holidaysOn(holidays.holidays, date).map((h) => ({
       id: h.id,
       title: h.title,

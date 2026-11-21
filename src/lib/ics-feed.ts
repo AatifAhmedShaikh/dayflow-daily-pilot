@@ -183,15 +183,18 @@ export function buildFeed(data: FeedData, now = new Date()): string {
       ]);
   }
 
-  // birthdays and other yearly dates, as repeating all-day events
+  // birthdays and other yearly dates, as repeating all-day events; 29 February is the
+  // last day of February in other years, as in the app
   const year = now.getUTCFullYear();
   for (const s of data.special ?? []) {
-    const y = [year, year - 1, year - 2, year - 3].find(
-      (n) => new Date(Date.UTC(n, s.month - 1, s.day)).getUTCDate() === s.day,
-    );
-    if (!y) continue;
-    const date = `${y}-${String(s.month).padStart(2, "0")}-${String(s.day).padStart(2, "0")}`;
-    event(`special-${s.id}`, s.title, [...allDay(date), "RRULE:FREQ=YEARLY"]);
+    const leap = s.month === 2 && s.day === 29;
+    const dayOf = leap ? new Date(Date.UTC(year, 2, 0)).getUTCDate() : s.day;
+    if (new Date(Date.UTC(year, s.month - 1, dayOf)).getUTCDate() !== dayOf) continue;
+    const date = `${year}-${String(s.month).padStart(2, "0")}-${String(dayOf).padStart(2, "0")}`;
+    event(`special-${s.id}`, s.title, [
+      ...allDay(date),
+      leap ? "RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" : "RRULE:FREQ=YEARLY",
+    ]);
   }
   lines.push("END:VCALENDAR");
   return `${lines.map(fold).join("\r\n")}\r\n`;

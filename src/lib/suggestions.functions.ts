@@ -16,7 +16,7 @@ import {
   withTravel,
   type SuggestionPrefs,
 } from "@/lib/scheduler";
-import { readUi, zoneShift } from "@/lib/modes";
+import { readUi, zoneShift, hoursOn } from "@/lib/modes";
 import { localTask } from "@/lib/zone";
 import {
   WEEKDAY_FULL,
@@ -171,8 +171,15 @@ export const planDay = createServerFn({ method: "POST" })
         if (r.error) throw dbError(r.error);
       }
 
-      const wake = fmtTime(profile.data?.wake_time) || "07:00";
-      const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
+      const ui = readUi(prefsRow.data?.ui_preferences);
+      const { wake, sleep } = hoursOn(
+        {
+          wake: fmtTime(profile.data?.wake_time) || "07:00",
+          sleep: fmtTime(profile.data?.sleep_time) || "23:00",
+        },
+        ui,
+        date,
+      );
       const sp = (prefsRow.data?.suggestion_preferences ?? {}) as Record<string, unknown>;
       const prefs: SuggestionPrefs = {
         study: sp["study"] !== false,
@@ -188,7 +195,6 @@ export const planDay = createServerFn({ method: "POST" })
       const nameOf = (k: string) => names.get(k) ?? categoryName(k);
 
       // on a trip: tasks and the fixed week in the time zone the person is in
-      const ui = readUi(prefsRow.data?.ui_preferences);
       const allTasks = (tasks.data ?? []).map((t) => (data.zone ? localTask(t, ui, data.zone) : t));
       const shift = data.zone ? zoneShift(ui, date, data.zone) : 0;
       const dayTasks = allTasks.filter((t) => t.date === date);

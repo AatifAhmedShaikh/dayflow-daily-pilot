@@ -160,6 +160,8 @@ export function acceptPlanChanges(
     now: number | null;
     wake: string;
     sleep: string;
+    /** waking hours for a date, when they differ by day (weekends) */
+    hours?: (date: string) => { wake: string; sleep: string };
     /** fixed classes and calendar events, per date */
     fixed: Record<string, Gap[]>;
     tasks: PlanTask[];
@@ -168,8 +170,11 @@ export function acceptPlanChanges(
 ): { answer: string; add: PlanAdd[]; move: PlanMove[]; edit: PlanEdit[]; dropped: number } {
   const parsed = PlanOut.safeParse(raw);
   if (!parsed.success) return { answer: "", add: [], move: [], edit: [], dropped: 0 };
-  const dayStart = toMinutes(ctx.wake);
-  const dayEnd = Math.max(dayStart + 60, toMinutes(ctx.sleep));
+  const waking = (date: string) => {
+    const h = ctx.hours?.(date) ?? ctx;
+    const start = toMinutes(h.wake);
+    return { start, end: Math.max(start + 60, toMinutes(h.sleep)) };
+  };
   const span = taskSpan;
   const taken: Record<string, (Gap & { id?: string })[]> = {};
   const busy = (date: string) =>
@@ -187,6 +192,7 @@ export function acceptPlanChanges(
     if (!clock) return null;
     const from = toMinutes(clock.time);
     const to = from + minutes;
+    const { start: dayStart, end: dayEnd } = waking(date);
     const earliest =
       date === ctx.today && ctx.now !== null ? Math.max(dayStart, ctx.now) : dayStart;
     if (from < earliest || to > dayEnd) return null;

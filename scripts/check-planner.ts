@@ -1807,7 +1807,11 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.equal((zoned.match(/SUMMARY:Lecture/g) ?? []).length, 15, "every Monday, -14 to +90 days");
   assert.ok(zoned.includes("LOCATION:Room 4"));
   assert.ok(zoned.includes("UID:block-lec-2026-11-02@dayflow"));
-  assert.ok(zoned.includes("DTSTART;VALUE=DATE:20240229"), "a leap day starts in a leap year");
+  assert.ok(
+    zoned.includes("DTSTART;VALUE=DATE:20260228") &&
+      zoned.includes("RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1"),
+    "29 February is the last day of February in other years",
+  );
   assert.ok(zoned.includes("DTSTART;VALUE=DATE:20260601") && zoned.includes("RRULE:FREQ=YEARLY"));
   const back = expandEvents(
     zoned,
@@ -2187,6 +2191,40 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.equal(
     intentionOn({ intention: null, intentions: kept }, "2026-11-20"),
     "Finish the essay",
+  );
+}
+
+// weekend hours: Saturday and Sunday only, and the plan checker keeps to them
+{
+  const { hoursOn } = await import("@/lib/modes");
+  const week = { wake: "07:00", sleep: "23:00" };
+  const ui = { weekendHours: { wake: "09:30", sleep: "00:30" } };
+  assert.deepEqual(hoursOn(week, ui, "2026-11-21"), ui.weekendHours, "Saturday");
+  assert.deepEqual(hoursOn(week, ui, "2026-11-23"), week, "Monday");
+  assert.deepEqual(hoursOn(week, { weekendHours: null }, "2026-11-22"), week, "unset");
+  const { acceptPlanChanges } = await import("@/lib/ai-validate");
+  const r = acceptPlanChanges(
+    {
+      add: [
+        { title: "Early run", date: "2026-11-22", start: "08:00", minutes: 30 },
+        { title: "Brunch", date: "2026-11-22", start: "10:00", minutes: 60 },
+      ],
+    },
+    {
+      today: "2026-11-20",
+      until: "2026-11-27",
+      now: null,
+      ...week,
+      hours: (d) => hoursOn(week, { weekendHours: { wake: "09:30", sleep: "23:30" } }, d),
+      fixed: {},
+      tasks: [],
+      allowed: new Set(["personal"]),
+    },
+  );
+  assert.deepEqual(
+    r.add.map((a) => a.title),
+    ["Brunch"],
+    "nothing before a Sunday lie-in",
   );
 }
 

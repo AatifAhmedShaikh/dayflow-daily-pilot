@@ -382,6 +382,7 @@ function SettingsPage() {
                   className={input}
                 />
               </label>
+              <WeekendHours wake={wake} sleep={sleep} />
               <TravelTime />
               <PlanningRhythm />
               <WeatherSetting />
@@ -2152,5 +2153,55 @@ function PronounPicker() {
         <option value="they">They / them</option>
       </select>
     </label>
+  );
+}
+
+/** Later mornings and nights on Saturday and Sunday, if they're different from the week. */
+function WeekendHours({ wake, sleep }: { wake: string; sleep: string }) {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const hours = ui.weekendHours;
+  return (
+    <div className="sm:col-span-2">
+      <label className="flex items-center gap-2 text-body-sm font-semibold">
+        <input
+          type="checkbox"
+          checked={!!hours}
+          onChange={(e) =>
+            updateUi.save({ weekendHours: e.target.checked ? { wake, sleep } : null })
+          }
+          className="size-4 accent-[var(--olive)]"
+        />
+        Different hours on weekends
+      </label>
+      {hours && (
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="field-label">Weekend wake</span>
+            <input
+              type="time"
+              value={hours.wake}
+              onChange={(e) =>
+                e.target.value &&
+                updateUi.save({ weekendHours: { ...hours, wake: e.target.value } })
+              }
+              className="field w-full"
+            />
+          </label>
+          <label className="block">
+            <span className="field-label">Weekend sleep</span>
+            <input
+              type="time"
+              value={hours.sleep}
+              onChange={(e) =>
+                e.target.value &&
+                updateUi.save({ weekendHours: { ...hours, sleep: e.target.value } })
+              }
+              className="field w-full"
+            />
+          </label>
+        </div>
+      )}
+    </div>
   );
 }

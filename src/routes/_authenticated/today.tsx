@@ -61,7 +61,7 @@ import { asBlocks, eventsOn } from "@/lib/calendar";
 import { holidaysOn } from "@/lib/holidays";
 import { readWellness, targetProgress } from "@/lib/wellness";
 import { categoryPayload, useCategories } from "@/lib/categories";
-import { MODES, shows, zoneShift } from "@/lib/modes";
+import { MODES, shows, zoneShift, hoursOn } from "@/lib/modes";
 import { deadlineRisks } from "@/lib/academics";
 import { analyzeMood, energyLevel, type MoodAction } from "@/lib/mood";
 import { callName, cheer, daySummary, greetingLine } from "@/lib/personal";
@@ -177,8 +177,14 @@ function TodayPage() {
     }
   }, [date, shutdownOpen]);
   const name = callName(profile.data);
-  const wake = fmtTime(profile.data?.wake_time) || "07:00";
-  const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
+  const { wake, sleep } = hoursOn(
+    {
+      wake: fmtTime(profile.data?.wake_time) || "07:00",
+      sleep: fmtTime(profile.data?.sleep_time) || "23:00",
+    },
+    ui,
+    date,
+  );
 
   // the timetable plus their own Google Calendar, if they've switched it on
   const calendarToday = useMemo(() => eventsOn(calendar.events, date), [calendar.events, date]);

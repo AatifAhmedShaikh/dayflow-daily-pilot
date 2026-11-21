@@ -8,7 +8,7 @@ import { energyLevel } from "@/lib/mood";
 import { callName } from "@/lib/personal";
 import { BUILTIN_KEYS, categoryName } from "@/lib/planner-rules";
 import { blocksForDate, freeGaps, taskSpan, withTravel, type Gap } from "@/lib/scheduler";
-import { readUi, zoneShift } from "@/lib/modes";
+import { readUi, zoneShift, hoursOn } from "@/lib/modes";
 import { localTask } from "@/lib/zone";
 import { crisisAnswer, localAnswer } from "@/lib/ask-local";
 import { ASK_LIMIT, ASK_WINDOW_MS, allowanceFrom } from "@/lib/ask-limit";
@@ -170,7 +170,8 @@ export const askPlanner = createServerFn({ method: "POST" })
         ...events,
       ];
       const dayTasks = allTasks.filter((t) => t.date === date && t.status !== "skipped");
-      const gaps = freeGaps(classes, dayTasks, wake, sleep, 15, {
+      const hours = hoursOn({ wake, sleep }, ui, date);
+      const gaps = freeGaps(classes, dayTasks, hours.wake, hours.sleep, 15, {
         busy: events,
         after: date === today ? now : null,
       });
@@ -236,6 +237,9 @@ export const askPlanner = createServerFn({ method: "POST" })
           role: ui.who ?? profile.data?.role ?? null,
           wake,
           sleep,
+          ...(ui.weekendHours
+            ? { weekend_wake: ui.weekendHours.wake, weekend_sleep: ui.weekendHours.sleep }
+            : {}),
           priorities: (profile.data?.priorities ?? []).map(nameOf),
           energy_today: energyLevel(mood.data?.energy),
         },
@@ -262,6 +266,7 @@ export const askPlanner = createServerFn({ method: "POST" })
       now,
       wake,
       sleep,
+      hours: (date) => hoursOn({ wake, sleep }, ui, date),
       fixed,
       tasks: allTasks,
       allowed: new Set(names.keys()),

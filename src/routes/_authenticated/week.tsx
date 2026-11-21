@@ -19,6 +19,7 @@ import {
   useCalendarEvents,
   useHolidays,
   useProfile,
+  useOwn,
   useTaskMutations,
   useTasks,
   useUi,
@@ -30,7 +31,8 @@ import { DayChips } from "@/components/dayflow/DayChips";
 import { holidaysOn } from "@/lib/holidays";
 import { asBlocks, eventsOn, isCalendarBlock } from "@/lib/calendar";
 import { blocksForDate, freeGaps } from "@/lib/scheduler";
-import { zoneShift } from "@/lib/modes";
+import { zoneShift, hoursOn } from "@/lib/modes";
+import { dateLabel, nextOccurrence } from "@/lib/life";
 import { clashes, useTouchDrag } from "@/lib/touch-drag";
 import {
   WEEKDAY_LABELS,
@@ -124,19 +126,38 @@ function WeekPage() {
   const calendar = useCalendarEvents(start, addDays(start, 7));
   const holidays = useHolidays(start, addDays(start, 7));
   const taskM = useTaskMutations();
+  const specialDates = useOwn("special_dates");
 
-  const wake = fmtTime(profile.data?.wake_time) || "07:00";
-  const sleep = fmtTime(profile.data?.sleep_time) || "23:00";
+  const weekHours = {
+    wake: fmtTime(profile.data?.wake_time) || "07:00",
+    sleep: fmtTime(profile.data?.sleep_time) || "23:00",
+  };
+  // the grid spans the earliest waking and the latest bedtime of the week
+  const wake = [weekHours.wake, ui.weekendHours?.wake ?? weekHours.wake].sort()[0]!;
+  const sleep = [weekHours.sleep, ui.weekendHours?.sleep ?? weekHours.sleep].sort()[1]!;
 
   const columns = days.map((date) => {
     const events = eventsOn(calendar.events, date);
-    const allDay = events.filter((e) => e.start === null);
+    // all-day events, and birthdays and other yearly dates that fall on the day
+    const allDay = [
+      ...(specialDates.data ?? [])
+        .filter((d) => nextOccurrence(d.month, d.day, date) === date)
+        .map((d) => ({
+          id: `date:${d.id}`,
+          title: dateLabel(d, date),
+          location: null,
+          start: null,
+          end: null,
+        })),
+      ...events.filter((e) => e.start === null),
+    ];
     const dayBlocks = [
       ...blocksForDate(blocks.data ?? [], date, zoneShift(ui, date)),
       ...asBlocks(events, date),
     ];
     const dayTasks = (tasks.data ?? []).filter((t) => t.date === date);
-    const gaps = freeGaps(dayBlocks, dayTasks, wake, sleep, 40);
+    const hours = hoursOn(weekHours, ui, date);
+    const gaps = freeGaps(dayBlocks, dayTasks, hours.wake, hours.sleep, 40);
     const freeMinutes = gaps.reduce((s, g) => s + (g.end - g.start), 0);
     const timed: Item[] = [
       ...dayBlocks.map((b) => ({

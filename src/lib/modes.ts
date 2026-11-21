@@ -3,7 +3,7 @@ import type { Pronouns } from "@/lib/personal";
 import { readAlarms, type Alarm } from "@/lib/alarms";
 import type { HeatmapActivity } from "@/lib/analytics";
 import { readYearCalendars, type YearCalendar } from "@/lib/year-calendar";
-import { deviceZone, zoneOffset } from "@/lib/time";
+import { deviceZone, weekdayOf, zoneOffset } from "@/lib/time";
 
 /** An intention over a month, or a stretch of dates such as a term. */
 export type LongGoal = {
@@ -118,6 +118,8 @@ export type UiPrefs = {
   routines: Routine[];
   /** achievements and XP: shown at all, and whether unlocking one pops up a note */
   rewards: { on: boolean; notify: boolean };
+  /** different waking hours on Saturday and Sunday; the same as the week when unset */
+  weekendHours: { wake: string; sleep: string } | null;
   /** days off, any number of them: routines rest unless they're set to run on vacation */
   vacations: { from: string; to: string }[];
   /** how they'd like to be referred to, if they've said */
@@ -280,6 +282,13 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
     who: WHO.some((w) => w.key === r.who) ? (r.who as Who) : null,
     gender: GENDERS.some((g) => g.key === r.gender) ? (r.gender as Gender) : null,
+    weekendHours:
+      typeof r.weekendHours?.wake === "string" &&
+      typeof r.weekendHours?.sleep === "string" &&
+      /^\d{2}:\d{2}$/.test(r.weekendHours.wake) &&
+      /^\d{2}:\d{2}$/.test(r.weekendHours.sleep)
+        ? { wake: r.weekendHours.wake, sleep: r.weekendHours.sleep }
+        : null,
     // one vacation was kept before there could be several; it joins the list
     vacations: [...(Array.isArray(r.vacations) ? r.vacations : []), r.vacation]
       .filter(
@@ -425,4 +434,14 @@ export function intentionOn(ui: Pick<UiPrefs, "intention" | "intentions">, date:
   return ui.intention?.date === date
     ? ui.intention.text
     : (ui.intentions.find((x) => x.date === date)?.text ?? null);
+}
+
+/** Waking hours on a date: the weekend ones on Saturday and Sunday, when they're set. */
+export function hoursOn(
+  week: { wake: string; sleep: string },
+  ui: Pick<UiPrefs, "weekendHours">,
+  date: string,
+): { wake: string; sleep: string } {
+  const d = weekdayOf(date);
+  return ui.weekendHours && (d === 0 || d === 6) ? ui.weekendHours : week;
 }
