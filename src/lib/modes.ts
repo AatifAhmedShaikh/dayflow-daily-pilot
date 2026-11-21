@@ -118,6 +118,8 @@ export type UiPrefs = {
   routines: Routine[];
   /** achievements and XP: shown at all, and whether unlocking one pops up a note */
   rewards: { on: boolean; notify: boolean };
+  /** timetables shared with them that they follow: the classes added from each, by key */
+  linkedTimetables: { token: string; name: string; keys: string[] }[];
   /** different waking hours on Saturday and Sunday; the same as the week when unset */
   weekendHours: { wake: string; sleep: string } | null;
   /** days off, any number of them: routines rest unless they're set to run on vacation */
@@ -282,6 +284,20 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
     who: WHO.some((w) => w.key === r.who) ? (r.who as Who) : null,
     gender: GENDERS.some((g) => g.key === r.gender) ? (r.gender as Gender) : null,
+    linkedTimetables: (Array.isArray(r.linkedTimetables) ? r.linkedTimetables : [])
+      .filter(
+        (x) =>
+          typeof x?.token === "string" &&
+          /^[0-9a-f]{64}$/.test(x.token) &&
+          typeof x.name === "string" &&
+          Array.isArray(x.keys),
+      )
+      .map((x) => ({
+        token: x.token,
+        name: x.name.slice(0, 80),
+        keys: x.keys.filter((k) => typeof k === "string").slice(0, 300),
+      }))
+      .slice(0, 10),
     weekendHours:
       typeof r.weekendHours?.wake === "string" &&
       typeof r.weekendHours?.sleep === "string" &&

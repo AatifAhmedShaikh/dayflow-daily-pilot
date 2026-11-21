@@ -98,3 +98,29 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
 $$;
 REVOKE ALL ON FUNCTION public.calendar_feed(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.calendar_feed(text) TO anon, authenticated;
+
+-- A shared timetable carries each class's term, so the people following it get it too.
+CREATE OR REPLACE FUNCTION public.shared_timetable(share_token text) RETURNS json
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  WITH s AS (
+    SELECT user_id FROM public.shared_timetables
+    WHERE share_token ~ '^[0-9a-f]{64}$' AND token = share_token
+  )
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM s) THEN NULL ELSE json_build_object(
+    'name', (
+      SELECT split_part(COALESCE(NULLIF(trim(p.preferred_name), ''), NULLIF(trim(p.name), ''), 'Someone'), ' ', 1)
+      FROM public.profiles p WHERE p.id = (SELECT user_id FROM s)
+    ),
+    'blocks', COALESCE((
+      SELECT json_agg(json_build_object(
+        'title', b.title, 'weekday', b.weekday,
+        'start', to_char(b.start_time, 'HH24:MI'), 'end', to_char(b.end_time, 'HH24:MI'),
+        'type', b.type, 'location', b.location, 'rotation', b.rotation,
+        'starts_on', b.starts_on, 'ends_on', b.ends_on
+      ) ORDER BY b.weekday, b.start_time)
+      FROM public.timetable_blocks b, s WHERE b.user_id = s.user_id
+    ), '[]'::json)
+  ) END
+$$;
+REVOKE ALL ON FUNCTION public.shared_timetable(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.shared_timetable(text) TO anon, authenticated;

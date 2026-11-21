@@ -17,6 +17,7 @@ import {
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
 import { ShareDay } from "@/components/dayflow/ShareDay";
+import { followShared } from "@/lib/shared-timetable";
 import { signOut, useAuth } from "@/hooks/useAuth";
 import {
   useBlockMutations,
@@ -404,6 +405,7 @@ function SettingsPage() {
               </div>
               {drafts.some((b) => b.id) && <ShareDay />}
             </div>
+            <LinkedTimetables />
             <TimetableEditor
               blocks={drafts}
               onChange={(i, patch) =>
@@ -2203,5 +2205,72 @@ function WeekendHours({ wake, sleep }: { wake: string; sleep: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Timetables someone shared that this person added: bring in their changes, or let go. */
+function LinkedTimetables() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!ui.linkedTimetables.length) return null;
+  const update = async (token: string, keys: string[]) => {
+    setBusy(token);
+    try {
+      const r = await followShared(token, keys);
+      if (!r) {
+        toast.error("That timetable isn't shared any more. Your classes from it stay as they are.");
+        return;
+      }
+      updateUi.save((cur) => ({
+        linkedTimetables: cur.linkedTimetables.map((x) =>
+          x.token === token ? { ...x, name: r.name, keys: r.keys } : x,
+        ),
+      }));
+      await qc.invalidateQueries({ queryKey: ["blocks"] });
+      toast.success(
+        r.added || r.removed
+          ? `Updated from ${r.name}'s timetable: ${r.added} added, ${r.removed} taken out.`
+          : `Already up to date with ${r.name}'s timetable.`,
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <ul className="mt-3 space-y-1.5" aria-label="Timetables shared with you">
+      {ui.linkedTimetables.map((t) => (
+        <li
+          key={t.token}
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-ink/4 px-3 py-2 text-body-sm"
+        >
+          <span className="mr-auto">
+            From <span className="font-semibold">{t.name}</span>'s shared timetable
+          </span>
+          <button
+            type="button"
+            disabled={busy === t.token}
+            onClick={() => void update(t.token, t.keys)}
+            className="font-semibold underline"
+          >
+            {busy === t.token ? "Updating…" : "Update"}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updateUi.save((cur) => ({
+                linkedTimetables: cur.linkedTimetables.filter((x) => x.token !== t.token),
+              }))
+            }
+            className="text-inksoft underline"
+          >
+            Stop following
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

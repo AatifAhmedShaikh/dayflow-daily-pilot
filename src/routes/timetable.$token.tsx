@@ -4,20 +4,9 @@ import { toast } from "sonner";
 
 import { DFButton } from "@/components/dayflow/Button";
 import { supabase } from "@/integrations/supabase/client";
-import type { Json } from "@/integrations/supabase/types";
+import { useUi, useUpdateUi } from "@/lib/api";
+import { followShared, readShared } from "@/lib/shared-timetable";
 import { WEEKDAY_FULL } from "@/lib/time";
-import { dbError } from "@/lib/errors";
-
-type SharedBlock = {
-  title: string;
-  weekday: number;
-  start: string;
-  end: string;
-  type: "class" | "lecture" | "meeting" | "office_hours" | "other";
-  location: string | null;
-  rotation: Json | null;
-};
-type SharedTimetable = { name: string; blocks: SharedBlock[] };
 
 export const Route = createFileRoute("/timetable/$token")({
   ssr: false,
@@ -37,48 +26,34 @@ function SharedTimetablePage() {
   const week = useQuery({
     queryKey: ["shared-timetable", token],
     retry: 1,
-    queryFn: async () => {
-      if (!/^[0-9a-f]{64}$/.test(token)) return null;
-      const { data, error } = await supabase.rpc("shared_timetable", { share_token: token });
-      if (error) throw dbError(error);
-      return (data as SharedTimetable | null) ?? null;
-    },
+    queryFn: () => readShared(token),
   });
   const session = useQuery({
     queryKey: ["session-user"],
     queryFn: async () => (await supabase.auth.getSession()).data.session?.user.id ?? null,
   });
-  // copies the classes into your own fixed week, skipping any you already have
+  // adds the classes to your own fixed week, skipping any you already have, and remembers
+  // the link so later changes to it can be brought in from Settings
+  const updateUi = useUpdateUi();
+  const { ui } = useUi();
   const copy = useMutation({
-    mutationFn: async (blocks: SharedBlock[]) => {
-      const uid = session.data!;
-      const mine = await supabase.from("timetable_blocks").select("title,weekday,start_time");
-      if (mine.error) throw dbError(mine.error);
-      const have = new Set(
-        (mine.data ?? []).map((b) => `${b.title}|${b.weekday}|${b.start_time.slice(0, 5)}`),
-      );
-      const rows = blocks
-        .filter((b) => !have.has(`${b.title}|${b.weekday}|${b.start}`))
-        .map((b) => ({
-          user_id: uid,
-          title: b.title.slice(0, 120),
-          weekday: b.weekday,
-          start_time: b.start,
-          end_time: b.end,
-          type: b.type,
-          location: b.location,
-          rotation: b.rotation,
-          locked: true,
-        }));
-      if (rows.length) {
-        const { error } = await supabase.from("timetable_blocks").insert(rows);
-        if (error) throw dbError(error);
-      }
-      return rows.length;
+    mutationFn: async () => {
+      const linked = ui.linkedTimetables.find((x) => x.token === token);
+      const r = await followShared(token, linked?.keys ?? []);
+      if (!r) throw new Error("This link isn't shared any more.");
+      updateUi.save((cur) => ({
+        linkedTimetables: [
+          ...cur.linkedTimetables.filter((x) => x.token !== token),
+          { token, name: r.name, keys: r.keys },
+        ],
+      }));
+      return r.added;
     },
     onSuccess: (n) =>
       toast.success(
-        n ? `Added ${n} to your fixed week.` : "You already have all of these in your week.",
+        n
+          ? `Added ${n} to your fixed week. Changes to this timetable can be brought in from Settings.`
+          : "You already have all of these in your week.",
       ),
     onError: (e) => toast.error(e.message),
   });
@@ -118,7 +93,7 @@ function SharedTimetablePage() {
               {session.data ? (
                 <DFButton
                   disabled={copy.isPending || !w.blocks.length}
-                  onClick={() => copy.mutate(w.blocks)}
+                  onClick={() => copy.mutate()}
                 >
                   {copy.isPending ? "Adding…" : "Add these to my week"}
                 </DFButton>

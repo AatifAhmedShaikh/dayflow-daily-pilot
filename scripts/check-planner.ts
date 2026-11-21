@@ -2228,6 +2228,34 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   );
 }
 
+// following a shared timetable: their changes come in, your own edits stay
+{
+  const { blockKey, sharedChanges } = await import("@/lib/shared-timetable");
+  const b = (title: string, start: string) => ({
+    title,
+    weekday: 1,
+    start,
+    end: "11:00",
+    type: "class" as const,
+    location: null,
+    rotation: null,
+  });
+  const added = [b("Physics", "10:00"), b("Maths", "09:00")].map(blockKey);
+  const own = [
+    { id: "p", key: added[0]! },
+    { id: "m", key: blockKey({ ...b("Maths", "09:00"), location: "Room 2" }) },
+    { id: "mine", key: blockKey(b("Gym", "07:00")) },
+  ];
+  const r = sharedChanges(own, [b("Physics", "10:30"), b("Maths", "09:00")], added);
+  assert.deepEqual(r.gone, ["p"], "Physics moved: the old copy goes");
+  assert.deepEqual(
+    r.add.map((x) => `${x.title} ${x.start}`),
+    ["Physics 10:30"],
+    "the moved class comes in; Maths you changed yourself stays as you have it",
+  );
+  assert.equal(sharedChanges([], [b("Physics", "10:00")], []).add.length, 1, "first time: all");
+}
+
 // a block with a term rests outside it
 {
   const { blockOn } = await import("@/lib/scheduler");
