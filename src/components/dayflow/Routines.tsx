@@ -18,6 +18,7 @@ import { partOfDay, type Routine } from "@/lib/modes";
 import { notificationPermission, notify } from "@/lib/notify";
 import {
   dayKind,
+  doneSteps,
   during,
   nextStep,
   readStep,
@@ -55,10 +56,10 @@ export function useRun(list: Checklist, date: string) {
   const runs = useChecklistRuns(date);
   const items = checklistItems(list);
   const run = (runs.data ?? []).find((r) => r.checklist_id === list.id);
-  const done = new Set(Array.isArray(run?.done) ? (run.done as number[]) : []);
+  const done = doneSteps(items, run?.done);
   const save = (next: Set<number>) =>
     m.tick.mutate(
-      { checklist_id: list.id, date, done: [...next].sort((a, b) => a - b) },
+      { checklist_id: list.id, date, done: [...next].sort((a, b) => a - b).map((i) => items[i]!) },
       {
         onSuccess: () => {
           if (next.size === items.length && items.length) toast.success(`${list.title}: all done.`);
@@ -296,7 +297,9 @@ export function TodayRoutines({
       (r) => (r.moved?.date === date ? r.moved.when : r.when) === part && runsOn(r, date, kind),
     )
     .flatMap((r) => {
-      const list = (lists.data ?? []).find((c) => c.title === r.title && c.active);
+      // the version marked in use, else the newest, as the Checklists page shows it
+      const versions = (lists.data ?? []).filter((c) => c.title === r.title);
+      const list = versions.find((c) => c.active) ?? versions[versions.length - 1];
       return list ? [{ r, list }] : [];
     });
   if (!due.length) return null;

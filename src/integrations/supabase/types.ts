@@ -1150,7 +1150,7 @@ export type Database = {
         Returns: undefined;
       };
       finish_live_task: {
-        Args: { task_uuid: string };
+        Args: { task_uuid: string; finished_at?: string };
         Returns: {
           category: Database["public"]["Enums"]["activity_category"];
           category_key: string | null;

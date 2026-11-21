@@ -1,15 +1,52 @@
 import type { Routine } from "@/lib/modes";
 import { addDays, daysUntil, weekdayOf } from "@/lib/time";
 
-/** One line of a routine. "Stretch (5 min)" gives the step a five-minute limit. */
+/**
+ * One line of a routine. A time at the end or the start gives the step a limit:
+ * "Stretch (5 min)", "Stretch 10 mins", "(5m) Stretch", "5m: Stretch", "10 min Stretch".
+ * A bare "m" counts only in brackets or before a colon, so "Swim 400m" stays a distance.
+ */
 export type RoutineStep = { title: string; minutes: number | null };
-const LIMIT = /\s*\((\d{1,3})\s*min(?:ute)?s?\)\s*$/i;
+const ANY = String.raw`\s*(?:m|mins?|minutes?)\.?\s*`;
+const MIN = String.raw`\s*(?:mins?|minutes?)\.?\s*`;
+const FORMS = [
+  String.raw`\((\d{1,3})${ANY}\)$`,
+  String.raw`(?:^|\s)(\d{1,3})${MIN}$`,
+  String.raw`^\((\d{1,3})${ANY}\)`,
+  String.raw`^(\d{1,3})${ANY}[:\-–—]`,
+  String.raw`^(\d{1,3})${MIN}(?=\s)`,
+].map((f) => new RegExp(f, "i"));
+const EDGES = /^[\s:\-–—]+|[\s:\-–—]+$/g;
 
 export function readStep(text: string): RoutineStep {
-  const m = text.match(LIMIT);
-  return m
-    ? { title: text.slice(0, m.index).trim(), minutes: Math.min(240, Math.max(1, Number(m[1]))) }
-    : { title: text.trim(), minutes: null };
+  const t = text.trim();
+  for (const form of FORMS) {
+    const m = t.match(form);
+    if (!m) continue;
+    const title = (t.slice(0, m.index) + t.slice(m.index! + m[0].length)).replace(EDGES, "");
+    if (title) return { title, minutes: Math.min(240, Math.max(1, Number(m[1]))) };
+  }
+  return { title: t, minutes: null };
+}
+
+/**
+ * Which steps are ticked, as positions in the list. Ticks are kept as the steps' text, so
+ * adding, removing or reordering steps leaves them on the right ones; ticks saved by
+ * position (before this) still read.
+ */
+export function doneSteps(items: string[], saved: unknown): Set<number> {
+  const out = new Set<number>();
+  if (!Array.isArray(saved)) return out;
+  for (const d of saved) {
+    const i =
+      typeof d === "number"
+        ? d < items.length
+          ? d
+          : -1
+        : items.findIndex((t, k) => t === d && !out.has(k));
+    if (i >= 0) out.add(i);
+  }
+  return out;
 }
 
 /** Normal days, exam weeks (the seven days up to an exam) and vacation, which wins. */

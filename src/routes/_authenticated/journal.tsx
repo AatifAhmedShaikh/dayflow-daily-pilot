@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen, ImagePlus, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
@@ -43,9 +43,14 @@ function JournalPage() {
   const today = isoDate();
   const [date, setDate] = useState(today);
   const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(60);
+  // a year at a time; going back further than that reads further back, so an older
+  // entry is always on screen before it can be written over
+  const [years, setYears] = useState(1);
+  const reach = Math.max(years, Math.ceil(-daysUntil(date, today) / 365) || 1);
   const entries = useOwn("journal_entries", {
     column: "date",
-    from: addDays(today, -365),
+    from: addDays(today, -365 * reach),
     to: today,
   });
   const entry = (entries.data ?? []).find((e) => e.date === date);
@@ -72,7 +77,7 @@ function JournalPage() {
             </DFButton>
           )}
         </div>
-        <EntryEditor key={`${date}-${entry?.updated_at ?? ""}`} date={date} entry={entry} />
+        <EntryEditor key={date} date={date} entry={entry} />
 
         <section className="space-y-3" aria-label="Earlier entries">
           <div className="flex flex-wrap items-center gap-2">
@@ -80,7 +85,10 @@ function JournalPage() {
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setShown(60);
+              }}
               placeholder="Search your journal"
               aria-label="Search your journal"
               className="field-sm w-full sm:w-64"
@@ -95,7 +103,7 @@ function JournalPage() {
             </EmptyState>
           ) : (
             <ul className="card divide-y divide-line">
-              {past.slice(0, 60).map((e) => (
+              {past.slice(0, shown).map((e) => (
                 <li key={e.id}>
                   <button
                     type="button"
@@ -113,6 +121,22 @@ function JournalPage() {
               ))}
             </ul>
           )}
+          <div className="flex justify-center">
+            {past.length > shown ? (
+              <DFButton variant="quiet" size="sm" onClick={() => setShown(shown + 60)}>
+                Show more
+              </DFButton>
+            ) : (
+              <DFButton
+                variant="quiet"
+                size="sm"
+                disabled={entries.isFetching}
+                onClick={() => setYears(reach + 1)}
+              >
+                {entries.isFetching ? "Looking…" : "Look back another year"}
+              </DFButton>
+            )}
+          </div>
         </section>
       </div>
     </AppShell>
@@ -125,7 +149,14 @@ function EntryEditor({ date, entry }: { date: string; entry: Entry | undefined }
   const [gratitude, setGratitude] = useState(entry?.gratitude ?? "");
   const [body, setBody] = useState(entry?.body ?? "");
   const [uploading, setUploading] = useState(false);
+  const [status, setStatus] = useState<"" | "saving" | "saved" | "kept">("");
   const photos = entry?.photos ?? [];
+  // what's typed is saved a second after typing stops, and straight away when the page is
+  // left, the app is put away or the tab is closed; nothing waits for a tap elsewhere
+  const latest = useRef({ gratitude, body });
+  const dirty = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flush = useRef(() => {});
   const prompt =
     PROMPTS[((daysUntil(date, "2026-01-01") % PROMPTS.length) + PROMPTS.length) % PROMPTS.length]!;
 
@@ -138,6 +169,49 @@ function EntryEditor({ date, entry }: { date: string; entry: Entry | undefined }
       ...patch,
       updated_at: new Date().toISOString(),
     });
+
+  flush.current = () => {
+    clearTimeout(timer.current);
+    if (!dirty.current) return;
+    const sent = latest.current;
+    setStatus(navigator.onLine ? "saving" : "kept");
+    void save(sent).then(
+      () => {
+        const now = latest.current;
+        if (now.gratitude !== sent.gratitude || now.body !== sent.body) return;
+        dirty.current = false;
+        setStatus("saved");
+      },
+      () => setStatus(""),
+    );
+  };
+  const typed = (next: Partial<{ gratitude: string; body: string }>) => {
+    latest.current = { ...latest.current, ...next };
+    dirty.current = true;
+    setStatus("");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => flush.current(), 1000);
+  };
+
+  // a save from elsewhere shows here, unless something typed here hasn't been saved yet
+  useEffect(() => {
+    if (dirty.current) return;
+    setGratitude(entry?.gratitude ?? "");
+    setBody(entry?.body ?? "");
+    latest.current = { gratitude: entry?.gratitude ?? "", body: entry?.body ?? "" };
+  }, [entry?.gratitude, entry?.body]);
+
+  useEffect(() => {
+    const now = () => flush.current();
+    const hidden = () => document.visibilityState === "hidden" && now();
+    window.addEventListener("pagehide", now);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", now);
+      document.removeEventListener("visibilitychange", hidden);
+      now();
+    };
+  }, []);
 
   const signed = useQuery({
     queryKey: ["journal-photos", photos],
@@ -199,8 +273,11 @@ function EntryEditor({ date, entry }: { date: string; entry: Entry | undefined }
           rows={3}
           maxLength={1000}
           value={gratitude}
-          onChange={(e) => setGratitude(e.target.value)}
-          onBlur={() => gratitude !== (entry?.gratitude ?? "") && save({ gratitude })}
+          onChange={(e) => {
+            setGratitude(e.target.value);
+            typed({ gratitude: e.target.value });
+          }}
+          onBlur={() => flush.current()}
           className="field h-auto w-full py-2"
         />
       </label>
@@ -210,11 +287,23 @@ function EntryEditor({ date, entry }: { date: string; entry: Entry | undefined }
           rows={6}
           maxLength={20000}
           value={body}
-          onChange={(e) => setBody(e.target.value)}
-          onBlur={() => body !== (entry?.body ?? "") && save({ body })}
+          onChange={(e) => {
+            setBody(e.target.value);
+            typed({ body: e.target.value });
+          }}
+          onBlur={() => flush.current()}
           placeholder="Write as much or as little as you like."
           className="field h-auto w-full py-2"
         />
+        <span aria-live="polite" className="mt-1 block min-h-5 text-meta text-inksoft">
+          {status === "saving"
+            ? "Saving…"
+            : status === "saved"
+              ? "Saved"
+              : status === "kept"
+                ? "Kept on this device. It's sent when you're back online."
+                : ""}
+        </span>
       </label>
       <div>
         <span className="field-label">Photos</span>

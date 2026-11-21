@@ -673,33 +673,34 @@ export function useMoods(fromDate: string, toDate: string) {
   });
 }
 
+export const MOOD_SAVE = ["moods", "save"] as const;
+export type MoodSave = {
+  date: string;
+  score: number;
+  note?: string | null;
+  /** 1 low, 3 medium, 5 high; left as it was when not given */
+  energy?: number;
+};
+export async function saveMood({ date, score, note, energy }: MoodSave) {
+  const uid = await currentUserId();
+  return unwrap(
+    await supabase
+      .from("mood_entries")
+      .upsert(
+        { user_id: uid, date, score, note: note ?? null, ...(energy ? { energy } : {}) },
+        { onConflict: "user_id,date" },
+      )
+      .select()
+      .single(),
+  );
+}
+
 export function useLogMood() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      date,
-      score,
-      note,
-      energy,
-    }: {
-      date: string;
-      score: number;
-      note?: string | null;
-      /** 1 low, 3 medium, 5 high; left as it was when not given */
-      energy?: number;
-    }) => {
-      const uid = await currentUserId();
-      return unwrap(
-        await supabase
-          .from("mood_entries")
-          .upsert(
-            { user_id: uid, date, score, note: note ?? null, ...(energy ? { energy } : {}) },
-            { onConflict: "user_id,date" },
-          )
-          .select()
-          .single(),
-      );
-    },
+    // kept and sent later when there's no signal, like tasks
+    mutationKey: MOOD_SAVE,
+    mutationFn: saveMood,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["moods"] }),
   });
 }
@@ -719,31 +720,32 @@ export function useHabits(fromDate: string, toDate: string) {
   });
 }
 
+export const HABIT_SAVE = ["log-habit"] as const;
+export type HabitSave = {
+  date: string;
+  /** water, exercise, sleep, or target:<id> for one you added */
+  type: string;
+  value: number;
+};
+export async function saveHabit({ date, type, value }: HabitSave) {
+  const uid = await currentUserId();
+  return unwrap(
+    await supabase
+      .from("habit_logs")
+      .upsert({ user_id: uid, date, type, value }, { onConflict: "user_id,date,type" })
+      .select()
+      .single(),
+  );
+}
+
 export function useLogHabit() {
   const qc = useQueryClient();
   return useMutation({
-    // taps run one after another so a fast +,+,+ can never land out of order
-    mutationKey: ["log-habit"],
+    // taps run one after another so a fast +,+,+ can never land out of order; kept and
+    // sent later when there's no signal, like tasks
+    mutationKey: HABIT_SAVE,
     scope: { id: "habits" },
-    mutationFn: async ({
-      date,
-      type,
-      value,
-    }: {
-      date: string;
-      /** water, exercise, sleep, or target:<id> for one you added */
-      type: string;
-      value: number;
-    }) => {
-      const uid = await currentUserId();
-      return unwrap(
-        await supabase
-          .from("habit_logs")
-          .upsert({ user_id: uid, date, type, value }, { onConflict: "user_id,date,type" })
-          .select()
-          .single(),
-      );
-    },
+    mutationFn: saveHabit,
     onMutate: async (row) => {
       await qc.cancelQueries({ queryKey: ["habits"] });
       const previous = qc.getQueriesData<Habit[]>({ queryKey: ["habits"] });
@@ -768,7 +770,7 @@ export function useLogHabit() {
       toast.error(error.message);
     },
     onSettled: () => {
-      if (qc.isMutating({ mutationKey: ["log-habit"] }) <= 1)
+      if (qc.isMutating({ mutationKey: HABIT_SAVE }) <= 1)
         qc.invalidateQueries({ queryKey: ["habits"] });
     },
   });
@@ -833,7 +835,11 @@ export function useDeadlineMutations() {
   };
 }
 
-/** Replaces the unfinished sessions of a study plan with a freshly computed set. */
+/**
+ * Replaces the unfinished sessions of a study plan with a freshly computed set. Sessions
+ * changed since they were made (renamed, moved, given notes or steps) are kept, and no
+ * new session goes on a day that has one, so re-planning never undoes your edits.
+ */
 export function useSavePlan() {
   const qc = useQueryClient();
   const { ui } = useUi();
@@ -846,26 +852,53 @@ export function useSavePlan() {
       rows: Omit<Insert<"tasks">, "user_id" | "deadline_id">[];
     }) => {
       const uid = await currentUserId();
-      const cleared = await supabase
-        .from("tasks")
-        .delete()
-        .eq("deadline_id", deadlineId)
-        .eq("status", "planned")
-        .gte("date", isoDate());
-      if (cleared.error) throw dbError(cleared.error);
-      if (!rows.length) return [];
-      return unwrap(
+      const open = unwrap(
         await supabase
           .from("tasks")
-          .insert(rows.map((r) => ({ ...withZone(r, ui), user_id: uid, deadline_id: deadlineId })))
-          .select(),
+          .select("id,date,description,steps,created_at,updated_at")
+          .eq("deadline_id", deadlineId)
+          .eq("status", "planned")
+          .gte("date", isoDate()),
       );
+      const kept = open.filter(editedSession);
+      const gone = open.filter((t) => !kept.includes(t)).map((t) => t.id);
+      if (gone.length) {
+        const cleared = await supabase.from("tasks").delete().in("id", gone);
+        if (cleared.error) throw dbError(cleared.error);
+      }
+      const taken = new Set(kept.map((t) => t.date));
+      const fresh = rows.filter((r) => !taken.has(r.date));
+      const added = fresh.length
+        ? unwrap(
+            await supabase
+              .from("tasks")
+              .insert(
+                fresh.map((r) => ({ ...withZone(r, ui), user_id: uid, deadline_id: deadlineId })),
+              )
+              .select(),
+          )
+        : [];
+      return { added: added.length, kept: kept.length };
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["tasks"] });
       qc.invalidateQueries({ queryKey: ["balance"] });
     },
   });
+}
+
+/** A planned session someone has changed since it was made. */
+export function editedSession(t: {
+  description: string | null;
+  steps: unknown;
+  created_at: string;
+  updated_at: string;
+}) {
+  return (
+    !!t.description?.trim() ||
+    (Array.isArray(t.steps) && t.steps.length > 0) ||
+    Date.parse(t.updated_at) - Date.parse(t.created_at) > 60_000
+  );
 }
 
 export function usePlanTasks() {
@@ -1335,7 +1368,7 @@ export function useChecklistMutations() {
       onError: fail,
     }),
     tick: useMutation({
-      mutationFn: async (row: { checklist_id: string; date: string; done: number[] }) => {
+      mutationFn: async (row: { checklist_id: string; date: string; done: string[] }) => {
         const uid = await currentUserId();
         return unwrap(
           await supabase

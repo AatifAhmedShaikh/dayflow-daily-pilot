@@ -2006,6 +2006,24 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.equal(funFactFor("2026-10-30"), funFactFor("2026-10-30"), "the same all day");
 }
 
+// re-saving a study plan keeps the sessions someone changed
+{
+  const { editedSession } = await import("@/lib/api");
+  const made = "2026-11-01T10:00:00.000Z";
+  const plain = { description: null, steps: [], created_at: made, updated_at: made };
+  assert.ok(!editedSession(plain), "untouched");
+  assert.ok(
+    !editedSession({ ...plain, updated_at: "2026-11-01T10:00:30.000Z" }),
+    "saved twice at once",
+  );
+  assert.ok(
+    editedSession({ ...plain, updated_at: "2026-11-02T08:00:00.000Z" }),
+    "moved or renamed later",
+  );
+  assert.ok(editedSession({ ...plain, description: "Past papers" }), "notes");
+  assert.ok(editedSession({ ...plain, steps: [{ id: "a", title: "Q1", done: false }] }), "steps");
+}
+
 // routines: step time limits, exam weeks, vacation, the next step and their history
 {
   const { dayKind, nextStep, readStep, routineHistory, runsOn } = await import("@/lib/routines");
@@ -2013,6 +2031,34 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
   assert.deepEqual(readStep("Study block (25 minutes)"), { title: "Study block", minutes: 25 });
   assert.deepEqual(readStep("Squat 3 × 8"), { title: "Squat 3 × 8", minutes: null });
   assert.deepEqual(readStep("Read (0 min)"), { title: "Read", minutes: 1 }, "at least a minute");
+  for (const [text, title, minutes] of [
+    ["Stretch (5m)", "Stretch", 5],
+    ["Stretch - 10 mins", "Stretch", 10],
+    ["Plan the day 15 min.", "Plan the day", 15],
+    ["5 min: Stretch", "Stretch", 5],
+    ["10m: Stretch", "Stretch", 10],
+    ["10 min Stretch", "Stretch", 10],
+    ["Swim 400m", "Swim 400m", null],
+    ["100m sprints", "100m sprints", null],
+    ["(20 min) Read", "Read", 20],
+    ["Walk 2 miles", "Walk 2 miles", null],
+    ["Room 101m", "Room 101m", null],
+    ["Mom call", "Mom call", null],
+    ["30 min", "30 min", null],
+  ] as const)
+    assert.deepEqual(readStep(text), { title, minutes }, text);
+
+  const { doneSteps } = await import("@/lib/routines");
+  const list = ["Water", "Stretch (5 min)", "Read"];
+  assert.deepEqual([...doneSteps(list, ["Read", "Water"])].sort(), [0, 2], "by text");
+  assert.deepEqual(
+    [...doneSteps(["Read", "Water", "Stretch (5 min)"], ["Read", "Water"])].sort(),
+    [0, 1],
+    "reordered",
+  );
+  assert.deepEqual([...doneSteps(list, [1, 7])], [1], "old ticks by position still read");
+  assert.deepEqual([...doneSteps(["A", "A"], ["A"])], [0], "a repeated step ticks once");
+  assert.deepEqual([...doneSteps(list, null)], []);
 
   const exams = [
     { date: "2026-11-10", type: "exam" },

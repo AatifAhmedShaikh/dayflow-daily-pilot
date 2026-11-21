@@ -44,7 +44,7 @@ export const Route = createFileRoute("/_authenticated/checklists")({
   component: ChecklistsPage,
 });
 
-// "(5 min)" at the end of a step gives it a time limit when the routine runs
+// a time on a step, like "(5 min)" at the end or "5 min:" at the start, gives it a time limit
 const TEMPLATES: { title: string; items: string[] }[] = [
   {
     title: "Morning routine",
@@ -431,7 +431,8 @@ function Editor({
       <label className="mt-3 block text-meta font-semibold">
         Items, one per line
         <span className="block font-normal text-inksoft">
-          End a line with (5 min) to give that step a time limit.
+          Add a time to a line, like “Stretch (5 min)” or “10 min: Read”, to give that step a time
+          limit.
         </span>
         <textarea
           value={text}
