@@ -1749,8 +1749,9 @@ function CalendarFeedSettings() {
     <section className="card p-5">
       <h2 className="text-title font-bold">See DayFlow in your calendar</h2>
       <p className="mt-1 text-body-sm text-inksoft">
-        A private link that shows your plan and deadlines in Google Calendar, Outlook or Apple
-        Calendar. It updates by itself, and only reads from DayFlow.
+        A private link that shows your plan, your classes and shifts, deadlines and birthdays in
+        Google Calendar, Outlook or Apple Calendar. It updates by itself, and only reads from
+        DayFlow.
       </p>
       {feed.isLoading ? null : !feed.data ? (
         <DFButton className="mt-3" size="sm" disabled={busy} onClick={() => change(true)}>

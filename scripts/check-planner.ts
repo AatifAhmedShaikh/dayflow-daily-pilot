@@ -1703,9 +1703,92 @@ assert.equal(readWhen("tomorrow at 6", MON), null, "nothing left to call it");
     [
       ["Due: Databases final (Exam)", true],
       ["Gym, legs; then stretch", false],
-      ["x".repeat(120), true],
-      ["✓ Read paper", true],
+      [`Any time: ${"x".repeat(120)}`, true],
+      ["✓ Any time: Read paper", true],
     ].sort(),
+  );
+
+  // with the home zone known: exact moments, the fixed week day by day, yearly dates,
+  // and any-time tasks sharing one line a day
+  const { exact } = await import("@/lib/ics-feed");
+  assert.equal(exact("2026-11-02", "18:00", "Asia/Kolkata"), "20261102T123000Z");
+  assert.equal(exact("2026-07-01", "09:00", "Europe/London"), "20260701T080000Z", "summer time");
+  assert.equal(exact("2026-12-01", "09:00", "Europe/London"), "20261201T090000Z", "winter time");
+  assert.equal(
+    exact("2026-03-29", "09:00", "Europe/London"),
+    "20260329T080000Z",
+    "the morning the clocks go forward",
+  );
+  const zoned = buildFeed(
+    {
+      zone: "Europe/London",
+      tasks: [
+        {
+          id: "t",
+          title: "Gym",
+          date: "2026-11-02",
+          start: "18:00",
+          end: "19:00",
+          done: false,
+          note: null,
+        },
+        {
+          id: "u",
+          title: "Gym abroad",
+          date: "2026-11-03",
+          start: "18:00",
+          end: "19:00",
+          done: false,
+          note: null,
+          zone: "Asia/Tokyo",
+        },
+        ...["A", "B", "C", "D"].map((title, i) => ({
+          id: `n${i}`,
+          title,
+          date: "2026-11-04",
+          start: null,
+          end: null,
+          done: i === 0,
+          note: null,
+        })),
+      ],
+      deadlines: [],
+      blocks: [
+        {
+          id: "lec",
+          title: "Lecture",
+          weekday: 1,
+          start: "10:00",
+          end: "11:00",
+          location: "Room 4",
+          rotation: null,
+        },
+      ],
+      special: [
+        { id: "bday", title: "Sara's birthday", month: 2, day: 29 },
+        { id: "anniv", title: "Anniversary", month: 6, day: 1 },
+      ],
+    },
+    new Date("2026-10-30T10:00:00Z"),
+  );
+  assert.ok(zoned.includes("DTSTART:20261102T180000Z"), "London in November is UTC");
+  assert.ok(zoned.includes("DTSTART:20261103T090000Z"), "a time set in Tokyo keeps Tokyo's 18:00");
+  assert.ok(zoned.includes("SUMMARY:Any time: B\\, C\\, D"), "open ones lead, one line a day");
+  assert.equal((zoned.match(/UID:anytime-/g) ?? []).length, 1);
+  assert.equal((zoned.match(/SUMMARY:Lecture/g) ?? []).length, 15, "every Monday, -14 to +90 days");
+  assert.ok(zoned.includes("LOCATION:Room 4"));
+  assert.ok(zoned.includes("UID:block-lec-2026-11-02@dayflow"));
+  assert.ok(zoned.includes("DTSTART;VALUE=DATE:20240229"), "a leap day starts in a leap year");
+  assert.ok(zoned.includes("DTSTART;VALUE=DATE:20260601") && zoned.includes("RRULE:FREQ=YEARLY"));
+  const back = expandEvents(
+    zoned,
+    Date.parse("2026-11-02T00:00:00Z"),
+    Date.parse("2026-11-03T00:00:00Z"),
+  );
+  assert.deepEqual(
+    back.events.filter((e) => e.title === "Lecture").map((e) => new Date(e.start).toISOString()),
+    ["2026-11-02T10:00:00.000Z"],
+    "calendar apps read it back at the right moment",
   );
 }
 

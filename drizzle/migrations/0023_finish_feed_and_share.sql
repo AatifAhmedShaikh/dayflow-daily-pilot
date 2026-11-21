@@ -22,3 +22,54 @@ BEGIN
   RETURN t;
 END $$;
 GRANT EXECUTE ON FUNCTION public.finish_live_task(uuid, time) TO authenticated;
+
+-- The calendar link also carries the fixed week (classes, shifts), birthdays and other
+-- yearly dates, the time zone the week is set in, and each task's own zone when it was
+-- planned away from home, so calendar apps show every time at the right moment.
+CREATE OR REPLACE FUNCTION public.calendar_feed(feed_token text) RETURNS json
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  WITH who AS (
+    SELECT user_id FROM public.calendar_feeds
+    WHERE feed_token ~ '^[0-9a-f]{64}$' AND token = feed_token
+  )
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM who) THEN NULL ELSE json_build_object(
+    'zone', (
+      SELECT p.ui_preferences ->> 'homeZone' FROM public.user_preferences p
+      WHERE p.user_id = (SELECT user_id FROM who)
+    ),
+    'tasks', COALESCE((
+      SELECT json_agg(json_build_object(
+        'id', t.id, 'title', t.title, 'date', t.date, 'start', t.start_time,
+        'end', t.end_time, 'done', t.status = 'done', 'note', t.description, 'zone', t.zone
+      ) ORDER BY t.date, t.start_time)
+      FROM public.tasks t
+      WHERE t.user_id = (SELECT user_id FROM who) AND t.status <> 'skipped'
+        AND t.date BETWEEN current_date - 14 AND current_date + 90
+    ), '[]'::json),
+    'deadlines', COALESCE((
+      SELECT json_agg(json_build_object(
+        'id', d.id, 'title', d.title, 'date', d.date, 'time', d.due_time, 'type', d.type
+      ) ORDER BY d.date)
+      FROM public.exams_deadlines d
+      WHERE d.user_id = (SELECT user_id FROM who)
+        AND d.date BETWEEN current_date - 14 AND current_date + 365
+    ), '[]'::json),
+    'blocks', COALESCE((
+      SELECT json_agg(json_build_object(
+        'id', b.id, 'title', b.title, 'weekday', b.weekday, 'start', b.start_time,
+        'end', b.end_time, 'location', b.location, 'rotation', b.rotation
+      ))
+      FROM public.timetable_blocks b
+      WHERE b.user_id = (SELECT user_id FROM who)
+    ), '[]'::json),
+    'special', COALESCE((
+      SELECT json_agg(json_build_object(
+        'id', s.id, 'title', s.title, 'month', s.month, 'day', s.day
+      ))
+      FROM public.special_dates s
+      WHERE s.user_id = (SELECT user_id FROM who)
+    ), '[]'::json)
+  ) END;
+$$;
+REVOKE ALL ON FUNCTION public.calendar_feed(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.calendar_feed(text) TO anon, authenticated;
