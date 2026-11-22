@@ -42,9 +42,17 @@ function FitnessPage() {
   const today = isoDate();
   const { ui } = useUi();
   const updateUi = useUpdateUi();
-  const workouts = useOwn("workouts", { column: "date", from: addDays(today, -27), to: today });
+  // four weeks to start with, more on asking
+  const [weeks, setWeeks] = useState(4);
+  const workouts = useOwn("workouts", {
+    column: "date",
+    from: addDays(today, -7 * weeks + 1),
+    to: today,
+  });
   const m = useOwnMutations("workouts");
-  const habits = useHabits(today, today);
+  // a workout can be logged for an earlier day too
+  const [day, setDay] = useState(today);
+  const habits = useHabits(day, day);
   const logHabit = useLogHabit();
   const planned = ui.fitnessPlan[String(weekdayOf(today))];
   const [kind, setKind] = useState(planned && planned !== "rest" ? planned : KINDS[0]!);
@@ -61,13 +69,15 @@ function FitnessPage() {
 
   const log = () => {
     m.save.mutate(
-      { date: today, kind, minutes, effort, note: note.trim() || null },
+      { date: day, kind, minutes, effort, note: note.trim() || null },
       {
         onSuccess: () => {
           // it counts as an exercise session on Today and towards weekly goals too
           const was = Number((habits.data ?? []).find((h) => h.type === "exercise")?.value ?? 0);
-          logHabit.mutate({ date: today, type: "exercise", value: was + 1 });
-          toast.success(`${kind} logged. Nice work.`);
+          logHabit.mutate({ date: day, type: "exercise", value: was + 1 });
+          toast.success(
+            day === today ? `${kind} logged. Nice work.` : `${kind} logged for ${longDate(day)}.`,
+          );
           setNote("");
         },
       },
@@ -139,6 +149,18 @@ function FitnessPage() {
             <WorkoutSelect value={kind} onChange={setKind} mine={mine} className="field" />
           </label>
           <label>
+            <span className="field-label">Day</span>
+            <input
+              type="date"
+              value={day}
+              max={today}
+              onChange={(e) =>
+                setDay(e.target.value && e.target.value <= today ? e.target.value : today)
+              }
+              className="field"
+            />
+          </label>
+          <label>
             <span className="field-label">Minutes</span>
             <input
               type="number"
@@ -196,7 +218,7 @@ function FitnessPage() {
             Log one above and it counts towards your week, on Today and in your goals.
           </EmptyState>
         ) : (
-          <ul className="card divide-y divide-line" aria-label="Last four weeks">
+          <ul className="card divide-y divide-line" aria-label={`Last ${weeks} weeks`}>
             {list.map((w) => (
               <li key={w.id} className="flex items-center gap-3 px-5 py-3">
                 <span className="min-w-0 flex-1">
@@ -219,6 +241,18 @@ function FitnessPage() {
               </li>
             ))}
           </ul>
+        )}
+        {list.length > 0 && (
+          <div className="flex justify-center">
+            <DFButton
+              variant="quiet"
+              size="sm"
+              disabled={workouts.isFetching}
+              onClick={() => setWeeks(weeks + 8)}
+            >
+              {workouts.isFetching ? "Looking…" : "Show older workouts"}
+            </DFButton>
+          </div>
         )}
       </div>
     </AppShell>

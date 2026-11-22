@@ -37,6 +37,7 @@ export const Route = createFileRoute("/_authenticated/meals")({
 const SLOTS = [
   ["breakfast", "Breakfast"],
   ["lunch", "Lunch"],
+  ["snack", "Snack"],
   ["dinner", "Dinner"],
 ] as const;
 

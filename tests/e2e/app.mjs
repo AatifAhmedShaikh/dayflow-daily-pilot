@@ -299,4 +299,52 @@ test("share a day: times only is offered before the link is made", async () => {
   expect(!errors.length, `page errors: ${errors.join(" | ")}`);
 });
 
+test("fitness: a workout can be logged for an earlier day", async () => {
+  const { page, errors } = await open({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/fitness`);
+  await settle(page);
+  await page.getByLabel("Day", { exact: true }).fill(plus(-2));
+  await page.getByRole("button", { name: "Log workout" }).click();
+  await page.waitForTimeout(800);
+  const db = await saved(page);
+  expect(db.workouts?.[0]?.date === plus(-2), `workout on ${db.workouts?.[0]?.date}`);
+  const ex = (db.habit_logs ?? []).find((h) => h.type === "exercise");
+  expect(ex?.date === plus(-2), "counted as exercise that day");
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
+test("meals: there's a snack slot", async () => {
+  const { page } = await open({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/meals`);
+  await settle(page);
+  const box = page.getByLabel(/^Snack, /).first();
+  await box.fill("Fruit and nuts");
+  await box.press("Enter");
+  await page.waitForTimeout(800);
+  const row = (await saved(page)).meals?.[0];
+  expect(row?.slot === "snack" && row.title === "Fruit and nuts", JSON.stringify(row));
+});
+
+test("dates: birthdays from a contacts file are added in one go", async () => {
+  const { page, errors } = await open({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/dates`);
+  await settle(page);
+  const card = (name, bday) =>
+    `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${name}\r\nBDAY:${bday}\r\nEND:VCARD\r\n`;
+  const vcf = Array.from({ length: 30 }, (_, i) =>
+    card(`Friend ${i + 1}`, `1999-${String((i % 12) + 1).padStart(2, "0")}-15`),
+  ).join("");
+  let writes = 0;
+  page.on("request", (r) => r.method() === "POST" && r.url().includes("special_dates") && writes++);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "contacts.vcf",
+    mimeType: "text/vcard",
+    buffer: Buffer.from(vcf),
+  });
+  await page.getByText("Added 30 dates from your contacts.").waitFor({ timeout: 5000 });
+  expect(((await saved(page)).special_dates ?? []).length === 30, "all thirty saved");
+  expect(writes <= 1, `${writes} saves`);
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
 await run();
