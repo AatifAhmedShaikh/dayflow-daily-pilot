@@ -21,6 +21,7 @@ BEGIN
     ON CONFLICT DO NOTHING;
   RETURN t;
 END $$;
+REVOKE ALL ON FUNCTION public.finish_live_task(uuid, time) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.finish_live_task(uuid, time) TO authenticated;
 
 -- A class or shift can have a term: the first and last dates it runs. Outside it, it rests,

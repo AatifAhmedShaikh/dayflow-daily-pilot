@@ -218,7 +218,8 @@ test("settings: weekend hours can be set apart from the week", async () => {
   const { page, errors } = await open();
   await page.goto(`${BASE}/settings`);
   await settle(page);
-  await page.getByLabel("Different hours on weekends").check();
+  await page.getByLabel("Different hours on weekends").click();
+  await page.getByLabel("Weekend wake").waitFor({ timeout: 4000 });
   await page.getByLabel("Weekend wake").fill("09:30");
   await page.waitForTimeout(800);
   const ui = (await saved(page)).user_preferences[0].ui_preferences;
