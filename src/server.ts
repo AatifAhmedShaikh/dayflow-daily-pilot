@@ -72,7 +72,7 @@ function contentPolicy(nonce: string, https: boolean): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    `connect-src 'self' https://${db} wss://${db} https://api.open-meteo.com https://api.frankfurter.app https://oauth.lovable.app`,
+    `connect-src 'self' https://${db} wss://${db} https://api.open-meteo.com https://api.frankfurter.dev https://oauth.lovable.app`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "media-src 'self' data: blob:",

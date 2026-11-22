@@ -200,6 +200,7 @@ export type Database = {
         Row: {
           active: boolean;
           created_at: string;
+          group_id: string | null;
           id: string;
           items: Json;
           title: string;
@@ -210,6 +211,7 @@ export type Database = {
         Insert: {
           active?: boolean;
           created_at?: string;
+          group_id?: string | null;
           id?: string;
           items?: Json;
           title: string;
@@ -220,6 +222,7 @@ export type Database = {
         Update: {
           active?: boolean;
           created_at?: string;
+          group_id?: string | null;
           id?: string;
           items?: Json;
           title?: string;
@@ -748,18 +751,21 @@ export type Database = {
         Row: {
           created_at: string;
           date: string;
+          show_titles: boolean;
           token: string;
           user_id: string;
         };
         Insert: {
           created_at?: string;
           date: string;
+          show_titles?: boolean;
           token?: string;
           user_id: string;
         };
         Update: {
           created_at?: string;
           date?: string;
+          show_titles?: boolean;
           token?: string;
           user_id?: string;
         };
@@ -779,6 +785,27 @@ export type Database = {
         Update: {
           created_at?: string;
           token?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      someday_items: {
+        Row: {
+          created_at: string;
+          id: string;
+          title: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          title: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          title?: string;
           user_id?: string;
         };
         Relationships: [];
@@ -996,6 +1023,8 @@ export type Database = {
           location: string | null;
           locked: boolean;
           rotation: Json | null;
+          starts_on: string | null;
+          ends_on: string | null;
           start_time: string;
           title: string;
           type: Database["public"]["Enums"]["block_type"];
@@ -1010,6 +1039,8 @@ export type Database = {
           location?: string | null;
           locked?: boolean;
           rotation?: Json | null;
+          starts_on?: string | null;
+          ends_on?: string | null;
           start_time: string;
           title: string;
           type?: Database["public"]["Enums"]["block_type"];
@@ -1024,6 +1055,8 @@ export type Database = {
           location?: string | null;
           locked?: boolean;
           rotation?: Json | null;
+          starts_on?: string | null;
+          ends_on?: string | null;
           start_time?: string;
           title?: string;
           type?: Database["public"]["Enums"]["block_type"];
@@ -1150,7 +1183,7 @@ export type Database = {
         Returns: undefined;
       };
       finish_live_task: {
-        Args: { task_uuid: string };
+        Args: { task_uuid: string; finished_at?: string };
         Returns: {
           category: Database["public"]["Enums"]["activity_category"];
           category_key: string | null;

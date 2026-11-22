@@ -3,12 +3,12 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { acceptPlanChanges, type PlanAdd, type PlanMove } from "@/lib/ai-validate";
+import { acceptPlanChanges, type PlanAdd, type PlanEdit, type PlanMove } from "@/lib/ai-validate";
 import { energyLevel } from "@/lib/mood";
 import { callName } from "@/lib/personal";
 import { BUILTIN_KEYS, categoryName } from "@/lib/planner-rules";
 import { blocksForDate, freeGaps, taskSpan, withTravel, type Gap } from "@/lib/scheduler";
-import { readUi, zoneShift } from "@/lib/modes";
+import { readUi, zoneShift, hoursOn } from "@/lib/modes";
 import { localTask } from "@/lib/zone";
 import { crisisAnswer, localAnswer } from "@/lib/ask-local";
 import { ASK_LIMIT, ASK_WINDOW_MS, allowanceFrom } from "@/lib/ask-limit";
@@ -70,20 +70,22 @@ Answering:
 - If the question isn't about their time or plans, answer in one line and offer to help plan.
 - Never judge, never give medical advice. Never use em dashes or en dashes.
 - If they sound overwhelmed or very low, be kind first, suggest a lighter day, and encourage them to talk to someone they trust. Never make light of it.
-Proposing changes (only when they ask you to plan, schedule, add, move, reschedule or free up time; otherwise leave add and move empty):
+Proposing changes (only when they ask you to plan, schedule, add, move, reschedule, change or break down tasks, or free up time; otherwise leave add, move and edit empty):
 - add: new tasks. "start" must sit inside that date's free_slots and start + minutes must end by that slot's "to". Use null for start when no particular time is needed.
 - move: existing tasks by their id, to a date and optionally a start inside that date's free_slots. Only tasks listed with an id can move. Classes and calendar events never move.
+- edit: existing open tasks by their id. Give only what changes: "title" to rename, "priority" (1 high, 2 normal, 3 low), "minutes" for how long it takes, "add_steps" for new checklist steps (short, at most 8). A timed task can only get longer into free time.
 - "Flexible tasks" means tasks with anytime true and no deadline.
 - Respect constraints stated in the question even if the data doesn't show them, such as "college until 2 PM".
 - If person.energy_today is low, plan lighter and shorter; if high, demanding work can go first.
 - When planning a day, be realistic: keep breaks between blocks, leave time for meals around 13:00 and 19:30, and don't fill every free minute.
 - Dates must be between today and the last date in days.
-Return JSON only: {"answer":"...","add":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"minutes":60,"category_key":"study"}],"move":[{"task_id":"...","date":"YYYY-MM-DD","start":"HH:MM" or null}]}`;
+Return JSON only: {"answer":"...","add":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"minutes":60,"category_key":"study"}],"move":[{"task_id":"...","date":"YYYY-MM-DD","start":"HH:MM" or null}],"edit":[{"task_id":"...","title":"..." or null,"priority":1 or null,"minutes":45 or null,"add_steps":["..."] or null}]}`;
 
 export type AskResult = {
   answer: string;
   add: PlanAdd[];
   move: PlanMove[];
+  edit: PlanEdit[];
   dropped: number;
   /** answered from the plan without the AI, because it was slow or unavailable */
   offline?: boolean;
@@ -118,7 +120,7 @@ export const askPlanner = createServerFn({ method: "POST" })
     const { today, now } = data;
     // someone in distress gets a caring answer straight away, whatever their allowance
     const care = crisisAnswer(data.question);
-    if (care) return { answer: care, add: [], move: [], dropped: 0 };
+    if (care) return { answer: care, add: [], move: [], edit: [], dropped: 0 };
     // counted before the answer is worked out, so a slow one still uses a message. The
     // database holds the limit (migration 0016) and makes two at once wait for each other.
     const inserted = await db.from("ask_usage").insert({ user_id: context.userId });
@@ -168,7 +170,8 @@ export const askPlanner = createServerFn({ method: "POST" })
         ...events,
       ];
       const dayTasks = allTasks.filter((t) => t.date === date && t.status !== "skipped");
-      const gaps = freeGaps(classes, dayTasks, wake, sleep, 15, {
+      const hours = hoursOn({ wake, sleep }, ui, date);
+      const gaps = freeGaps(classes, dayTasks, hours.wake, hours.sleep, 15, {
         busy: events,
         after: date === today ? now : null,
       });
@@ -197,11 +200,17 @@ export const askPlanner = createServerFn({ method: "POST" })
             anytime: !t.start_time,
             status: t.status,
             priority: t.priority,
+            ...(t.estimate_minutes ? { minutes: t.estimate_minutes } : {}),
             category: nameOf(t.category_key ?? t.category),
             deadline: t.deadline_id ? (deadlineTitle.get(t.deadline_id) ?? "yes") : null,
             postponed: t.postpone_count,
             ...(steps.length
-              ? { steps: `${steps.filter((s) => s.done).length} of ${steps.length} done` }
+              ? {
+                  steps: `${steps.filter((s) => s.done).length} of ${steps.length} done: ${steps
+                    .map((s) => s.title)
+                    .join("; ")
+                    .slice(0, 300)}`,
+                }
               : {}),
           };
         }),
@@ -228,6 +237,9 @@ export const askPlanner = createServerFn({ method: "POST" })
           role: ui.who ?? profile.data?.role ?? null,
           wake,
           sleep,
+          ...(ui.weekendHours
+            ? { weekend_wake: ui.weekendHours.wake, weekend_sleep: ui.weekendHours.sleep }
+            : {}),
           priorities: (profile.data?.priorities ?? []).map(nameOf),
           energy_today: energyLevel(mood.data?.energy),
         },
@@ -254,6 +266,7 @@ export const askPlanner = createServerFn({ method: "POST" })
       now,
       wake,
       sleep,
+      hours: (date) => hoursOn({ wake, sleep }, ui, date),
       fixed,
       tasks: allTasks,
       allowed: new Set(names.keys()),

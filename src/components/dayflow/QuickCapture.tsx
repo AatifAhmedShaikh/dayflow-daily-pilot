@@ -17,6 +17,7 @@ import { parseQuickLog, type QuickLog } from "@/lib/quick-log";
 import { repeatLabel } from "@/lib/repeat";
 import { addDays, longDate } from "@/lib/time";
 import { toastUndo } from "@/lib/undo";
+import { useSomeday } from "@/lib/someday";
 
 const when = (date: string | null, start: string | null, end: string | null, today: string) => {
   if (date === null) return "Someday list";
@@ -47,6 +48,7 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
   const taskM = useTaskMutations();
   const ui = useUpdateUi();
   const { ui: prefs } = useUi();
+  const someday = useSomeday();
   const expenses = useOwnMutations("expenses");
   const workouts = useOwnMutations("workouts");
   const food = useOwnMutations("food_logs");
@@ -134,10 +136,8 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
     setText("");
     if (day === null) {
       const id = crypto.randomUUID();
-      ui.save((cur) => ({ someday: [...cur.someday, { id, title }] }));
-      toastUndo(`${title} is on your Someday list.`, () =>
-        ui.save((cur) => ({ someday: cur.someday.filter((x) => x.id !== id) })),
-      );
+      someday.add(title, id);
+      toastUndo(`${title} is on your Someday list.`, () => someday.remove(id));
       return;
     }
     taskM.create.mutate(
@@ -215,13 +215,12 @@ export function QuickCapture({ date, today }: { date: string; today: string }) {
 
 /** Things to do one day: park them here, pull one into today when there's room. */
 export function SomedayList({ date }: { date: string }) {
-  const { ui } = useUi();
-  const save = useUpdateUi().save;
+  const someday = useSomeday();
   const taskM = useTaskMutations();
   const [open, setOpen] = useState(false);
-  if (!ui.someday.length) return null;
+  if (!someday.items.length) return null;
 
-  const drop = (id: string) => save((cur) => ({ someday: cur.someday.filter((x) => x.id !== id) }));
+  const drop = (id: string) => someday.remove(id);
 
   return (
     <section className="card">
@@ -230,12 +229,12 @@ export function SomedayList({ date }: { date: string }) {
         aria-expanded={open}
         className="flex w-full items-center justify-between px-5 py-3.5 text-left"
       >
-        <span className="text-body font-bold">Someday · {ui.someday.length}</span>
+        <span className="text-body font-bold">Someday · {someday.items.length}</span>
         <span className="text-meta font-semibold text-inksoft">{open ? "Hide" : "Show"}</span>
       </button>
       {open && (
         <ul className="divide-y divide-line border-t border-line px-5">
-          {ui.someday.map((x) => (
+          {someday.items.map((x) => (
             <li key={x.id} className="flex items-center gap-2 py-2.5">
               <span className="min-w-0 flex-1 text-body-sm">{x.title}</span>
               <button
@@ -268,9 +267,7 @@ export function SomedayList({ date }: { date: string }) {
               <button
                 onClick={() => {
                   drop(x.id);
-                  toastUndo(`Removed ${x.title}.`, () =>
-                    save((cur) => ({ someday: [...cur.someday, x] })),
-                  );
+                  toastUndo(`Removed ${x.title}.`, () => someday.add(x.title, x.id));
                 }}
                 aria-label={`Remove ${x.title}`}
                 className="grid size-8 place-items-center rounded-full text-inksoft hover:bg-ink/5"

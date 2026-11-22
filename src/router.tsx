@@ -6,6 +6,8 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { routeTree } from "./routeTree.gen";
 import {
+  HABIT_SAVE,
+  MOOD_SAVE,
   OWN_REMOVE,
   OWN_SAVE,
   TASK_CREATE,
@@ -15,6 +17,8 @@ import {
   isAuthError,
   isNetworkError,
   removeOwn,
+  saveHabit,
+  saveMood,
   saveOwn,
   updateTask,
 } from "@/lib/api";
@@ -89,6 +93,15 @@ export const getRouter = () => {
   queryClient.setMutationDefaults(OWN_REMOVE, {
     mutationFn: removeOwn,
     onSettled: (_d, _e, v) => queryClient.invalidateQueries({ queryKey: [v.table] }),
+  });
+  // a mood or a water/exercise tap made with no signal is kept, and still sent after a restart
+  queryClient.setMutationDefaults(MOOD_SAVE, {
+    mutationFn: saveMood,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["moods"] }),
+  });
+  queryClient.setMutationDefaults(HABIT_SAVE, {
+    mutationFn: saveHabit,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["habits"] }),
   });
 
   const router = createRouter({

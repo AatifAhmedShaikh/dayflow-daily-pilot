@@ -375,7 +375,10 @@ async function rest(req: Request, url: URL, uid: string): Promise<Response> {
   const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
   if (rpc) {
     const body = (await req.json().catch(() => ({}))) as Row;
-    if (rpc[1] === "finish_live_task") return json(finishLiveTask(String(body["task_uuid"]), uid));
+    if (rpc[1] === "finish_live_task")
+      return json(
+        finishLiveTask(String(body["task_uuid"]), uid, body["finished_at"] as string | undefined),
+      );
     // someone else's shared day or timetable is public: ask the real server, without our sign-in
     if (rpc[1] === "shared_day" || rpc[1] === "shared_timetable") return passThrough(req, body);
     if (rpc[1]!.startsWith("push_"))
@@ -464,7 +467,7 @@ async function rest(req: Request, url: URL, uid: string): Promise<Response> {
 }
 
 /** The database's finish_live_task: done, timed, and a focus session recorded. */
-function finishLiveTask(id: string, uid: string): Row {
+function finishLiveTask(id: string, uid: string, finishedAt?: string): Row {
   const t = rowsOf("tasks").find((r) => r["id"] === id);
   if (!t) throw new DbError(400, "P0001", "Task unavailable");
   if (t["started_at"] == null || t["completed_at"] != null) return t;
@@ -475,7 +478,7 @@ function finishLiveTask(id: string, uid: string): Row {
   const now = new Date();
   Object.assign(t, {
     status: "done",
-    end_time: localTime(now),
+    end_time: finishedAt ? `${finishedAt.slice(0, 5)}:00` : localTime(now),
     completed_at: now.toISOString(),
     resumed_at: null,
     elapsed_seconds: seconds,

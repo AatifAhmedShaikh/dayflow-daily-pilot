@@ -33,6 +33,7 @@ export const MOVED = [
   "food_logs",
   "workouts",
   "special_dates",
+  "someday_items",
   "life_goals",
   "trash",
 ] as const;

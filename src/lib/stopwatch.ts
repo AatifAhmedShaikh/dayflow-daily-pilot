@@ -8,6 +8,8 @@ export type Stopwatch = {
   elapsed: number;
   /** total elapsed ms at each lap */
   laps: number[];
+  /** epoch ms of the last start, pause, lap or reset, so the newest wins across devices */
+  at?: number;
 };
 
 const KEY = "dayflow:stopwatch";
@@ -33,13 +35,32 @@ function read(): Stopwatch {
 }
 
 export function writeStopwatch(s: Stopwatch) {
+  keepStopwatch({ ...s, at: Date.now() });
+}
+
+/** Stores it as it is: a change made on another device keeps its own time. */
+export function keepStopwatch(s: Stopwatch) {
   try {
-    if (s.startedAt === null && !s.elapsed) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
     /* private mode: it still works on this page */
   }
   window.dispatchEvent(new Event(EVENT));
+}
+
+/** The stopwatch as kept in the settings, or null when it isn't one. */
+export function readStopwatch(raw: unknown): Stopwatch | null {
+  const s = raw as Partial<Stopwatch> | null;
+  if (!s || typeof s !== "object") return null;
+  if (!(s.startedAt === null || typeof s.startedAt === "number")) return null;
+  if (typeof s.elapsed !== "number" || !Array.isArray(s.laps) || typeof s.at !== "number")
+    return null;
+  return {
+    startedAt: s.startedAt,
+    elapsed: s.elapsed,
+    laps: s.laps.filter((x) => typeof x === "number").slice(-200),
+    at: s.at,
+  };
 }
 
 function subscribe(cb: () => void) {

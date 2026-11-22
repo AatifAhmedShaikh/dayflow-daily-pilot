@@ -453,6 +453,8 @@ export function asBlocks(items: DayEvent[], date: string): Block[] {
             type: "other" as const,
             locked: true,
             rotation: null,
+            starts_on: null,
+            ends_on: null,
             created_at: "",
             updated_at: "",
           },

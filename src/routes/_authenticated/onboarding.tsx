@@ -85,6 +85,8 @@ function Onboarding() {
   const touchedPriorities = useRef(false);
   const [wake, setWake] = useState("07:00");
   const [sleep, setSleep] = useState("23:00");
+  // Saturday and Sunday can run on other hours; unset means the same as the week
+  const [weekend, setWeekend] = useState<{ wake: string; sleep: string } | null>(null);
   const [blocks, setBlocks] = useState<BlockDraft[]>([]);
   const [priorities, setPriorities] = useState<string[]>(["study", "fitness", "friends"]);
   const [saving, setSaving] = useState(false);
@@ -106,6 +108,7 @@ function Onboarding() {
     setGender(ui.gender);
     if (p.wake_time) setWake(fmtTime(p.wake_time));
     if (p.sleep_time) setSleep(fmtTime(p.sleep_time));
+    if (ui.weekendHours) setWeekend(ui.weekendHours);
     if (p.priorities?.length) setPriorities(p.priorities);
     setBlocks(
       existing.data.map((b) => ({
@@ -119,7 +122,7 @@ function Onboarding() {
         rotation: readRotation(b.rotation),
       })),
     );
-  }, [profile.data, existing.data, prefs.isLoading, ui.fills, ui.who, ui.gender]);
+  }, [profile.data, existing.data, prefs.isLoading, ui.fills, ui.who, ui.gender, ui.weekendHours]);
 
   const displayName = name;
   const firstName = displayName.trim().split(/\s+/)[0] ?? "";
@@ -159,7 +162,13 @@ function Onboarding() {
       }
       // gender sets how DayFlow refers to them, unless they've already chosen in Settings
       const pronouns = GENDERS.find((g) => g.key === gender)?.pronouns;
-      updateUi.save({ fills, who, gender, ...(pronouns && !ui.pronouns ? { pronouns } : {}) });
+      updateUi.save({
+        fills,
+        who,
+        gender,
+        weekendHours: weekend,
+        ...(pronouns && !ui.pronouns ? { pronouns } : {}),
+      });
       await updateProfile.mutateAsync({
         name: displayName.trim(),
         role,
@@ -289,6 +298,41 @@ function Onboarding() {
                       />
                     </label>
                   </div>
+                  <label className="flex items-center gap-2 text-body-sm font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={!!weekend}
+                      onChange={(e) => setWeekend(e.target.checked ? { wake, sleep } : null)}
+                      className="size-4 accent-[var(--olive)]"
+                    />
+                    Different hours on weekends
+                  </label>
+                  {weekend && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className={labelClass}>On weekends you wake at</span>
+                        <input
+                          type="time"
+                          value={weekend.wake}
+                          onChange={(e) =>
+                            e.target.value && setWeekend({ ...weekend, wake: e.target.value })
+                          }
+                          className={inputClass}
+                        />
+                      </label>
+                      <label className="block">
+                        <span className={labelClass}>and sleep at</span>
+                        <input
+                          type="time"
+                          value={weekend.sleep}
+                          onChange={(e) =>
+                            e.target.value && setWeekend({ ...weekend, sleep: e.target.value })
+                          }
+                          className={inputClass}
+                        />
+                      </label>
+                    </div>
+                  )}
                 </div>
 
                 <DFButton

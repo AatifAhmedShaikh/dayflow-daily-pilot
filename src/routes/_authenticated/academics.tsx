@@ -27,7 +27,7 @@ import {
   workloadWeeks,
   type Assessment,
 } from "@/lib/academics";
-import { isoDate, parseISODate, shortDate, weekStart } from "@/lib/time";
+import { daysUntil, isoDate, parseISODate, shortDate, weekStart } from "@/lib/time";
 import { useQueryClient } from "@tanstack/react-query";
 import { removeWithUndo } from "@/lib/undo";
 import { EmptyState, LoadingRows } from "@/components/dayflow/States";
@@ -93,11 +93,15 @@ function AcademicsPage() {
         .filter((t) => t && !have.has(t.toLowerCase())),
     ),
   ];
-  const weeks = workloadWeeks(
-    (deadlines.data ?? []).filter((d) => d.date >= weekStart(isoDate())),
-    isoDate(),
-    16,
+  // sixteen weeks, or out to the last deadline set (a year at most), so a long term or a
+  // final exam far off still shows
+  const ahead = (deadlines.data ?? []).filter((d) => d.date >= weekStart(isoDate()));
+  const last = ahead.reduce((m, d) => (d.date > m ? d.date : m), isoDate());
+  const span = Math.min(
+    52,
+    Math.max(16, Math.ceil((daysUntil(last, weekStart(isoDate())) + 1) / 7)),
   );
+  const weeks = workloadWeeks(ahead, isoDate(), span);
   const peak = Math.max(1, ...weeks.map((w) => w.load));
   const busy = weeks.filter((w) => w.load > 0);
 
@@ -197,12 +201,12 @@ function AcademicsPage() {
         <section>
           <h2 className="caps text-inksoft">Semester workload map</h2>
           <p className="mt-1 text-body-sm text-inksoft">
-            The next 16 weeks at a glance. Exams weigh most, then submissions and presentations.
+            The next {span} weeks at a glance. Exams weigh most, then submissions and presentations.
           </p>
           <div className="mt-3 card p-4">
             <ol
-              className="flex h-20 items-end gap-1"
-              aria-label="Load for each of the next 16 weeks"
+              className={`flex h-20 items-end ${span > 26 ? "gap-px" : "gap-1"}`}
+              aria-label={`Load for each of the next ${span} weeks`}
             >
               {weeks.map((w, i) => (
                 <li
@@ -281,7 +285,7 @@ function AcademicsPage() {
             </ul>
           ) : (
             <p className="mt-3 text-body-sm text-inksoft">
-              Nothing due in the next 16 weeks.{" "}
+              Nothing due in the next {span} weeks.{" "}
               <Link to="/deadlines" className="font-semibold text-ink underline">
                 Add your exams and deadlines
               </Link>{" "}

@@ -1,3 +1,4 @@
+import { useStopwatchSync } from "@/lib/stopwatch-sync";
 import { RunningTaskCard, StartNowButton } from "./StartNow";
 import { QuickAddButton } from "./TaskDialog";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
@@ -126,6 +127,9 @@ const sectionOf = (pathname: string) =>
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { data: profile, isLoading } = useProfile();
+  const { pathname: path } = useLocation();
+  // a stopwatch started on the phone shows running on the laptop, and the other way round
+  useStopwatchSync(path.startsWith("/focus"));
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const active = sectionOf(pathname);

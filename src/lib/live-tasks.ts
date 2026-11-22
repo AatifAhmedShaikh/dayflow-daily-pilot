@@ -37,6 +37,19 @@ function startPatch(task: Task, zone: string | null) {
     zone,
   };
 }
+/**
+ * The end time to keep for a task finished now: a minute after it started at the least,
+ * and the end of its day when it ran past midnight, so it never ends before it began.
+ */
+export function finishTime(
+  task: Pick<Task, "date" | "start_time">,
+  today = isoDate(),
+  now = nowMinutes(),
+) {
+  if (task.date < today) return "23:59";
+  const start = task.start_time ? toMinutes(task.start_time) : 0;
+  return fromMinutes(Math.min(1439, Math.max(now, start + 1)));
+}
 export function useLiveActions() {
   const qc = useQueryClient();
   const { ui } = useUi();
@@ -49,12 +62,18 @@ export function useLiveActions() {
       action: "start" | "pause" | "resume" | "finish";
     }) => {
       if (action === "finish") {
-        const done = await supabase.rpc("finish_live_task", { task_uuid: task.id });
-        if (done.error) throw dbError(done.error);
-        // the database clock is UTC, so stamp the end with the local time it actually finished
+        // the database clock is UTC, so the end is the local time it actually finished, sent
+        // with the finish itself so the two can't come apart
+        const finished_at = finishTime(task);
+        const done = await supabase.rpc("finish_live_task", { task_uuid: task.id, finished_at });
+        if (!done.error) return done.data;
+        // a database not yet updated only knows the one-step finish: stamp the end after
+        if (done.error.code !== "PGRST202") throw dbError(done.error);
+        const old = await supabase.rpc("finish_live_task", { task_uuid: task.id });
+        if (old.error) throw dbError(old.error);
         const end = await supabase
           .from("tasks")
-          .update({ end_time: fromMinutes(Math.max(nowMinutes(), toMinutes(task.start_time) + 1)) })
+          .update({ end_time: finished_at })
           .eq("id", task.id)
           .select()
           .single();

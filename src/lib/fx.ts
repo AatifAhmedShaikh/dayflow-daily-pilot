@@ -40,7 +40,7 @@ export async function fxRate(from: string, to: string): Promise<number> {
   if (from === to) return 1;
   if (!FX_CURRENCIES.includes(from) || !FX_CURRENCIES.includes(to))
     throw new Error(`There's no daily rate for ${FX_CURRENCIES.includes(from) ? to : from}.`);
-  const res = await fetch(`https://api.frankfurter.app/latest?from=${from}&to=${to}`, {
+  const res = await fetch(`https://api.frankfurter.dev/v1/latest?from=${from}&to=${to}`, {
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
   const rate = res?.ok

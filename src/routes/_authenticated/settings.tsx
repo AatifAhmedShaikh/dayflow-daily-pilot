@@ -17,6 +17,7 @@ import {
   type BlockDraft,
 } from "@/components/dayflow/TimetableEditor";
 import { ShareDay } from "@/components/dayflow/ShareDay";
+import { followShared } from "@/lib/shared-timetable";
 import { signOut, useAuth } from "@/hooks/useAuth";
 import {
   useBlockMutations,
@@ -53,7 +54,7 @@ import {
   type NotifyPermission,
 } from "@/lib/notify";
 import { supabase } from "@/integrations/supabase/client";
-import { currentUserId } from "@/lib/api";
+import { currentUserId, missingTable } from "@/lib/api";
 import { deleteAccount } from "@/lib/account.functions";
 import { forgetGuest } from "@/lib/guest";
 import { eraseDeviceData, isDeviceOnly, startMove } from "@/lib/device-only";
@@ -170,6 +171,8 @@ function SettingsPage() {
         location: b.location ?? "",
         type: b.type,
         rotation: readRotation(b.rotation),
+        starts_on: b.starts_on ?? null,
+        ends_on: b.ends_on ?? null,
       })),
     );
   }, [blocks.data]);
@@ -233,7 +236,16 @@ function SettingsPage() {
       original.type !== d.type ||
       original.weekday !== d.weekday ||
       JSON.stringify(readRotation(original.rotation)) !== JSON.stringify(d.rotation ?? null);
-    if (!changed) return;
+    // sent only when changed, so a database without term dates yet still saves the rest
+    const term = {
+      ...((original.starts_on ?? null) !== (d.starts_on ?? null)
+        ? { starts_on: d.starts_on ?? null }
+        : {}),
+      ...((original.ends_on ?? null) !== (d.ends_on ?? null) ? { ends_on: d.ends_on ?? null } : {}),
+    };
+    if (!changed && !Object.keys(term).length) return;
+    if (d.starts_on && d.ends_on && d.ends_on < d.starts_on)
+      return void toast.error(`"${d.title}" ends its term before it starts.`);
     if (!d.title.trim()) return void toast.error("This needs a name.");
     if (d.start_time >= d.end_time) return void toast.error(`"${d.title}" ends before it starts.`);
     blockM.update.mutate(
@@ -246,6 +258,7 @@ function SettingsPage() {
         type: d.type,
         weekday: d.weekday,
         rotation: d.rotation ?? null,
+        ...term,
       },
       { onError: (e) => toast.error(e.message) },
     );
@@ -370,6 +383,7 @@ function SettingsPage() {
                   className={input}
                 />
               </label>
+              <WeekendHours wake={wake} sleep={sleep} />
               <TravelTime />
               <PlanningRhythm />
               <WeatherSetting />
@@ -391,6 +405,7 @@ function SettingsPage() {
               </div>
               {drafts.some((b) => b.id) && <ShareDay />}
             </div>
+            <LinkedTimetables />
             <TimetableEditor
               blocks={drafts}
               onChange={(i, patch) =>
@@ -1749,8 +1764,9 @@ function CalendarFeedSettings() {
     <section className="card p-5">
       <h2 className="text-title font-bold">See DayFlow in your calendar</h2>
       <p className="mt-1 text-body-sm text-inksoft">
-        A private link that shows your plan and deadlines in Google Calendar, Outlook or Apple
-        Calendar. It updates by itself, and only reads from DayFlow.
+        A private link that shows your plan, your classes and shifts, deadlines and birthdays in
+        Google Calendar, Outlook or Apple Calendar. It updates by itself, and only reads from
+        DayFlow.
       </p>
       {feed.isLoading ? null : !feed.data ? (
         <DFButton className="mt-3" size="sm" disabled={busy} onClick={() => change(true)}>
@@ -1863,6 +1879,7 @@ const EXPORT_TABLES = [
   "custom_categories",
   "journal_entries",
   "special_dates",
+  "someday_items",
   "meals",
   "food_logs",
   "workouts",
@@ -1890,6 +1907,7 @@ function DownloadData() {
           const out: Record<string, unknown> = { exported_at: new Date().toISOString() };
           for (const table of EXPORT_TABLES) {
             const { data, error } = await supabase.from(table as "tasks").select("*");
+            if (error && missingTable(error)) continue;
             if (error) throw dbError(error);
             out[table] = data;
           }
@@ -2139,5 +2157,122 @@ function PronounPicker() {
         <option value="they">They / them</option>
       </select>
     </label>
+  );
+}
+
+/** Later mornings and nights on Saturday and Sunday, if they're different from the week. */
+function WeekendHours({ wake, sleep }: { wake: string; sleep: string }) {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const hours = ui.weekendHours;
+  return (
+    <div className="sm:col-span-2">
+      <label className="flex items-center gap-2 text-body-sm font-semibold">
+        <input
+          type="checkbox"
+          checked={!!hours}
+          onChange={(e) =>
+            updateUi.save({ weekendHours: e.target.checked ? { wake, sleep } : null })
+          }
+          className="size-4 accent-[var(--olive)]"
+        />
+        Different hours on weekends
+      </label>
+      {hours && (
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="field-label">Weekend wake</span>
+            <input
+              type="time"
+              value={hours.wake}
+              onChange={(e) =>
+                e.target.value &&
+                updateUi.save({ weekendHours: { ...hours, wake: e.target.value } })
+              }
+              className="field w-full"
+            />
+          </label>
+          <label className="block">
+            <span className="field-label">Weekend sleep</span>
+            <input
+              type="time"
+              value={hours.sleep}
+              onChange={(e) =>
+                e.target.value &&
+                updateUi.save({ weekendHours: { ...hours, sleep: e.target.value } })
+              }
+              className="field w-full"
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Timetables someone shared that this person added: bring in their changes, or let go. */
+function LinkedTimetables() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!ui.linkedTimetables.length) return null;
+  const update = async (token: string, keys: string[]) => {
+    setBusy(token);
+    try {
+      const r = await followShared(token, keys);
+      if (!r) {
+        toast.error("That timetable isn't shared any more. Your classes from it stay as they are.");
+        return;
+      }
+      updateUi.save((cur) => ({
+        linkedTimetables: cur.linkedTimetables.map((x) =>
+          x.token === token ? { ...x, name: r.name, keys: r.keys } : x,
+        ),
+      }));
+      await qc.invalidateQueries({ queryKey: ["blocks"] });
+      toast.success(
+        r.added || r.removed
+          ? `Updated from ${r.name}'s timetable: ${r.added} added, ${r.removed} taken out.`
+          : `Already up to date with ${r.name}'s timetable.`,
+      );
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <ul className="mt-3 space-y-1.5" aria-label="Timetables shared with you">
+      {ui.linkedTimetables.map((t) => (
+        <li
+          key={t.token}
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-ink/4 px-3 py-2 text-body-sm"
+        >
+          <span className="mr-auto">
+            From <span className="font-semibold">{t.name}</span>'s shared timetable
+          </span>
+          <button
+            type="button"
+            disabled={busy === t.token}
+            onClick={() => void update(t.token, t.keys)}
+            className="font-semibold underline"
+          >
+            {busy === t.token ? "Updating…" : "Update"}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updateUi.save((cur) => ({
+                linkedTimetables: cur.linkedTimetables.filter((x) => x.token !== t.token),
+              }))
+            }
+            className="text-inksoft underline"
+          >
+            Stop following
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

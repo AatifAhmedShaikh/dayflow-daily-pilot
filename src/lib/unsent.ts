@@ -2,12 +2,16 @@ import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
+  HABIT_SAVE,
+  MOOD_SAVE,
   OWN_REMOVE,
   OWN_SAVE,
   TASK_CREATE,
   TASK_UPDATE,
   createTask,
   removeOwn,
+  saveHabit,
+  saveMood,
   saveOwn,
   updateTask,
 } from "@/lib/api";
@@ -23,6 +27,8 @@ const SENDERS = {
   [JSON.stringify(TASK_UPDATE)]: updateTask,
   [JSON.stringify(OWN_SAVE)]: saveOwn,
   [JSON.stringify(OWN_REMOVE)]: removeOwn,
+  [JSON.stringify(MOOD_SAVE)]: saveMood,
+  [JSON.stringify(HABIT_SAVE)]: saveHabit,
 } as Record<string, (v: never) => Promise<unknown>>;
 
 type Unsent = { user: string; key: string; vars: unknown };

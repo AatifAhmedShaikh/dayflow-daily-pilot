@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "check": "bun scripts/check-planner.ts"
+    "check": "bun scripts/check-planner.ts",
+    "e2e": "node tests/e2e/app.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1",

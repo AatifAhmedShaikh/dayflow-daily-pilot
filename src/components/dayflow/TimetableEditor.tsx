@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { DFButton } from "@/components/dayflow/Button";
-import { WEEKDAY_FULL, addDays, isoDate, longDate, weekStart } from "@/lib/time";
+import { WEEKDAY_FULL, addDays, isoDate, longDate, shortDate, weekStart } from "@/lib/time";
 import { rotationLabel, type Rotation } from "@/lib/scheduler";
 import { typeLabel, type BlockType } from "@/lib/api";
 import { readDocument } from "@/lib/file-reader";
@@ -17,7 +17,30 @@ export type BlockDraft = {
   type: BlockType;
   /** every week when absent; see Rotation */
   rotation?: Rotation | null;
+  /** the term it runs in; always when absent */
+  starts_on?: string | null;
+  ends_on?: string | null;
 };
+
+/** Other blocks on the same day, repeating the same way, whose times overlap this one. */
+export function overlapping(blocks: BlockDraft[], i: number): BlockDraft[] {
+  const b = blocks[i]!;
+  const same = (x: BlockDraft) =>
+    JSON.stringify(x.rotation ?? null) === JSON.stringify(b.rotation ?? null);
+  const apart = (x: BlockDraft) =>
+    (!!x.ends_on && !!b.starts_on && x.ends_on < b.starts_on) ||
+    (!!b.ends_on && !!x.starts_on && b.ends_on < x.starts_on);
+  return blocks.filter(
+    (x, j) =>
+      j !== i &&
+      x.title.trim() &&
+      x.weekday === b.weekday &&
+      same(x) &&
+      !apart(x) &&
+      x.start_time < b.end_time &&
+      b.start_time < x.end_time,
+  );
+}
 
 const TYPES: BlockType[] = ["class", "lecture", "meeting", "office_hours", "other"];
 
@@ -31,6 +54,15 @@ export function newBlockDraft(weekday = 1): BlockDraft {
     type: "class",
   };
 }
+
+const termLabel = (b: BlockDraft) =>
+  b.starts_on && b.ends_on
+    ? `${shortDate(b.starts_on)} to ${shortDate(b.ends_on)}`
+    : b.ends_on
+      ? `until ${shortDate(b.ends_on)}`
+      : b.starts_on
+        ? `from ${shortDate(b.starts_on)}`
+        : null;
 
 // weeks start on Monday everywhere else in DayFlow, so here too
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -139,6 +171,35 @@ export function TimetableEditor({
                       onChange={(rotation) => onChange(i, { rotation })}
                       onCommit={() => onCommit?.(i)}
                     />
+                    <fieldset className="mt-2">
+                      <legend className="text-meta font-semibold">
+                        Term <span className="font-normal text-inksoft">(optional)</span>
+                      </legend>
+                      <div className="mt-1 grid grid-cols-2 gap-2">
+                        <label className="text-caption text-inksoft">
+                          From
+                          <input
+                            type="date"
+                            value={b.starts_on ?? ""}
+                            max={b.ends_on ?? undefined}
+                            onChange={(e) => onChange(i, { starts_on: e.target.value || null })}
+                            onBlur={() => onCommit?.(i)}
+                            className={smallInput}
+                          />
+                        </label>
+                        <label className="text-caption text-inksoft">
+                          Until
+                          <input
+                            type="date"
+                            value={b.ends_on ?? ""}
+                            min={b.starts_on ?? undefined}
+                            onChange={(e) => onChange(i, { ends_on: e.target.value || null })}
+                            onBlur={() => onCommit?.(i)}
+                            className={smallInput}
+                          />
+                        </label>
+                      </div>
+                    </fieldset>
                     <div className="mt-2.5 flex items-center gap-3">
                       <DFButton
                         size="sm"
@@ -173,10 +234,18 @@ export function TimetableEditor({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-body font-semibold">{b.title}</span>
                         <span className="block truncate text-caption text-inksoft">
-                          {[typeLabel(b.type), rotationLabel(b.rotation), b.location]
+                          {[typeLabel(b.type), rotationLabel(b.rotation), termLabel(b), b.location]
                             .filter(Boolean)
                             .join(" · ")}
                         </span>
+                        {overlapping(blocks, i).map((x) => (
+                          <span
+                            key={x.id ?? x.title}
+                            className="block truncate text-caption text-rose"
+                          >
+                            Overlaps {x.title} ({x.start_time} to {x.end_time})
+                          </span>
+                        ))}
                       </span>
                     </button>
                   </li>

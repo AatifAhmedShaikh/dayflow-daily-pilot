@@ -7,8 +7,11 @@ import { dbError } from "@/lib/errors";
 type Series = Database["public"]["Tables"]["task_series"]["Row"];
 type TaskInsert = Omit<Database["public"]["Tables"]["tasks"]["Insert"], "user_id">;
 
-/** How far ahead each repeating task's copies are made, so reminders can reach them. */
-export const HORIZON = 13;
+/**
+ * How far ahead each repeating task's copies are made, so reminders, the Week and Month
+ * views and the calendar link reach them. Later ones show on Month from the series itself.
+ */
+export const HORIZON = 62;
 
 export const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -162,6 +165,13 @@ export async function stopSeries(seriesId: string, from: string) {
   if (del.error) throw dbError(del.error);
   const { error } = await supabase.from("task_series").delete().eq("id", seriesId);
   if (error) throw dbError(error);
+}
+
+/** Every repeating task, for showing the copies not made yet. */
+export async function allSeries(): Promise<Series[]> {
+  const { data, error } = await supabase.from("task_series").select("*");
+  if (error) throw dbError(error);
+  return data;
 }
 
 let ranFor = "";

@@ -94,6 +94,16 @@ function countdown(ms: number): string {
   return hours ? `${hours}h ${mins % 60}m` : `${mins}m`;
 }
 
+/** The time left, redrawn on its own each minute so the rest of the page isn't. */
+function Countdown({ at }: { at: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  return <>{countdown(at - now)}</>;
+}
+
 const TONE = {
   urgent: { bar: "bg-rose", text: "text-rose", label: "Urgent" },
   soon: { bar: "bg-amber", text: "text-ink", label: "Coming up" },
@@ -118,9 +128,16 @@ function DeadlinesPage() {
   const [type, setType] = useState<Deadline["type"]>("exam");
   const [editing, setEditing] = useState<string | null>(null);
 
+  // the order and colours change by the day, so the list is redrawn every quarter hour (and
+  // on coming back to the app); each countdown keeps its own minute
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(id);
+    const tick = () => setNow(Date.now());
+    const id = setInterval(tick, 15 * 60_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, []);
 
   const rows = (deadlines.data ?? [])
@@ -183,7 +200,7 @@ function DeadlinesPage() {
                       </p>
                     </div>
                     <p className={`shrink-0 text-right text-heading font-bold tnum ${t.text}`}>
-                      {countdown(ms)}
+                      <Countdown at={dueAt(d).getTime()} />
                     </p>
                   </div>
                   <div className="mt-3 h-2 overflow-hidden rounded-full bg-ink/8">

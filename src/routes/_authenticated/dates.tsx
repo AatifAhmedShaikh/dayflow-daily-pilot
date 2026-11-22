@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Cake, Upload, X } from "lucide-react";
 import { useState } from "react";
@@ -6,7 +7,9 @@ import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import { EmptyState, LoadingRows } from "@/components/dayflow/States";
-import { useOwn, useOwnMutations } from "@/lib/api";
+import { currentUserId, useOwn, useOwnMutations } from "@/lib/api";
+import { supabase } from "@/integrations/supabase/client";
+import { dbError } from "@/lib/errors";
 import { dateLabel, nextOccurrence, readContacts } from "@/lib/life";
 import { daysUntil, isoDate, longDate } from "@/lib/time";
 
@@ -33,6 +36,7 @@ function DatesPage() {
   const today = isoDate();
   const dates = useOwn("special_dates");
   const m = useOwnMutations("special_dates");
+  const qc = useQueryClient();
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<(typeof KINDS)[number][0]>("birthday");
   const [when, setWhen] = useState("");
@@ -79,7 +83,17 @@ function DatesPage() {
                 return;
               }
               try {
-                for (const f of fresh) await m.save.mutateAsync({ ...f, remind_days: 1 });
+                // saved together, a couple of hundred at a time, instead of one by one
+                const uid = await currentUserId();
+                for (let i = 0; i < fresh.length; i += 200) {
+                  const { error } = await supabase
+                    .from("special_dates")
+                    .insert(
+                      fresh.slice(i, i + 200).map((f) => ({ ...f, remind_days: 1, user_id: uid })),
+                    );
+                  if (error) throw dbError(error);
+                }
+                await qc.invalidateQueries({ queryKey: ["special_dates"] });
                 toast.success(
                   `Added ${fresh.length} ${fresh.length === 1 ? "date" : "dates"} from your contacts.`,
                 );

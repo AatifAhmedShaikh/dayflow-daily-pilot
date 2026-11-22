@@ -1,12 +1,15 @@
+import { useQuery } from "@tanstack/react-query";
 import { Mountain, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { DFButton } from "@/components/dayflow/Button";
 import { EmptyState, LoadingRows } from "@/components/dayflow/States";
+import { supabase } from "@/integrations/supabase/client";
 import { useOwn, useOwnMutations, useTaskMutations, type Row } from "@/lib/api";
+import { dbError } from "@/lib/errors";
 import { AREAS, areaName, readMilestones, stalled, type Area, type Milestone } from "@/lib/life";
-import { addDays, daysUntil, isoDate, longDate } from "@/lib/time";
+import { addDays, daysUntil, isoDate, longDate, shortDate } from "@/lib/time";
 
 type Goal = Row<"life_goals">;
 
@@ -145,6 +148,56 @@ function GoalCard({ goal }: { goal: Goal }) {
       milestones: next,
       ...extra,
     });
+
+  // milestones planned as tasks: where each task is now, and ticked once it's done
+  const [planning, setPlanning] = useState<{ id: string; date: string } | null>(null);
+  const linked = steps.flatMap((s) => (s.task && !s.done ? [s.task] : []));
+  const planned = useQuery({
+    queryKey: ["tasks", "milestones", linked],
+    enabled: linked.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tasks")
+        .select("id,date,status")
+        .in("id", linked);
+      if (error) throw dbError(error);
+      return data;
+    },
+  });
+  const finished = (planned.data ?? []).filter((t) => t.status === "done").map((t) => t.id);
+  useEffect(() => {
+    if (!finished.length) return;
+    const at = new Date().toISOString();
+    put(
+      steps.map((x) =>
+        x.task && finished.includes(x.task) && !x.done ? { ...x, done: true, doneAt: at } : x,
+      ),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when a planned task is done
+  }, [finished.join()]);
+  const planAs = (s: Milestone, date: string) => {
+    const id = crypto.randomUUID();
+    taskM.create.mutate(
+      {
+        id,
+        title: s.title,
+        date,
+        category: "personal",
+        category_key: "personal",
+        priority: 1,
+        source: "manual",
+        status: "planned",
+      },
+      {
+        onSuccess: () => {
+          put(steps.map((x) => (x.id === s.id ? { ...x, task: id } : x)));
+          toast.success(`${s.title} is planned for ${longDate(date)}.`);
+        },
+      },
+    );
+    setPlanning(null);
+  };
+
   return (
     <section aria-label={goal.title} className={`card p-5 ${goal.done_at ? "settled" : ""}`}>
       <div className="flex items-start gap-3">
@@ -202,28 +255,53 @@ function GoalCard({ goal }: { goal: Goal }) {
             <span className={`min-w-0 flex-1 ${s.done ? "text-inksoft line-through" : ""}`}>
               {s.title}
             </span>
-            {!s.done && !goal.done_at && (
-              <button
-                type="button"
-                className="text-meta font-semibold text-olive underline"
-                onClick={() =>
-                  taskM.create.mutate(
-                    {
-                      title: s.title,
-                      date: addDays(today, 1),
-                      category: "personal",
-                      category_key: "personal",
-                      priority: 1,
-                      source: "manual",
-                      status: "planned",
-                    },
-                    { onSuccess: () => toast.success(`${s.title} is on tomorrow's list.`) },
-                  )
-                }
-              >
-                Plan it
-              </button>
-            )}
+            {!s.done &&
+              !goal.done_at &&
+              (() => {
+                const task = (planned.data ?? []).find((t) => t.id === s.task);
+                if (task)
+                  return (
+                    <span className="text-meta text-inksoft">
+                      Planned for {shortDate(task.date)}
+                    </span>
+                  );
+                if (planning?.id === s.id)
+                  return (
+                    <form
+                      className="flex items-center gap-1.5"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        planAs(s, planning.date);
+                      }}
+                    >
+                      <input
+                        type="date"
+                        value={planning.date}
+                        min={today}
+                        onChange={(e) => setPlanning({ id: s.id, date: e.target.value || today })}
+                        aria-label={`Day for ${s.title}`}
+                        className="field-sm"
+                      />
+                      <DFButton size="sm" type="submit" aria-label={`Plan ${s.title} on that day`}>
+                        Add
+                      </DFButton>
+                    </form>
+                  );
+                return (
+                  <button
+                    type="button"
+                    className="text-meta font-semibold text-olive underline"
+                    onClick={() =>
+                      setPlanning({
+                        id: s.id,
+                        date: s.due && s.due >= today ? s.due : addDays(today, 1),
+                      })
+                    }
+                  >
+                    Plan it
+                  </button>
+                );
+              })()}
             <button
               type="button"
               aria-label={`Remove ${s.title}`}
@@ -243,7 +321,14 @@ function GoalCard({ goal }: { goal: Goal }) {
             if (!step.trim()) return;
             put([
               ...steps,
-              { id: crypto.randomUUID(), title: step.trim(), done: false, due: null, doneAt: null },
+              {
+                id: crypto.randomUUID(),
+                title: step.trim(),
+                done: false,
+                due: null,
+                doneAt: null,
+                task: null,
+              },
             ]);
             setStep("");
           }}

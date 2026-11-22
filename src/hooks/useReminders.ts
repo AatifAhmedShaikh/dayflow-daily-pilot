@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   useBlocks,
   useCalendarEvents,
@@ -12,7 +12,7 @@ import {
 } from "@/lib/api";
 import { readFocus, useFocusState, writeFocus } from "@/lib/focus-timer";
 import { ringTimes } from "@/lib/alarms";
-import { readUi, zoneShift } from "@/lib/modes";
+import { hoursOn, readUi, zoneShift } from "@/lib/modes";
 import { alertKey, asBlocks, eventsOn } from "@/lib/calendar";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -66,6 +66,19 @@ export function useReminders() {
     !!deadlines.data;
   const specialDates = useOwn("special_dates");
   const bills = useOwn("bills");
+  // waking hours on a date: weekends can have their own
+  const hours = useCallback(
+    (date: string) =>
+      hoursOn(
+        {
+          wake: fmtTime(profile.data?.wake_time) || "07:00",
+          sleep: fmtTime(profile.data?.sleep_time) || "23:00",
+        },
+        readUi(prefs.data?.ui_preferences),
+        date,
+      ),
+    [profile.data, prefs.data],
+  );
   const reminders = useMemo(
     () =>
       ready
@@ -105,8 +118,8 @@ export function useReminders() {
                     : (week.data ?? []).filter((t) => t.date === date),
                 deadlines: deadlines.data ?? [],
                 prefs: prefs.data,
-                sleepTime: fmtTime(profile.data?.sleep_time) || "23:00",
-                wakeTime: fmtTime(profile.data?.wake_time) || "07:00",
+                sleepTime: hours(date).sleep,
+                wakeTime: hours(date).wake,
                 name: callName(profile.data),
                 student: profile.data?.role !== "professional",
                 alerts: readUi(prefs.data?.ui_preferences).alerts,
@@ -147,8 +160,8 @@ export function useReminders() {
             ...Array.from({ length: 23 }, (_, i) => addDays(today, i + 7)).flatMap((date) =>
               dailyGreetings({
                 date,
-                wakeTime: fmtTime(profile.data?.wake_time) || "07:00",
-                sleepTime: fmtTime(profile.data?.sleep_time) || "23:00",
+                wakeTime: hours(date).wake,
+                sleepTime: hours(date).sleep,
                 name: callName(profile.data),
                 funFact: readReminderSettings(prefs.data).fun_facts,
               }),
@@ -158,6 +171,7 @@ export function useReminders() {
     [
       ready,
       today,
+      hours,
       blocks.data,
       tasks.data,
       week.data,

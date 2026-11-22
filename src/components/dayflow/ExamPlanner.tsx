@@ -164,7 +164,7 @@ export function ExamPlanner({
             priority: 1,
           })
         ).id;
-      await savePlan.mutateAsync({
+      const saved = await savePlan.mutateAsync({
         deadlineId: id,
         rows: plan.sessions.map((s) => ({
           title: s.title.slice(0, 120),
@@ -178,7 +178,9 @@ export function ExamPlanner({
           priority: 1,
         })),
       });
-      toast.success(`${plan.sessions.length} study sessions added around your fixed week.`);
+      toast.success(
+        `${saved.added} study ${saved.added === 1 ? "session" : "sessions"} added around your fixed week.${keptNote(saved.kept)}`,
+      );
       onClose();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The plan didn't save. Try again.");
@@ -470,8 +472,10 @@ export function BalanceExams({ exams }: { exams: Deadline[] }) {
 
   async function save() {
     try {
-      for (const e of exams)
-        await savePlan.mutateAsync({
+      let added = 0;
+      let kept = 0;
+      for (const e of exams) {
+        const saved = await savePlan.mutateAsync({
           deadlineId: e.id,
           rows: plan.sessions
             .filter((s) => s.examId === e.id)
@@ -487,7 +491,12 @@ export function BalanceExams({ exams }: { exams: Deadline[] }) {
               priority: 1,
             })),
         });
-      toast.success(`${plan.sessions.length} sessions across ${exams.length} exams.`);
+        added += saved.added;
+        kept += saved.kept;
+      }
+      toast.success(
+        `${added} ${added === 1 ? "session" : "sessions"} across ${exams.length} exams.${keptNote(kept)}`,
+      );
       setOpen(false);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The plan didn't save. Try again.");
@@ -550,4 +559,11 @@ export function BalanceExams({ exams }: { exams: Deadline[] }) {
       </Sheet>
     </>
   );
+}
+
+/** Says how many changed sessions a re-plan left alone. */
+function keptNote(kept: number) {
+  return kept
+    ? ` ${kept} ${kept === 1 ? "session you changed was" : "sessions you changed were"} kept as they are.`
+    : "";
 }

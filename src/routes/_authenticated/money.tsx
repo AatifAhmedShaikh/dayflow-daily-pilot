@@ -31,7 +31,18 @@ export const Route = createFileRoute("/_authenticated/money")({
 });
 
 const CATEGORIES = EXPENSE_CATEGORIES;
-const CURRENCIES = ["₹", "$", "€", "£", "¥", "AED", "SGD"];
+// the common symbols first, then every currency code this browser knows
+const COMMON = ["₹", "$", "€", "£", "¥", "AED", "SGD"];
+const CURRENCIES = (() => {
+  try {
+    const all = (Intl as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.(
+      "currency",
+    );
+    return [...COMMON, ...(all ?? []).filter((x) => !COMMON.includes(x))];
+  } catch {
+    return COMMON;
+  }
+})();
 
 // each category keeps its colour from month to month; the rest share grey
 const SLOTS = ["Food", "Groceries", "Travel", "Fun", "Shopping", "Bills", "Rent", "Study"];
@@ -639,6 +650,8 @@ function MoneyPage() {
           </section>
         )}
 
+        <YearOfSpending month={month} money={money} fmt={fmt} onPick={setMonth} />
+
         <Savings money={money} fmt={fmt} onChange={(savings) => setMoney({ savings })} />
 
         <section
@@ -652,7 +665,8 @@ function MoneyPage() {
               onChange={(e) => setMoney({ currency: e.target.value })}
               className="field w-full"
             >
-              {CURRENCIES.map((x) => (
+              {/* a currency set before that isn't listed stays selectable */}
+              {(CURRENCIES.includes(c) ? CURRENCIES : [c, ...CURRENCIES]).map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>
@@ -964,6 +978,66 @@ function Savings({
           Add goal
         </DFButton>
       </form>
+    </section>
+  );
+}
+
+/** The twelve budget months up to the one shown, as bars; tap one to open it. */
+function YearOfSpending({
+  month,
+  money,
+  fmt,
+  onPick,
+}: {
+  month: string;
+  money: MoneyPrefs;
+  fmt: (n: number) => string;
+  onPick: (month: string) => void;
+}) {
+  const first = shiftMonth(month, -11);
+  const year = useOwn("expenses", {
+    column: "date",
+    from: first,
+    to: addDays(shiftMonth(month, 1), -1),
+  });
+  const months = Array.from({ length: 12 }, (_, i) => shiftMonth(first, i)).map((m) => ({
+    m,
+    total: monthSpending(year.data ?? [], m, money, shiftMonth(m, 1)).total,
+  }));
+  const top = Math.max(1, ...months.map((x) => x.total));
+  const spent = months.filter((x) => x.total > 0);
+  if (!spent.length) return null;
+  const average = spent.reduce((s, x) => s + x.total, 0) / spent.length;
+  return (
+    <section className="card p-5" aria-label="The last twelve months">
+      <h2 className="text-lead font-bold">The last twelve months</h2>
+      <p className="mt-1 text-meta text-inksoft">
+        {fmt(spent.reduce((s, x) => s + x.total, 0))} in all, about {fmt(average)} a month when you
+        spent anything.
+      </p>
+      <ol className="mt-3 space-y-1">
+        {months.map(({ m, total }) => (
+          <li key={m}>
+            <button
+              type="button"
+              onClick={() => onPick(m)}
+              aria-current={m === month ? "true" : undefined}
+              className="flex w-full items-center gap-3 rounded-md px-1 py-0.5 text-left text-meta hover:bg-ink/5"
+            >
+              <span className={`w-20 shrink-0 ${m === month ? "font-bold" : ""}`}>
+                {parseISODate(m).toLocaleDateString("en-GB", { month: "short", year: "2-digit" })}
+              </span>
+              <span className="h-2 flex-1 overflow-hidden rounded-full bg-ink/8">
+                <span
+                  className="block h-full rounded-full bg-olive"
+                  style={{ width: `${(total / top) * 100}%` }}
+                />
+              </span>
+              <span className="w-24 shrink-0 text-right tnum">{total ? fmt(total) : "None"}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

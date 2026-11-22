@@ -103,14 +103,19 @@ export function buildBriefing(a: {
   /** minutes of the day: when deep work goes best, and from when only light jobs fit */
   windows?: { focus: { from: number; to: number } | null; lightFrom: number | null };
 }): Briefing {
-  // its own time or estimate, else what that kind of task usually takes, four hours at most
-  const minutesOf = (t: Task) => Math.min(240, taskLength(t, a.usual?.(t) ?? null));
+  // its own time or estimate, however long; else what that kind of task usually takes,
+  // four hours at most, as that's only a guess
+  const minutesOf = (t: Task) =>
+    taskSpan(t) || t.estimate_minutes
+      ? taskLength(t)
+      : Math.min(240, taskLength(t, a.usual?.(t) ?? null));
   const behind = new Set(a.balance.filter((r) => r.status === "behind").map((r) => r.categoryKey));
   const ctx: Ctx = { date: a.date, deadlines: a.deadlines, behind };
   const carryOver = a.overdue.filter(isOpen).sort((x, y) => y.date.localeCompare(x.date));
 
+  // only work that can go: nothing tied to a deadline or marked important is put up to drop
   const drop = [...a.tasks.filter(isOpen), ...carryOver]
-    .filter((t) => t.postpone_count >= 3)
+    .filter((t) => t.postpone_count >= 3 && !t.deadline_id && t.priority !== 1)
     .map((t) => ({
       task: t,
       reason: `Moved ${t.postpone_count} times. Drop it, or break it into a smaller first step.`,

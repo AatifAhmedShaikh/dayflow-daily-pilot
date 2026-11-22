@@ -3,7 +3,8 @@ import type { Pronouns } from "@/lib/personal";
 import { readAlarms, type Alarm } from "@/lib/alarms";
 import type { HeatmapActivity } from "@/lib/analytics";
 import { readYearCalendars, type YearCalendar } from "@/lib/year-calendar";
-import { deviceZone, zoneOffset } from "@/lib/time";
+import { deviceZone, weekdayOf, zoneOffset } from "@/lib/time";
+import { readStopwatch, type Stopwatch } from "@/lib/stopwatch";
 
 /** An intention over a month, or a stretch of dates such as a term. */
 export type LongGoal = {
@@ -108,6 +109,8 @@ export type UiPrefs = {
   alerts: string[];
   /** a line they set for the day, shown under the greeting */
   intention: { date: string; text: string } | null;
+  /** earlier days' intentions, newest first, the last 365 */
+  intentions: { date: string; text: string }[];
   /** things to do one day, with no date yet */
   someday: { id: string; title: string }[];
   /** what fills their week, from setup (keys of WEEK_FILLS) */
@@ -116,8 +119,16 @@ export type UiPrefs = {
   routines: Routine[];
   /** achievements and XP: shown at all, and whether unlocking one pops up a note */
   rewards: { on: boolean; notify: boolean };
-  /** days off: routines rest unless they're set to run on vacation */
-  vacation: { from: string; to: string } | null;
+  /** the stopwatch, so it carries on on another device */
+  stopwatch: Stopwatch | null;
+  /** the meals planned each day, in order: the usual four, or their own */
+  mealSlots: string[];
+  /** timetables shared with them that they follow: the classes added from each, by key */
+  linkedTimetables: { token: string; name: string; keys: string[] }[];
+  /** different waking hours on Saturday and Sunday; the same as the week when unset */
+  weekendHours: { wake: string; sleep: string } | null;
+  /** days off, any number of them: routines rest unless they're set to run on vacation */
+  vacations: { from: string; to: string }[];
   /** how they'd like to be referred to, if they've said */
   pronouns: Pronouns | null;
   /** what they do, from setup; null for people who set up before it was asked */
@@ -170,12 +181,21 @@ export type Routine = {
   remind?: boolean;
   /** the day it was first put on Today, so history starts there */
   since?: string;
+  /** the checklist it runs, by group, so renaming it doesn't lose the routine */
+  list?: string;
 };
 const WHEN = ["morning", "afternoon", "evening"];
 const KINDS = ["normal", "exams", "vacation"];
 
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
 export function readUi(raw: Json | undefined | null): UiPrefs {
-  const r = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Partial<UiPrefs>;
+  const r = (
+    raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}
+  ) as Partial<UiPrefs> & {
+    /** before there could be several */
+    vacation?: { from: string; to: string } | null;
+  };
   return {
     mode: MODES.some((m) => m.key === r.mode) ? (r.mode as Mode) : "general",
     theme: r.theme ?? "light",
@@ -188,6 +208,9 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
     outlook: typeof r.outlook?.url === "string" ? r.outlook : null,
     yearCalendars: readYearCalendars(r.yearCalendars),
     intention: typeof r.intention?.text === "string" ? r.intention : null,
+    intentions: (Array.isArray(r.intentions) ? r.intentions : [])
+      .filter((x) => typeof x?.text === "string" && typeof x?.date === "string" && ISO.test(x.date))
+      .slice(0, 365),
     holidays: typeof r.holidays?.country === "string" ? r.holidays : null,
     alarms: readAlarms(r.alarms),
     alerts: Array.isArray(r.alerts) ? r.alerts.filter((k) => typeof k === "string") : [],
@@ -268,10 +291,48 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
     who: WHO.some((w) => w.key === r.who) ? (r.who as Who) : null,
     gender: GENDERS.some((g) => g.key === r.gender) ? (r.gender as Gender) : null,
-    vacation:
-      typeof r.vacation?.from === "string" && typeof r.vacation?.to === "string"
-        ? r.vacation
+    stopwatch: readStopwatch(r.stopwatch),
+    mealSlots: (() => {
+      const list = (Array.isArray(r.mealSlots) ? r.mealSlots : [])
+        .filter((x): x is string => typeof x === "string" && /^[a-z0-9][a-z0-9 '-]{0,29}$/.test(x))
+        .filter((x, i, all) => all.indexOf(x) === i)
+        .slice(0, 8);
+      return list.length ? list : ["breakfast", "lunch", "snack", "dinner"];
+    })(),
+    linkedTimetables: (Array.isArray(r.linkedTimetables) ? r.linkedTimetables : [])
+      .filter(
+        (x) =>
+          typeof x?.token === "string" &&
+          /^[0-9a-f]{64}$/.test(x.token) &&
+          typeof x.name === "string" &&
+          Array.isArray(x.keys),
+      )
+      .map((x) => ({
+        token: x.token,
+        name: x.name.slice(0, 80),
+        keys: x.keys.filter((k) => typeof k === "string").slice(0, 300),
+      }))
+      .slice(0, 10),
+    weekendHours:
+      typeof r.weekendHours?.wake === "string" &&
+      typeof r.weekendHours?.sleep === "string" &&
+      /^\d{2}:\d{2}$/.test(r.weekendHours.wake) &&
+      /^\d{2}:\d{2}$/.test(r.weekendHours.sleep)
+        ? { wake: r.weekendHours.wake, sleep: r.weekendHours.sleep }
         : null,
+    // one vacation was kept before there could be several; it joins the list
+    vacations: [...(Array.isArray(r.vacations) ? r.vacations : []), r.vacation]
+      .filter(
+        (v): v is { from: string; to: string } =>
+          typeof v?.from === "string" &&
+          typeof v?.to === "string" &&
+          ISO.test(v.from) &&
+          ISO.test(v.to) &&
+          v.to >= v.from,
+      )
+      .map((v) => ({ from: v.from, to: v.to }))
+      .filter((v, i, all) => all.findIndex((x) => x.from === v.from && x.to === v.to) === i)
+      .sort((x, y) => x.from.localeCompare(y.from)),
     routines: Array.isArray(r.routines)
       ? r.routines
           .filter(
@@ -291,6 +352,9 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
               : {}),
             ...(x.remind === false ? { remind: false } : {}),
             ...(typeof x.since === "string" ? { since: x.since } : {}),
+            ...(typeof x.list === "string" && /^[0-9a-f-]{36}$/.test(x.list)
+              ? { list: x.list }
+              : {}),
           }))
       : [],
   };
@@ -387,4 +451,31 @@ export function zoneShift(
 ): number {
   if (!ui.homeZone || ui.zoneView === "home" || ui.homeZone === here) return 0;
   return zoneOffset(here, date) - zoneOffset(ui.homeZone, date);
+}
+
+/** Intentions with the one being replaced kept, when it was for an earlier day. */
+export function keepIntention(
+  ui: Pick<UiPrefs, "intention" | "intentions">,
+  date: string,
+): UiPrefs["intentions"] {
+  const was = ui.intention;
+  if (!was || was.date === date) return ui.intentions;
+  return [was, ...ui.intentions.filter((x) => x.date !== was.date)].slice(0, 365);
+}
+
+/** The intention someone set for a date, if they did. */
+export function intentionOn(ui: Pick<UiPrefs, "intention" | "intentions">, date: string) {
+  return ui.intention?.date === date
+    ? ui.intention.text
+    : (ui.intentions.find((x) => x.date === date)?.text ?? null);
+}
+
+/** Waking hours on a date: the weekend ones on Saturday and Sunday, when they're set. */
+export function hoursOn(
+  week: { wake: string; sleep: string },
+  ui: Pick<UiPrefs, "weekendHours">,
+  date: string,
+): { wake: string; sleep: string } {
+  const d = weekdayOf(date);
+  return ui.weekendHours && (d === 0 || d === 6) ? ui.weekendHours : week;
 }

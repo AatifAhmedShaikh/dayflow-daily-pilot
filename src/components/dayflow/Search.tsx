@@ -1,4 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import { useSomeday } from "@/lib/someday";
 import { useNavigate } from "@tanstack/react-router";
 import { Command } from "cmdk";
 import { Search as SearchIcon, Sparkles } from "lucide-react";
@@ -240,6 +241,7 @@ function Results({ onPick }: { onPick: () => void }) {
   const deadlines = useAllDeadlines();
   const student = useIsStudent();
   const { ui } = useUi();
+  const someday = useSomeday().items;
   const [text, setText] = useState("");
   const far = useEverywhere(text);
   const go = (to: string, search?: Record<string, string>) => {
@@ -325,9 +327,9 @@ function Results({ onPick }: { onPick: () => void }) {
             ))}
           </Command.Group>
         )}
-        {ui.someday.length > 0 && (
+        {someday.length > 0 && (
           <Command.Group heading="Someday" className={group}>
-            {ui.someday.map((x) => (
+            {someday.map((x) => (
               <Command.Item
                 key={x.id}
                 value={`${x.title} someday ${x.id}`}

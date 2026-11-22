@@ -1,8 +1,12 @@
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { toastUndo } from "@/lib/undo";
+import { allSeries, seriesOn } from "@/lib/repeat";
+import { useTouchDrag } from "@/lib/touch-drag";
 import { zoneShift } from "@/lib/modes";
+import { dateLabel, nextOccurrence } from "@/lib/life";
 
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
@@ -18,6 +22,7 @@ import {
   useCalendarEvents,
   useHolidays,
   usePlanTasks,
+  useOwn,
   useTaskMutations,
   useTasks,
   type Deadline,
@@ -94,6 +99,13 @@ function MonthPage() {
   const deadlines = useAllDeadlines();
   const planTasks = usePlanTasks();
   const taskM = useTaskMutations();
+  const specialDates = useOwn("special_dates");
+  // repeating tasks further ahead than their copies reach, shown from the series itself
+  const series = useQuery({
+    queryKey: ["tasks", "series"],
+    queryFn: allSeries,
+    staleTime: 5 * 60_000,
+  });
 
   const grid = useMemo(() => monthGrid(anchor), [anchor]);
   const monthLabel = monthDate.toLocaleDateString(undefined, { month: "long", year: "numeric" });
@@ -129,6 +141,9 @@ function MonthPage() {
   }
 
   const chipsFor = (date: string): Chip[] => [
+    ...(specialDates.data ?? [])
+      .filter((d) => nextOccurrence(d.month, d.day, date) === date)
+      .map((d) => ({ id: `date:${d.id}`, title: dateLabel(d, date), colour: "rose", done: false })),
     ...holidaysOn(holidays.holidays, date).map((h) => ({
       id: h.id,
       title: h.title,
@@ -154,16 +169,43 @@ function MonthPage() {
       done: t.status === "done",
       task: true,
     })),
+    ...(series.data ?? [])
+      .filter(
+        (s) =>
+          date >= today &&
+          date > (s.materialized_until ?? addDays(s.starts_on, -1)) &&
+          seriesOn(s, date),
+      )
+      .map((s) => ({
+        id: `series-${s.id}-${date}`,
+        title: `↻ ${s.title}`,
+        colour: categories.find(s.category_key ?? s.category).colour,
+        done: false,
+      })),
   ];
 
-  /** A task let go on a day moves there, keeping its time. */
-  function dropOn(e: React.DragEvent, date: string) {
-    e.preventDefault();
-    const t = (monthTasks.data ?? []).find(
-      (x) => x.id === e.dataTransfer.getData("text/dayflow-task"),
-    );
+  /**
+   * A task let go on a day moves there, keeping its time, unless that time is taken by a
+   * class, shift or calendar event on the new day.
+   */
+  function moveTo(id: string, date: string) {
+    const t = (monthTasks.data ?? []).find((x) => x.id === id);
     if (!t || t.date === date) return;
     const was = t.date;
+    if (t.start_time) {
+      const start = toMinutes(t.start_time);
+      const end = t.end_time ? toMinutes(t.end_time) : start + 30;
+      const fixed = [
+        ...blocksForDate(blocks.data ?? [], date, zoneShift(ui, date)),
+        ...asBlocks(eventsOn(calendar.events, date), date),
+      ].find((b) => start < toMinutes(b.end_time) && toMinutes(b.start_time) < end);
+      if (fixed) {
+        toast.error(
+          `${t.title} is at ${fmtTime(t.start_time)}, during ${fixed.title} on ${longDate(date)}. Open the task to pick another time.`,
+        );
+        return;
+      }
+    }
     taskM.update.mutate(
       { id: t.id, date },
       {
@@ -175,6 +217,12 @@ function MonthPage() {
       },
     );
   }
+  function dropOn(e: React.DragEvent, date: string) {
+    e.preventDefault();
+    moveTo(e.dataTransfer.getData("text/dayflow-task"), date);
+  }
+  // tablets: press and hold a task, then drag it to another day
+  useTouchDrag((id, place) => moveTo(id, place.dataset["dropDate"]!));
   const dragTask = (id: string) => (e: React.DragEvent) => {
     e.stopPropagation();
     e.dataTransfer.setData("text/dayflow-task", id);
@@ -240,6 +288,7 @@ function MonthPage() {
                   }}
                   aria-label={`${longDate(date)}${chips.length ? `, ${chips.length} item${chips.length === 1 ? "" : "s"}` : ""}`}
                   onClick={() => setSelected(date)}
+                  data-drop-date={date}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => dropOn(e, date)}
                   className={`flex min-h-[64px] min-w-0 cursor-pointer flex-col items-stretch overflow-hidden rounded-lg border p-1 text-left sm:h-[112px] sm:p-1.5 ${
@@ -275,6 +324,7 @@ function MonthPage() {
                         data-colour={c.colour}
                         title={c.title}
                         draggable={!!c.task}
+                        data-drag-task={c.task ? c.id : undefined}
                         onDragStart={c.task ? dragTask(c.id) : undefined}
                         className={`category-chip mt-1 block w-full truncate rounded px-1 text-[10px] ${c.done ? "settled line-through" : ""} ${c.task ? "cursor-grab" : ""}`}
                       >
@@ -299,7 +349,10 @@ function MonthPage() {
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-4 rounded-sm bg-sky/20" /> Festival
             </span>
-            <span>Tap a day to see or add to it. On a computer, drag a task onto another day.</span>
+            <span>
+              Tap a day to see or add to it. Drag a task onto another day, or press and hold it
+              first on a touch screen.
+            </span>
           </p>
         </section>
 

@@ -5,7 +5,9 @@ import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import {
+  checklistGroup,
   checklistItems,
+  routineIs,
   useChecklistMutations,
   useChecklists,
   useUi,
@@ -18,7 +20,7 @@ import {
   RoutineTicks,
   useRun,
 } from "@/components/dayflow/Routines";
-import { isoDate, shortDate } from "@/lib/time";
+import { addDays, isoDate, shortDate } from "@/lib/time";
 import { useQueryClient } from "@tanstack/react-query";
 import { removeWithUndo } from "@/lib/undo";
 import { EmptyState, LoadingRows } from "@/components/dayflow/States";
@@ -44,7 +46,7 @@ export const Route = createFileRoute("/_authenticated/checklists")({
   component: ChecklistsPage,
 });
 
-// "(5 min)" at the end of a step gives it a time limit when the routine runs
+// a time on a step, like "(5 min)" at the end or "5 min:" at the start, gives it a time limit
 const TEMPLATES: { title: string; items: string[] }[] = [
   {
     title: "Morning routine",
@@ -165,11 +167,12 @@ function ChecklistsPage() {
   const m = useChecklistMutations();
   const [creating, setCreating] = useState(false);
 
-  // one entry per checklist name; older versions sit behind it
+  // one entry per checklist; older versions sit behind it
   const groups = useMemo(() => {
-    const byTitle = new Map<string, Checklist[]>();
-    for (const c of lists.data ?? []) byTitle.set(c.title, [...(byTitle.get(c.title) ?? []), c]);
-    return [...byTitle.values()].map((versions) => ({
+    const byGroup = new Map<string, Checklist[]>();
+    for (const c of lists.data ?? [])
+      byGroup.set(checklistGroup(c), [...(byGroup.get(checklistGroup(c)) ?? []), c]);
+    return [...byGroup.values()].map((versions) => ({
       versions,
       active: versions.find((v) => v.active) ?? versions[versions.length - 1]!,
     }));
@@ -245,7 +248,7 @@ function ChecklistsPage() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {groups.map((g) => (
               <ChecklistCard
-                key={g.active.title}
+                key={checklistGroup(g.active)}
                 active={g.active}
                 versions={g.versions}
                 date={today}
@@ -298,7 +301,7 @@ function ChecklistCard({
             if (title !== active.title) {
               await Promise.all(versions.map((v) => m.update.mutateAsync({ id: v.id, title })));
               updateUi.save((cur) => ({
-                routines: cur.routines.map((r) => (r.title === active.title ? { ...r, title } : r)),
+                routines: cur.routines.map((r) => (routineIs(r, active) ? { ...r, title } : r)),
               }));
             }
             if (asNew) {
@@ -306,7 +309,12 @@ function ChecklistCard({
                 0,
                 ...versions.map((v) => Number(v.version_label.match(/\d+/)?.[0] ?? 0)),
               );
-              await m.create.mutateAsync({ title, items: list, version_label: `Version ${n + 1}` });
+              await m.create.mutateAsync({
+                title,
+                items: list,
+                version_label: `Version ${n + 1}`,
+                ...(active.group_id ? { group_id: active.group_id } : {}),
+              });
             } else {
               await m.update.mutateAsync({ id: active.id, items: list });
             }
@@ -349,7 +357,7 @@ function ChecklistCard({
       </div>
 
       <RoutineTicks list={active} date={date} />
-      <RoutineSchedule title={active.title} />
+      <RoutineSchedule list={active} />
       <RoutineHistory list={active} />
 
       {changes && (changes.added.length > 0 || changes.removed.length > 0) && (
@@ -431,7 +439,8 @@ function Editor({
       <label className="mt-3 block text-meta font-semibold">
         Items, one per line
         <span className="block font-normal text-inksoft">
-          End a line with (5 min) to give that step a time limit.
+          Add a time to a line, like “Stretch (5 min)” or “10 min: Read”, to give that step a time
+          limit.
         </span>
         <textarea
           value={text}
@@ -462,14 +471,14 @@ function Editor({
   );
 }
 
-/** Days off: routines take a break unless they're set to run on vacation. */
+/** Days off, as many as are planned: routines take a break unless they're set to run on vacation. */
 function Vacation() {
   const { ui } = useUi();
   const updateUi = useUpdateUi();
   const today = isoDate();
-  const [from, setFrom] = useState(ui.vacation?.from ?? today);
-  const [to, setTo] = useState(ui.vacation?.to ?? today);
-  const on = ui.vacation && ui.vacation.to >= today;
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
+  const coming = ui.vacations.filter((v) => v.to >= today);
   return (
     <section className="card p-5" aria-label="Vacation and exam weeks">
       <h2 className="text-lead font-bold">Vacation and exam weeks</h2>
@@ -477,56 +486,71 @@ function Vacation() {
         Exam weeks are worked out from your exams: the seven days before each one. On vacation,
         routines rest unless you've set them to run on vacation too.
       </p>
-      {on ? (
-        <p className="mt-3 flex flex-wrap items-center gap-3 text-body-sm">
-          <span className="font-semibold">
-            On vacation {shortDate(ui.vacation!.from)} to {shortDate(ui.vacation!.to)}
-          </span>
-          <button
-            type="button"
-            className="font-semibold underline"
-            onClick={() => updateUi.save({ vacation: null })}
-          >
-            End it
-          </button>
-        </p>
-      ) : (
-        <form
-          className="mt-3 flex flex-wrap items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (to < from) {
-              toast.error("The vacation needs to end after it starts.");
-              return;
-            }
-            updateUi.save({ vacation: { from, to } });
-            toast.success(`Vacation set, ${shortDate(from)} to ${shortDate(to)}.`);
-          }}
-        >
-          <label className="text-meta font-semibold">
-            From
-            <input
-              type="date"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              className="field-sm mt-1 block"
-            />
-          </label>
-          <label className="text-meta font-semibold">
-            To
-            <input
-              type="date"
-              value={to}
-              min={from}
-              onChange={(e) => setTo(e.target.value)}
-              className="field-sm mt-1 block"
-            />
-          </label>
-          <DFButton size="sm" type="submit">
-            Set vacation
-          </DFButton>
-        </form>
+      {coming.length > 0 && (
+        <ul className="mt-3 space-y-1.5 text-body-sm">
+          {coming.map((v) => (
+            <li key={`${v.from}-${v.to}`} className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold">
+                {v.from <= today ? "On vacation" : "Vacation"} {shortDate(v.from)} to{" "}
+                {shortDate(v.to)}
+              </span>
+              <button
+                type="button"
+                className="font-semibold underline"
+                onClick={() =>
+                  updateUi.save((cur) => ({
+                    vacations: cur.vacations.filter((x) => x.from !== v.from || x.to !== v.to),
+                  }))
+                }
+              >
+                {v.from <= today ? "End it" : "Remove"}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
+      <form
+        className="mt-3 flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (to < from) {
+            toast.error("The vacation needs to end after it starts.");
+            return;
+          }
+          if (coming.some((v) => from <= v.to && v.from <= to)) {
+            toast.error("That overlaps a vacation you've already set.");
+            return;
+          }
+          updateUi.save((cur) => ({
+            // the ones long past go, so the list stays short
+            vacations: [...cur.vacations.filter((v) => v.to >= addDays(today, -365)), { from, to }],
+          }));
+          toast.success(`Vacation set, ${shortDate(from)} to ${shortDate(to)}.`);
+        }}
+      >
+        <label className="text-meta font-semibold">
+          From
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            className="field-sm mt-1 block"
+          />
+        </label>
+        <label className="text-meta font-semibold">
+          To
+          <input
+            type="date"
+            value={to}
+            min={from}
+            onChange={(e) => setTo(e.target.value)}
+            className="field-sm mt-1 block"
+          />
+        </label>
+        <DFButton size="sm" type="submit">
+          {coming.length ? "Add another" : "Set vacation"}
+        </DFButton>
+      </form>
     </section>
   );
 }
