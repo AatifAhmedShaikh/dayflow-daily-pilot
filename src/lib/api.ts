@@ -1276,6 +1276,19 @@ export function useUnlockAchievements() {
 /* ---------------- checklists and routines ---------------- */
 
 export type Checklist = Row<"checklists">;
+
+/**
+ * Which checklist a version belongs to: its group, kept by the database (migration 0024),
+ * or its title on a database that doesn't have groups yet.
+ */
+export const checklistGroup = (c: Pick<Checklist, "title"> & { group_id?: string | null }) =>
+  c.group_id ?? `title:${c.title}`;
+
+/** Whether a routine runs this checklist: by its group, or by title for older routines. */
+export const routineIs = (
+  r: { title: string; list?: string },
+  c: Pick<Checklist, "title"> & { group_id?: string | null },
+) => (r.list && c.group_id ? r.list === c.group_id : r.title === c.title);
 export const checklistItems = (c: Pick<Checklist, "items">): string[] =>
   Array.isArray(c.items) ? c.items.filter((i): i is string => typeof i === "string") : [];
 
@@ -1315,13 +1328,18 @@ export function useChecklistMutations() {
   const fail = (e: Error) => toast.error(e.message);
   return {
     create: useMutation({
-      mutationFn: async (row: { title: string; items: string[]; version_label?: string }) => {
+      mutationFn: async (row: {
+        title: string;
+        items: string[];
+        version_label?: string;
+        /** set for a new version of an existing checklist */
+        group_id?: string;
+      }) => {
         const uid = await currentUserId();
-        // a new version becomes the active one for its title
-        const off = await supabase
-          .from("checklists")
-          .update({ active: false })
-          .eq("title", row.title);
+        // a new version becomes the active one of its checklist
+        const off = row.group_id
+          ? await supabase.from("checklists").update({ active: false }).eq("group_id", row.group_id)
+          : await supabase.from("checklists").update({ active: false }).eq("title", row.title);
         if (off.error) throw dbError(off.error);
         return unwrap(
           await supabase
@@ -1342,10 +1360,9 @@ export function useChecklistMutations() {
     }),
     activate: useMutation({
       mutationFn: async (c: Checklist) => {
-        const off = await supabase
-          .from("checklists")
-          .update({ active: false })
-          .eq("title", c.title);
+        const off = c.group_id
+          ? await supabase.from("checklists").update({ active: false }).eq("group_id", c.group_id)
+          : await supabase.from("checklists").update({ active: false }).eq("title", c.title);
         if (off.error) throw dbError(off.error);
         return unwrap(
           await supabase
@@ -1547,6 +1564,7 @@ const MY_TABLES = [
   "trash",
   "journal_entries",
   "special_dates",
+  "someday_items",
   "meals",
   "workouts",
   "expenses",
@@ -1579,7 +1597,8 @@ export function useResetAccount() {
       }
       for (const table of MY_TABLES) {
         const { error } = await supabase.from(table).delete().eq("user_id", uid);
-        if (error) throw dbError(error);
+        // a table this database doesn't have yet holds nothing to clear
+        if (error && !missingTable(error)) throw dbError(error);
       }
       const prefs = await supabase
         .from("user_preferences")
@@ -1609,6 +1628,10 @@ export function useResetAccount() {
   });
 }
 
+/** A table the database doesn't have yet, because a migration hasn't been applied. */
+export const missingTable = (e: { code?: string } | null | undefined) =>
+  e?.code === "PGRST205" || e?.code === "42P01";
+
 /* ---------------- the Life section: one person's own rows ---------------- */
 
 export type OwnTable =
@@ -1620,7 +1643,8 @@ export type OwnTable =
   | "bills"
   | "life_goals"
   | "reviews"
-  | "food_logs";
+  | "food_logs"
+  | "someday_items";
 
 /** All of a table's rows, or those with `column` between `from` and `to`. */
 export function useOwn<T extends OwnTable>(

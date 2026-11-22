@@ -34,12 +34,14 @@ export const Route = createFileRoute("/_authenticated/meals")({
   component: MealsPage,
 });
 
-const SLOTS = [
-  ["breakfast", "Breakfast"],
-  ["lunch", "Lunch"],
-  ["snack", "Snack"],
-  ["dinner", "Dinner"],
-] as const;
+// the usual meals by name; any other is one the person added, shown as they typed it
+const NAMES: Record<string, string> = {
+  breakfast: "Breakfast",
+  lunch: "Lunch",
+  snack: "Snack",
+  dinner: "Dinner",
+};
+const slotLabel = (k: string) => NAMES[k] ?? k.charAt(0).toUpperCase() + k.slice(1);
 
 function MealsPage() {
   const today = isoDate();
@@ -47,6 +49,14 @@ function MealsPage() {
   const end = addDays(start, 6);
   const meals = useOwn("meals", { column: "date", from: addDays(start, -7), to: end });
   const m = useOwnMutations("meals", "user_id,date,slot");
+  const { ui } = useUi();
+  // their meals, plus any a day already has that's since been taken off the list
+  const slotsOn = (date: string) => [
+    ...ui.mealSlots,
+    ...(meals.data ?? [])
+      .filter((x) => x.date === date && !ui.mealSlots.includes(x.slot))
+      .map((x) => x.slot),
+  ];
   const find = (date: string, slot: string) =>
     (meals.data ?? []).find((x) => x.date === date && x.slot === slot);
   const save = (date: string, slot: Row<"meals">["slot"], value: string) => {
@@ -80,6 +90,7 @@ function MealsPage() {
         />
         <NutritionTracker />
         <h2 className="caps text-inksoft">Meal plan</h2>
+        <MealSlots />
         <div className="flex flex-wrap items-center gap-2">
           <DFButton variant="quiet" size="sm" onClick={() => setStart(addDays(start, -7))}>
             ← Earlier
@@ -111,23 +122,25 @@ function MealsPage() {
                   )}
                 </h2>
                 <div className="mt-2 space-y-2">
-                  {SLOTS.map(([slot, label]) => (
-                    <label
-                      key={`${date}-${slot}-${find(date, slot)?.title ?? ""}`}
-                      className="flex items-center gap-2"
-                    >
-                      <span className="w-20 shrink-0 text-meta text-inksoft">{label}</span>
-                      <input
-                        defaultValue={find(date, slot)?.title ?? ""}
-                        maxLength={120}
-                        onBlur={(e) => save(date, slot, e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                        placeholder="Nothing planned"
-                        aria-label={`${label}, ${WEEKDAY_FULL[weekdayOf(date)]}`}
-                        className="field-sm min-w-0 flex-1"
-                      />
-                    </label>
-                  ))}
+                  {slotsOn(date)
+                    .map((slot) => [slot, slotLabel(slot)] as const)
+                    .map(([slot, label]) => (
+                      <label
+                        key={`${date}-${slot}-${find(date, slot)?.title ?? ""}`}
+                        className="flex items-center gap-2"
+                      >
+                        <span className="w-20 shrink-0 text-meta text-inksoft">{label}</span>
+                        <input
+                          defaultValue={find(date, slot)?.title ?? ""}
+                          maxLength={120}
+                          onBlur={(e) => save(date, slot, e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                          placeholder="Nothing planned"
+                          aria-label={`${label}, ${WEEKDAY_FULL[weekdayOf(date)]}`}
+                          className="field-sm min-w-0 flex-1"
+                        />
+                      </label>
+                    ))}
                 </div>
               </section>
             ))}
@@ -430,5 +443,64 @@ function NutritionTracker() {
         </button>
       )}
     </section>
+  );
+}
+
+/** Which meals the plan has each day: the usual four to start, changed to suit. */
+function MealSlots() {
+  const { ui } = useUi();
+  const updateUi = useUpdateUi();
+  const [name, setName] = useState("");
+  const slots = ui.mealSlots;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" aria-label="Your meals">
+      {slots.map((k) => (
+        <span
+          key={k}
+          className="inline-flex items-center gap-1 rounded-full bg-ink/5 py-1 pl-3 pr-1 text-meta font-semibold"
+        >
+          {slotLabel(k)}
+          {slots.length > 1 && (
+            <button
+              type="button"
+              aria-label={`Take ${slotLabel(k)} off the plan`}
+              onClick={() => updateUi.save({ mealSlots: slots.filter((x) => x !== k) })}
+              className="grid size-6 place-items-center rounded-full text-inksoft hover:bg-ink/10"
+            >
+              <X size={12} aria-hidden />
+            </button>
+          )}
+        </span>
+      ))}
+      {slots.length < 8 && (
+        <form
+          className="flex items-center gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const k = name
+              .trim()
+              .toLowerCase()
+              .replace(/[^a-z0-9 '-]/g, "")
+              .slice(0, 30)
+              .trim();
+            if (!k) return;
+            if (!slots.includes(k)) updateUi.save({ mealSlots: [...slots, k] });
+            setName("");
+          }}
+        >
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={30}
+            placeholder="Add a meal, like Pre-workout"
+            aria-label="Add a meal to the plan"
+            className="field-sm w-56"
+          />
+          <DFButton size="sm" variant="quiet" type="submit">
+            Add
+          </DFButton>
+        </form>
+      )}
+    </div>
   );
 }

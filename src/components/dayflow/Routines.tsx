@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import {
   checklistItems,
+  routineIs,
   useAllDeadlines,
   useChecklistHistory,
   useChecklistMutations,
@@ -126,20 +127,21 @@ export function RoutineTicks({
 }
 
 /** "Show on Today" for a checklist, plus which kinds of day, pausing and reminders. */
-export function RoutineSchedule({ title }: { title: string }) {
+export function RoutineSchedule({ list }: { list: Checklist }) {
   const { ui } = useUi();
   const updateUi = useUpdateUi();
-  const mine = ui.routines.find((r) => r.title === title);
+  const title = list.title;
+  const mine = ui.routines.find((r) => routineIs(r, list));
   const days =
     (Object.keys(DAYS) as (keyof typeof DAYS)[]).find(
       (k) => mine && [...mine.days].sort().join() === [...DAYS[k]].sort().join(),
     ) ?? "every";
   const put = (patch: Partial<Routine> | null) =>
     updateUi.save((cur) => {
-      const was = cur.routines.find((r) => r.title === title);
+      const was = cur.routines.find((r) => routineIs(r, list));
       return {
         routines: [
-          ...cur.routines.filter((r) => r.title !== title),
+          ...cur.routines.filter((r) => !routineIs(r, list)),
           ...(patch === null
             ? []
             : [
@@ -150,6 +152,7 @@ export function RoutineSchedule({ title }: { title: string }) {
                   since: isoDate(),
                   ...was,
                   ...patch,
+                  ...(list.group_id ? { list: list.group_id } : {}),
                 },
               ]),
         ],
@@ -248,7 +251,7 @@ export function RoutineHistory({ list }: { list: Checklist }) {
   const kindOf = useDayKind();
   const today = isoDate();
   const runs = useChecklistHistory(addDays(today, -13), today);
-  const r = ui.routines.find((x) => x.title === list.title);
+  const r = ui.routines.find((x) => routineIs(x, list));
   if (!r) return null;
   const mine = (runs.data ?? []).filter((x) => x.checklist_id === list.id);
   const h = routineHistory(r, mine, checklistItems(list).length, today, kindOf);
@@ -298,7 +301,7 @@ export function TodayRoutines({
     )
     .flatMap((r) => {
       // the version marked in use, else the newest, as the Checklists page shows it
-      const versions = (lists.data ?? []).filter((c) => c.title === r.title);
+      const versions = (lists.data ?? []).filter((c) => routineIs(r, c));
       const list = versions.find((c) => c.active) ?? versions[versions.length - 1];
       return list ? [{ r, list }] : [];
     });
@@ -390,7 +393,7 @@ function RoutineCard({ routine, list, date }: { routine: Routine; list: Checklis
   };
   const skipToday = () =>
     updateUi.save((cur) => ({
-      routines: cur.routines.map((r) => (r.title === routine.title ? { ...r, skip: date } : r)),
+      routines: cur.routines.map((r) => (routineIs(r, list) ? { ...r, skip: date } : r)),
     }));
   // just today, the routine waits for the next part of the day; the routine itself is unchanged
   const showing = routine.moved?.date === date ? routine.moved.when : routine.when;
@@ -399,7 +402,7 @@ function RoutineCard({ routine, list, date }: { routine: Routine; list: Checklis
     later &&
     updateUi.save((cur) => ({
       routines: cur.routines.map((r) =>
-        r.title === routine.title ? { ...r, moved: { date, when: later } } : r,
+        routineIs(r, list) ? { ...r, moved: { date, when: later } } : r,
       ),
     }));
 

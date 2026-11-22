@@ -4,6 +4,7 @@ import { readAlarms, type Alarm } from "@/lib/alarms";
 import type { HeatmapActivity } from "@/lib/analytics";
 import { readYearCalendars, type YearCalendar } from "@/lib/year-calendar";
 import { deviceZone, weekdayOf, zoneOffset } from "@/lib/time";
+import { readStopwatch, type Stopwatch } from "@/lib/stopwatch";
 
 /** An intention over a month, or a stretch of dates such as a term. */
 export type LongGoal = {
@@ -118,6 +119,10 @@ export type UiPrefs = {
   routines: Routine[];
   /** achievements and XP: shown at all, and whether unlocking one pops up a note */
   rewards: { on: boolean; notify: boolean };
+  /** the stopwatch, so it carries on on another device */
+  stopwatch: Stopwatch | null;
+  /** the meals planned each day, in order: the usual four, or their own */
+  mealSlots: string[];
   /** timetables shared with them that they follow: the classes added from each, by key */
   linkedTimetables: { token: string; name: string; keys: string[] }[];
   /** different waking hours on Saturday and Sunday; the same as the week when unset */
@@ -176,6 +181,8 @@ export type Routine = {
   remind?: boolean;
   /** the day it was first put on Today, so history starts there */
   since?: string;
+  /** the checklist it runs, by group, so renaming it doesn't lose the routine */
+  list?: string;
 };
 const WHEN = ["morning", "afternoon", "evening"];
 const KINDS = ["normal", "exams", "vacation"];
@@ -284,6 +291,14 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
       r.pronouns === "he" || r.pronouns === "she" || r.pronouns === "they" ? r.pronouns : null,
     who: WHO.some((w) => w.key === r.who) ? (r.who as Who) : null,
     gender: GENDERS.some((g) => g.key === r.gender) ? (r.gender as Gender) : null,
+    stopwatch: readStopwatch(r.stopwatch),
+    mealSlots: (() => {
+      const list = (Array.isArray(r.mealSlots) ? r.mealSlots : [])
+        .filter((x): x is string => typeof x === "string" && /^[a-z0-9][a-z0-9 '-]{0,29}$/.test(x))
+        .filter((x, i, all) => all.indexOf(x) === i)
+        .slice(0, 8);
+      return list.length ? list : ["breakfast", "lunch", "snack", "dinner"];
+    })(),
     linkedTimetables: (Array.isArray(r.linkedTimetables) ? r.linkedTimetables : [])
       .filter(
         (x) =>
@@ -337,6 +352,9 @@ export function readUi(raw: Json | undefined | null): UiPrefs {
               : {}),
             ...(x.remind === false ? { remind: false } : {}),
             ...(typeof x.since === "string" ? { since: x.since } : {}),
+            ...(typeof x.list === "string" && /^[0-9a-f-]{36}$/.test(x.list)
+              ? { list: x.list }
+              : {}),
           }))
       : [],
   };

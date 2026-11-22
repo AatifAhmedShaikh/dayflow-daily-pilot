@@ -169,6 +169,13 @@
       "when": 1795326107900,
       "tag": "0023_finish_feed_and_share",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795328877464,
+      "tag": "0024_someday_groups_and_meals",
+      "breakpoints": true
     }
   ]
 }

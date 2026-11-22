@@ -348,4 +348,97 @@ test("dates: birthdays from a contacts file are added in one go", async () => {
   expect(!errors.length, `page errors: ${errors.join(" | ")}`);
 });
 
+test("someday: kept as its own rows, and an older list in the settings moves across", async () => {
+  const { page, errors } = await open({
+    width: 1280,
+    height: 900,
+    tables: plan({}, { someday: [{ id: "old-1", title: "Repaint the shelf" }] }),
+  });
+  await page.goto(`${BASE}/today`);
+  await settle(page, 1200);
+  await page.getByLabel("Add a task").fill("Learn Docker someday");
+  await page.getByLabel("Add a task").press("Enter");
+  await page.waitForTimeout(800);
+  const db = await saved(page);
+  const titles = (db.someday_items ?? []).map((x) => x.title).sort();
+  expect(titles.join() === "Learn Docker,Repaint the shelf", `rows: ${titles.join()}`);
+  expect(!db.user_preferences[0].ui_preferences.someday?.length, "the settings list is emptied");
+  await page.getByRole("button", { name: /Someday · 2/ }).click();
+  await page.getByText("Repaint the shelf").waitFor();
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
+test("routines: a routine follows its checklist by group, whatever the checklist is called now", async () => {
+  const at = new Date();
+  at.setHours(8, 30, 0, 0);
+  const group = "22222222-2222-4222-8222-222222222222";
+  const { page, errors } = await open({
+    width: 1280,
+    height: 900,
+    at,
+    tables: plan(
+      {
+        checklists: [
+          {
+            title: "Morning routine",
+            items: ["Water", "Stretch (5 min)"],
+            active: true,
+            group_id: group,
+          },
+        ],
+      },
+      {
+        routines: [{ title: "Morning", list: group, when: "morning", days: [0, 1, 2, 3, 4, 5, 6] }],
+      },
+    ),
+  });
+  await page.goto(`${BASE}/today`);
+  await settle(page, 1200);
+  await page.getByText("Morning routine", { exact: true }).first().waitFor({ timeout: 5000 });
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
+test("meals: your own meal names can be added to the plan", async () => {
+  const { page, errors } = await open({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/meals`);
+  await settle(page);
+  await page.getByLabel("Add a meal to the plan").fill("Pre-workout");
+  await page.getByLabel("Add a meal to the plan").press("Enter");
+  const box = page.getByLabel(/^Pre-workout, /).first();
+  await box.waitFor({ timeout: 4000 });
+  await box.fill("Banana");
+  await box.press("Enter");
+  await page.waitForTimeout(800);
+  const db = await saved(page);
+  expect(
+    db.user_preferences[0].ui_preferences.mealSlots?.includes("pre-workout"),
+    "kept in settings",
+  );
+  expect(
+    db.meals?.[0]?.slot === "pre-workout" && db.meals[0].title === "Banana",
+    JSON.stringify(db.meals),
+  );
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
+test("stopwatch: one started on another device shows running, and a start here is saved for them", async () => {
+  const started = Date.now() - 90_000;
+  const { page, errors } = await open({
+    width: 1280,
+    height: 900,
+    tables: plan({}, { stopwatch: { startedAt: started, elapsed: 0, laps: [], at: started } }),
+  });
+  await page.goto(`${BASE}/focus?tab=stopwatch`);
+  await settle(page, 1000);
+  await page.getByText("Running", { exact: true }).waitFor({ timeout: 4000 });
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.waitForTimeout(800);
+  const sw = (await saved(page)).user_preferences[0].ui_preferences.stopwatch;
+  expect(
+    sw && sw.startedAt === null && sw.elapsed >= 90_000 && sw.at > started,
+    JSON.stringify(sw),
+  );
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
 await run();

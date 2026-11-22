@@ -54,7 +54,7 @@ import {
   type NotifyPermission,
 } from "@/lib/notify";
 import { supabase } from "@/integrations/supabase/client";
-import { currentUserId } from "@/lib/api";
+import { currentUserId, missingTable } from "@/lib/api";
 import { deleteAccount } from "@/lib/account.functions";
 import { forgetGuest } from "@/lib/guest";
 import { eraseDeviceData, isDeviceOnly, startMove } from "@/lib/device-only";
@@ -1879,6 +1879,7 @@ const EXPORT_TABLES = [
   "custom_categories",
   "journal_entries",
   "special_dates",
+  "someday_items",
   "meals",
   "food_logs",
   "workouts",
@@ -1906,6 +1907,7 @@ function DownloadData() {
           const out: Record<string, unknown> = { exported_at: new Date().toISOString() };
           for (const table of EXPORT_TABLES) {
             const { data, error } = await supabase.from(table as "tasks").select("*");
+            if (error && missingTable(error)) continue;
             if (error) throw dbError(error);
             out[table] = data;
           }

@@ -5,7 +5,9 @@ import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/dayflow/AppShell";
 import { DFButton } from "@/components/dayflow/Button";
 import {
+  checklistGroup,
   checklistItems,
+  routineIs,
   useChecklistMutations,
   useChecklists,
   useUi,
@@ -165,11 +167,12 @@ function ChecklistsPage() {
   const m = useChecklistMutations();
   const [creating, setCreating] = useState(false);
 
-  // one entry per checklist name; older versions sit behind it
+  // one entry per checklist; older versions sit behind it
   const groups = useMemo(() => {
-    const byTitle = new Map<string, Checklist[]>();
-    for (const c of lists.data ?? []) byTitle.set(c.title, [...(byTitle.get(c.title) ?? []), c]);
-    return [...byTitle.values()].map((versions) => ({
+    const byGroup = new Map<string, Checklist[]>();
+    for (const c of lists.data ?? [])
+      byGroup.set(checklistGroup(c), [...(byGroup.get(checklistGroup(c)) ?? []), c]);
+    return [...byGroup.values()].map((versions) => ({
       versions,
       active: versions.find((v) => v.active) ?? versions[versions.length - 1]!,
     }));
@@ -245,7 +248,7 @@ function ChecklistsPage() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {groups.map((g) => (
               <ChecklistCard
-                key={g.active.title}
+                key={checklistGroup(g.active)}
                 active={g.active}
                 versions={g.versions}
                 date={today}
@@ -298,7 +301,7 @@ function ChecklistCard({
             if (title !== active.title) {
               await Promise.all(versions.map((v) => m.update.mutateAsync({ id: v.id, title })));
               updateUi.save((cur) => ({
-                routines: cur.routines.map((r) => (r.title === active.title ? { ...r, title } : r)),
+                routines: cur.routines.map((r) => (routineIs(r, active) ? { ...r, title } : r)),
               }));
             }
             if (asNew) {
@@ -306,7 +309,12 @@ function ChecklistCard({
                 0,
                 ...versions.map((v) => Number(v.version_label.match(/\d+/)?.[0] ?? 0)),
               );
-              await m.create.mutateAsync({ title, items: list, version_label: `Version ${n + 1}` });
+              await m.create.mutateAsync({
+                title,
+                items: list,
+                version_label: `Version ${n + 1}`,
+                ...(active.group_id ? { group_id: active.group_id } : {}),
+              });
             } else {
               await m.update.mutateAsync({ id: active.id, items: list });
             }
@@ -349,7 +357,7 @@ function ChecklistCard({
       </div>
 
       <RoutineTicks list={active} date={date} />
-      <RoutineSchedule title={active.title} />
+      <RoutineSchedule list={active} />
       <RoutineHistory list={active} />
 
       {changes && (changes.added.length > 0 || changes.removed.length > 0) && (

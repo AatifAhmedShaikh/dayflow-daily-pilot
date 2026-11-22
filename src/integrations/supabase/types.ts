@@ -200,6 +200,7 @@ export type Database = {
         Row: {
           active: boolean;
           created_at: string;
+          group_id: string | null;
           id: string;
           items: Json;
           title: string;
@@ -210,6 +211,7 @@ export type Database = {
         Insert: {
           active?: boolean;
           created_at?: string;
+          group_id?: string | null;
           id?: string;
           items?: Json;
           title: string;
@@ -220,6 +222,7 @@ export type Database = {
         Update: {
           active?: boolean;
           created_at?: string;
+          group_id?: string | null;
           id?: string;
           items?: Json;
           title?: string;
@@ -782,6 +785,27 @@ export type Database = {
         Update: {
           created_at?: string;
           token?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      someday_items: {
+        Row: {
+          created_at: string;
+          id: string;
+          title: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          title: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          title?: string;
           user_id?: string;
         };
         Relationships: [];
