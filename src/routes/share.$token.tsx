@@ -7,7 +7,14 @@ import { longDate } from "@/lib/time";
 import { dbError } from "@/lib/errors";
 
 type Item = { title: string; start: string | null; end: string | null; done?: boolean };
-type SharedDay = { date: string; name: string; fixed: Item[]; tasks: Item[] };
+type SharedDay = {
+  date: string;
+  name: string;
+  fixed: Item[];
+  tasks: Item[];
+  /** false when shared as times only */
+  titles?: boolean;
+};
 
 export const Route = createFileRoute("/share/$token")({
   ssr: false,
@@ -66,6 +73,11 @@ function SharedDayPage() {
           <section className="mt-10">
             <p className="text-meta font-semibold text-olive">{longDate(d.date)}</p>
             <h1 className="mt-1 text-display font-extrabold tracking-[-0.03em]">{d.name}'s day</h1>
+            {d.titles === false && (
+              <p className="mt-2 text-body-sm text-inksoft">
+                Shared as times only, so you can see when {d.name} is busy.
+              </p>
+            )}
             {items.length ? (
               <ol className="card mt-6 divide-y divide-line px-5">
                 {items.map((x, i) => (

@@ -748,18 +748,21 @@ export type Database = {
         Row: {
           created_at: string;
           date: string;
+          show_titles: boolean;
           token: string;
           user_id: string;
         };
         Insert: {
           created_at?: string;
           date: string;
+          show_titles?: boolean;
           token?: string;
           user_id: string;
         };
         Update: {
           created_at?: string;
           date?: string;
+          show_titles?: boolean;
           token?: string;
           user_id?: string;
         };

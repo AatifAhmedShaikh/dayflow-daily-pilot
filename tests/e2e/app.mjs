@@ -287,4 +287,16 @@ test("stopwatch: a paused run can be saved as focus time", async () => {
   expect(!errors.length, `page errors: ${errors.join(" | ")}`);
 });
 
+// links need an account, so on a device-only plan the choice is offered but no link is made
+test("share a day: times only is offered before the link is made", async () => {
+  const { page, errors } = await open({ width: 1280, height: 900 });
+  await page.goto(`${BASE}/today`);
+  await settle(page);
+  await page.getByRole("button", { name: "Share this day" }).first().click();
+  const box = page.getByLabel(/Times only/);
+  await box.check();
+  expect(await box.isChecked(), "times only can be picked");
+  expect(!errors.length, `page errors: ${errors.join(" | ")}`);
+});
+
 await run();

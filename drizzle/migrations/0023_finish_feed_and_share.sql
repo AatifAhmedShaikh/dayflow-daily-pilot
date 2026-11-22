@@ -124,3 +124,44 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
 $$;
 REVOKE ALL ON FUNCTION public.shared_timetable(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.shared_timetable(text) TO anon, authenticated;
+
+-- A shared day can show times only: each thing reads "Busy", so a link can say when
+-- someone's free without saying what they're doing. Links made before keep their titles.
+ALTER TABLE public.shared_days ADD COLUMN IF NOT EXISTS show_titles boolean NOT NULL DEFAULT true;
+
+CREATE OR REPLACE FUNCTION public.shared_day(share_token text) RETURNS json
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  WITH s AS (
+    SELECT user_id, date, show_titles FROM public.shared_days
+    WHERE share_token ~ '^[0-9a-f]{64}$' AND token = share_token
+  )
+  SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM s) THEN NULL ELSE json_build_object(
+    'date', (SELECT date FROM s),
+    'titles', (SELECT show_titles FROM s),
+    'name', (
+      SELECT split_part(COALESCE(NULLIF(trim(p.preferred_name), ''), NULLIF(trim(p.name), ''), 'Someone'), ' ', 1)
+      FROM public.profiles p WHERE p.id = (SELECT user_id FROM s)
+    ),
+    'fixed', COALESCE((
+      SELECT json_agg(json_build_object(
+        'title', CASE WHEN s.show_titles THEN b.title ELSE 'Busy' END,
+        'start', to_char(b.start_time, 'HH24:MI'), 'end', to_char(b.end_time, 'HH24:MI')
+      ) ORDER BY b.start_time)
+      FROM public.timetable_blocks b, s
+      WHERE b.user_id = s.user_id AND public.block_on(b, s.date)
+    ), '[]'::json),
+    'tasks', COALESCE((
+      SELECT json_agg(json_build_object(
+        'title', CASE WHEN s.show_titles THEN t.title ELSE 'Busy' END,
+        'start', to_char(t.start_time, 'HH24:MI'), 'end', to_char(t.end_time, 'HH24:MI'),
+        'done', s.show_titles AND t.status = 'done'
+      ) ORDER BY t.start_time NULLS LAST, t.created_at)
+      FROM public.tasks t, s
+      -- times only: a task with no time says nothing about when they're busy, so it's left out
+      WHERE t.user_id = s.user_id AND t.date = s.date AND t.status <> 'skipped'
+        AND (s.show_titles OR t.start_time IS NOT NULL)
+    ), '[]'::json)
+  ) END
+$$;
+REVOKE ALL ON FUNCTION public.shared_day(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.shared_day(text) TO anon, authenticated;
