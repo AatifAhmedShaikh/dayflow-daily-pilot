@@ -9,7 +9,8 @@ export type CategoryItem = {key:string;name:string;colour:string;icon:string|nul
 export function categoryPayload(key: string) { return { category: (CATEGORIES.includes(key as Category) ? key : 'personal') as Category, category_key:key }; }
 const BUILTINS: CategoryItem[] = BUILTIN_KEYS.map(key=>({key,name:categoryName(key),colour:GROUP_COLOUR[categoryGroup(key)],icon:null,custom:false}));
 export function useCategories() {
- const query=useQuery({queryKey:['categories'],queryFn:async()=>{const {data,error}=await supabase.from('custom_categories').select('*').order('name');if(error) throw error;return data;}});
+ // custom categories change rarely and a save refreshes them at once, so read them again after six hours
+ const query=useQuery({queryKey:['categories'],staleTime:6*3600_000,queryFn:async()=>{const {data,error}=await supabase.from('custom_categories').select('*').order('name');if(error) throw error;return data;}});
  const items=[...(query.data??[]).map(c=>({key:`custom:${c.id}`,name:c.name,colour:c.colour,icon:c.icon,custom:true})),...BUILTINS];
  const fallback=BUILTINS.find(c=>c.key==='personal')!;
  return {...query,items,find:(key:string|null|undefined)=>items.find(c=>c.key===key)??fallback};

@@ -80,9 +80,15 @@ function unwrap<R extends { data: unknown; error: { message: string; code?: stri
 
 /* ---------------- profile & preferences ---------------- */
 
+// things that change rarely — profile, settings, the fixed week, special dates, bills.
+// A save here refreshes them straight away, so they're only read again after six hours,
+// or sooner when another device changed them and that matters (the stopwatch does this).
+const SLOW_CHANGING = 6 * 3600_000;
+
 export function useProfile() {
   return useQuery({
     queryKey: ["profile"],
+    staleTime: SLOW_CHANGING,
     queryFn: async () => {
       const uid = await currentUserId();
       const res = await supabase.from("profiles").select("*").eq("id", uid).maybeSingle();
@@ -110,6 +116,7 @@ export function useUpdateProfile() {
 
 const prefsQuery = {
   queryKey: ["prefs"],
+  staleTime: SLOW_CHANGING,
   queryFn: async (): Promise<Prefs> => {
     const uid = await currentUserId();
     const res = await supabase
@@ -153,6 +160,7 @@ export function useUpdatePrefs() {
 export function useBlocks() {
   return useQuery({
     queryKey: ["blocks"],
+    staleTime: SLOW_CHANGING,
     queryFn: async () =>
       unwrap(
         await supabase.from("timetable_blocks").select("*").order("weekday").order("start_time"),
@@ -1658,6 +1666,8 @@ export function useOwn<T extends OwnTable>(
 ) {
   return useQuery({
     queryKey: [table, range?.column, range?.from, range?.to],
+    // birthdays and bills barely change; the rest of these tables are read as usual
+    ...(table === "special_dates" || table === "bills" ? { staleTime: SLOW_CHANGING } : {}),
     queryFn: async () => {
       let q = supabase.from(table as "meals").select("*");
       if (range) q = q.gte(range.column, range.from).lte(range.column, range.to);
