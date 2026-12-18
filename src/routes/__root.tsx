@@ -241,8 +241,8 @@ function RootComponent() {
       // what was saved shows straight away; changes made offline are sent, then refreshed
       onSuccess={() => {
         // the saved copy is out of date only when changes were just sent from this device, or
-        // the app closed before a change reached it; otherwise anything older than five
-        // minutes is read again on its own, and the rest is current
+        // the app closed before a change reached it; otherwise anything older than half an
+        // hour is read again on its own, and the rest is current
         const behind =
           savedCopyBehind() ||
           queryClient

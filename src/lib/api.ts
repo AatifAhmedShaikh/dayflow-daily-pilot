@@ -1051,8 +1051,13 @@ async function allRows<T>(
 }
 
 /** Tasks, habit logs and focus sessions over a long stretch, for analytics. */
-export function useHistory(fromDate: string, toDate: string) {
+export function useHistory(
+  fromDate: string,
+  toDate: string,
+  opts: { staleTime?: number } = {},
+) {
   return useQuery({
+    ...opts,
     queryKey: ["history", fromDate, toDate],
     queryFn: async () => {
       const [tasks, habits, focus] = await Promise.all([
@@ -1243,8 +1248,8 @@ export function useAchievementData(enabled: boolean) {
     queries: PART_NAMES.map((part) => ({
       queryKey: ["achievement-data", part],
       enabled,
-      // fresh until a save touches it here; another device's changes show within ten minutes
-      staleTime: 10 * 60_000,
+      // fresh until a save touches it here; another device's changes show within half an hour
+      staleTime: 30 * 60_000,
       queryFn: async () => unwrap(await ACHIEVEMENT_PARTS[part](supabase)) as unknown[],
     })),
     combine: (results) => ({

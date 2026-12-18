@@ -8,8 +8,10 @@ import { useEffect } from "react";
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
-    const { data, error } = await supabase.auth.getUser();
-    if (!error && data.user) return { user: data.user };
+    // the saved session answers without a round trip, so moving between pages doesn't ask
+    // the server who this is every time; the database still checks every read and write
+    const { data, error } = await supabase.auth.getSession();
+    if (!error && data.session?.user) return { user: data.session.user };
     // no signal: the sign-in saved on this device is enough to open your own data
     if (isOffline(error)) {
       const user = savedUser();

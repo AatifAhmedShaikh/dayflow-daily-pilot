@@ -55,9 +55,11 @@ export const getRouter = () => {
       },
     }),
     defaultOptions: {
-      // what's on screen counts as current for five minutes: every save here refreshes what it
-      // changed straight away, and another device's changes show on the next look after that
-      queries: { staleTime: 5 * 60_000 },
+      // what's on screen counts as current for half an hour: every save here refreshes what it
+      // changed straight away, and coming back to the tab doesn't read everything again just
+      // because a few minutes passed. Another device's changes show on the next look after
+      // that, and today's tasks are still checked every ten minutes for reminders.
+      queries: { staleTime: 30 * 60_000, refetchOnWindowFocus: false },
       // a save that didn't reach the server on patchy signal is tried again, a few times
       mutations: { retry: (count, error) => count < 3 && isNetworkError(error) },
     },

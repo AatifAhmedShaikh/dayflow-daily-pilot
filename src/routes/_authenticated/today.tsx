@@ -188,8 +188,9 @@ function TodayPage() {
 
   // the timetable plus their own Google Calendar, if they've switched it on
   const calendarToday = useMemo(() => eventsOn(calendar.events, date), [calendar.events, date]);
-  // how long each kind of task really takes, from what's been finished lately
-  const history = useHistory(addDays(today, -56), today);
+  // how long each kind of task really takes, from what's been finished lately; eight
+  // weeks of history barely move in a day, so it's read again twice a day at most
+  const history = useHistory(addDays(today, -56), today, { staleTime: 12 * 3600_000 });
   const usual = useMemo(() => {
     const by = new Map(realDurations(history.data?.tasks ?? []).map((r) => [r.key, r.actual]));
     return (t: Task) => by.get(t.category_key ?? t.category) ?? null;

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -13,11 +13,15 @@ import {
 import { evaluate } from "@/lib/achievements";
 import { wellnessPrefs } from "@/lib/wellness";
 
-/** Every achievement with progress, plus XP and level. Off when rewards are switched off. */
-export function useAchievements() {
+/**
+ * Every achievement with progress, plus XP and level. Off when rewards are switched off.
+ * Reading it means reading fifteen lists, so a caller that only watches for unlocks can
+ * hold off (`load` false) until something is saved; a page showing them loads at once.
+ */
+export function useAchievements(load = true) {
   const { ui } = useUi();
   const prefs = usePrefs();
-  const data = useAchievementData(ui.rewards.on);
+  const data = useAchievementData(ui.rewards.on && load);
   const waterTarget = wellnessPrefs(prefs.data?.wellness_preferences).water_target_ml ?? 2000;
   const result = useMemo(() => {
     if (!data.data) return null;
@@ -38,7 +42,10 @@ export function useAchievements() {
  */
 export function AchievementWatcher() {
   const qc = useQueryClient();
-  const { on, notify, result } = useAchievements();
+  // nothing is read until the first save that could earn something: opening the app
+  // shouldn't load the whole history just to watch it
+  const [awake, setAwake] = useState(false);
+  const { on, notify, result } = useAchievements(awake);
   const unlock = useUnlockAchievements();
   const sent = useRef(new Set<string>());
 
@@ -50,6 +57,7 @@ export function AchievementWatcher() {
     const touch = (name: unknown) => {
       const parts = ACHIEVEMENT_SOURCES[String(name)];
       if (!parts) return;
+      setAwake(true);
       for (const p of parts) touched.add(p);
       clearTimeout(timer);
       timer = setTimeout(() => {
