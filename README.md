@@ -93,3 +93,11 @@ The assistant can move flexible tasks and explain the plan, with changes preview
 ![DayFlow calendar settings](docs/screenshots/calendars.jpg)
 
 Google Calendar and ICS links, reminder timing (docs/screenshots/reminders.jpg) and a year calendar with ICS import (docs/screenshots/year-calendar.jpg). Calendar links need an account.
+
+
+### Insights
+
+![DayFlow Insights page](docs/screenshots/insights.jpg)
+
+Insights summarises patterns across tasks, routines and goals over time, so progress and overloaded periods are easy to spot.
+It turns the daily plan into feedback for adjusting the week ahead.
