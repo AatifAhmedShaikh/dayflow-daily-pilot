@@ -1,12 +1,14 @@
 # DayFlow
 
-A retention-first personal planner. You give DayFlow your fixed commitments once — college or office timetable — and it plans flexible tasks, habits and goals around them, instead of leaving you to rebuild your day from a blank calendar.
+A retention-first personal planner. You give DayFlow your fixed commitments once — college timetable, classes, sleep — and it schedules your tasks, habits and goals around them, rescheduling automatically when the day slips.
 
-**Live:** https://dayflow-daily-pilot.lovable.app · 300 users · 10,000 visits
+**Live:** https://dayflow-daily-pilot.lovable.app — used daily by 5+ users across 500+ visits
+
+![DayFlow landing page](docs/screenshots/landing.jpg)
 
 ## What it does
 
-- Daily, weekly, monthly, yearly and timeline views
+- Daily / weekly / monthly / yearly / timeline views
 - Fixed commitments + flexible task scheduling with drag-and-drop rescheduling
 - AI timetable import; repeating routines, habits, checklists and deadlines
 - "Start Now" task tracking
