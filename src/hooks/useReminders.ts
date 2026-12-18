@@ -46,10 +46,13 @@ export function useReminders() {
   const prefs = usePrefs();
   const profile = useProfile();
   const blocks = useBlocks();
-  // shares its cache with Today's timeline, so changes from your other devices show up within a minute
-  // tasks changed on another device are picked up every ten minutes; this device's at once
-  const tasks = useTasks(today, today, { refetchInterval: 10 * 60_000 });
-  const week = useTasks(today, addDays(today, 6));
+  // today and the week ahead in one read, checked again every ten minutes so tasks
+  // changed on another device are picked up; this device's own saves show at once
+  const week = useTasks(today, addDays(today, 6), { refetchInterval: 10 * 60_000 });
+  const tasks = useMemo(
+    () => ({ data: week.data?.filter((t) => t.date === today) }),
+    [week.data, today],
+  );
   const deadlines = useDeadlines(today);
   const calendar = useCalendarEvents(today, addDays(today, 8));
   const auth = useAuth();

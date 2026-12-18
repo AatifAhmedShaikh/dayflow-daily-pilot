@@ -39,7 +39,6 @@ import {
   useHabits,
   useLogHabit,
   useMoods,
-  useOverdueTasks,
   usePlanTasks,
   usePrefs,
   useProfile,
@@ -142,20 +141,56 @@ function TodayPage() {
     () => holidaysOn(holidayQ.holidays, date),
     [holidayQ.holidays, date],
   );
-  const tasks = useTasks(date);
-  const recentTasks = useTasks(addDays(date, -13), date);
+  const week = weekStart(date);
+  // one read for every task list on this page — today, the last two weeks, this week,
+  // tomorrow and what's overdue all come out of it, instead of asking for the same rows
+  // five times. A day either side is included so a task shown in another time zone,
+  // which can move it a day, isn't missed at the edges.
+  const taskRange = useTasks(
+    addDays(date, -15),
+    addDays(week, 7) > addDays(date, 2) ? addDays(week, 7) : addDays(date, 2),
+  );
+  const taskSlices = useMemo(() => {
+    const all = taskRange.data;
+    const between = (from: string, to: string) =>
+      all?.filter((t) => t.date >= from && t.date <= to);
+    return {
+      day: between(date, date),
+      recent: between(addDays(date, -13), date),
+      week: between(week, addDays(week, 6)),
+      tomorrow: between(addDays(date, 1), addDays(date, 1)),
+      overdue: all
+        ?.filter(
+          (t) =>
+            t.date >= addDays(date, -14) &&
+            t.date < date &&
+            (t.status === "planned" || t.status === "paused"),
+        )
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    };
+  }, [taskRange.data, date, week]);
+  const tasks = { data: taskSlices.day, isLoading: taskRange.isLoading };
+  const recentTasks = { data: taskSlices.recent, isLoading: taskRange.isLoading };
+  const weekTasks = { data: taskSlices.week, isLoading: taskRange.isLoading };
+  const tomorrowTasks = { data: taskSlices.tomorrow, isLoading: taskRange.isLoading };
+  const overdue = { data: taskSlices.overdue, isLoading: taskRange.isLoading };
   const suggestions = useSuggestions(date);
   const deadlines = useDeadlines(date);
   const planTasks = usePlanTasks();
   const moods = useMoods(addDays(date, -13), date);
-  const habits = useHabits(addDays(date, -13), date);
-  const week = weekStart(date);
+  // the same for habit logs: the last two weeks and this week in one read
+  const habitRange = useHabits(addDays(date, -13), addDays(week, 6));
+  const habitSlices = useMemo(
+    () => ({
+      recent: habitRange.data?.filter((h) => h.date <= date),
+      week: habitRange.data?.filter((h) => h.date >= week),
+    }),
+    [habitRange.data, date, week],
+  );
+  const habits = { data: habitSlices.recent, isLoading: habitRange.isLoading };
+  const weekHabits = { data: habitSlices.week, isLoading: habitRange.isLoading };
   const goals = useGoals(week);
-  const weekTasks = useTasks(week, addDays(week, 6));
-  const weekHabits = useHabits(week, addDays(week, 6));
   const weekFocus = useFocusRange(week, addDays(week, 6));
-  const overdue = useOverdueTasks(date);
-  const tomorrowTasks = useTasks(addDays(date, 1));
   const categories = useCategories();
   const { ui } = useUi();
   const updateUi = useUpdateUi();
