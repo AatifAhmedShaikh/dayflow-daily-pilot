@@ -2,7 +2,7 @@
 
 A retention-first personal planner. You give DayFlow your fixed commitments once — college timetable, classes, sleep — and it schedules your tasks, habits and goals around them, rescheduling automatically when the day slips.
 
-**Live:** https://dayflow-daily-pilot.lovable.app — used daily by 5+ users across 500+ visits
+**Live:** https://dayflow-daily-pilot.lovable.app · 300 users · 10,000 visits
 
 ![DayFlow landing page](docs/screenshots/landing.jpg)
 
